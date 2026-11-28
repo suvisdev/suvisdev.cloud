@@ -9,12 +9,14 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 ## 진행 중
 - **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
   이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.
+- 공통 11-28 보안 체크리스트(충식님 자료): DB 매일 백업+복구 리허설(두 DB 행 수 일치), API·프론트 보안 머리글, 운영 CORS에서 localhost 제거, dispatch 공개 수신에 크기·횟수 제한(이 PR). 머지 뒤 `db-backup.timer` 설치.
 - 공통 11-24: 공개 기록에 남았던 약한 비밀값 교체·운영 반영 완료(연결 확인).
 - 메인 11-26 홈 AI 채팅 코드 대행 거절 #322 머지 — 배포 뒤 `eval_portfolio_chat.py` 운영 확인.
 
 ## 사용자 답·작업 대기
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
 - 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.
+- 공통 11-28: 도커 DB·Redis 포트가 Tailscale로 내 기기 전부에 열림(Redis 비밀번호 없음) — sudo 방화벽(DOCKER-USER에서 tailscale0 차단) 또는 Redis 비밀번호 중 고르기. 백업 다른 곳 사본(같은 디스크에만 있음).
 - gildle: 최신 AAB(1.0.5) 실기기 확인·Play 업로드.
 - 덜미: 사람 대조군을 붙일 예매처.
 

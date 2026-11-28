@@ -1,0 +1,7 @@
+[Unit]
+Description=운영 DB 백업(kumoniji·suvisdev)
+
+[Service]
+Type=oneshot
+# 저장소 경로가 아니라 설치한 사본을 돌린다(README "DB 백업·복구" — 저장소 판이 바뀌면 다시 설치)
+ExecStart=%h/.local/bin/suvisdev-db-backup.sh

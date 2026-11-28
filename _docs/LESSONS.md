@@ -8,10 +8,11 @@
 
 최초 추출: 2026-09-29, 워크로그 3개(11,257행)에서 328건. 영역별 최신 날짜가 위.
 
-## 먼저 볼 것 — 재발·미결 (66건)
+## 먼저 볼 것 — 재발·미결 (67건)
 
 | 상태 | 영역 | 최초 | 증상 | 원인 | 극복·현재 |
 |---|---|---|---|---|---|
+| ⏳ | 인프라 | 11-28 | 도커 DB(5432·5433·5434)·Redis(6379)가 0.0.0.0에 열려 있고 Redis는 비밀번호 없음 — WSL 안 Tailscale(100.118.78.100)로 내 기기 전부에서 닿음 | compose 기본 포트 공개 + k3s 파드가 10.42.0.1로 붙어 127.0.0.1로 못 묶음 | 공유기 밖은 WSL NAT라 안 닿음. 막기는 sudo 방화벽(DOCKER-USER에서 tailscale0 차단) 또는 Redis 비밀번호 — 사용자 대기 |
 | 📌 | 하네스 | 11-27 | 시작 화면 PR이 Codex 리뷰 17차까지 감 — 뒤로 갈수록 '저장 실패+동시 로그인+앱 종료'가 겹치는 드문 경우 지적, 한도에 걸려 하루 지연 | 'OK까지 반복' 규칙 + 로그인 저장처럼 경합이 많은 코드는 막을 때마다 옆 경로가 새로 보임 | 사용자 결정: 반복은 유지, 대신 만들 수 있는 걸 모아 한 번에 리뷰(작업 대기 줄이기). 근거 WORK_LOG_KUMONIJI 11-27 |
 | ✅ | kumoniji | 11-28 | 코타츠 판 시안이 '살짝 깨지고' 다듬은 뒤에도 '너무 이질적' → 철회 | 그림: 천 알파 240~254·경계 붉은 점·모서리 밖 바탕. 구성: 한 판에 시점 둘(눕힌 상판 + 정면 자락), 판만 질감 | 3배 캡처 + 알파 분포로 원인을 숫자로 찾아 Codex에 검사 가능한 조건으로 요청. 구성 문제는 A·B 캡처를 나란히 보여 사용자가 판단 — 결국 뺌. 교훈: 시안은 앱 화면에 넣어 캡처로 먼저 보이고, 한 화면의 시점·질감을 맞춘다 | WORK_LOG_KUMONIJI 11-28 |
 | ✅ | kumoniji | 11-27 | 다른 worktree의 변경을 `git apply --3way`로 옮겼는데 앱 파일(arb·practice.dart)만 빠짐 | 3-way 적용이 일부 파일을 조용히 건너뜀(출력은 '깨끗이 적용' 세 줄뿐) | 옮긴 뒤 바뀌어야 할 낱말(`comboColor`)을 grep으로 0건 확인하고 빠진 파일은 다시 적용. 교훈: 패치 적용 결과는 출력이 아니라 내용으로 확인. 근거 WORK_LOG_KUMONIJI 11-27 |
@@ -344,10 +345,12 @@
 | ✅ | 07-28 | 매 부팅마다 seed_assistants_if_empty ModuleNotFoundError가 try/except에 조용히 삼켜지고 있었다. | main.py가 존재하지 않는 모듈(assistants_pg_repository)을 import — 리네임이 아니라 애초에 구현된 적 없는 죽은 코드. | AssistantsPgRepository에 count/insert도 시드 데이터도 없음을 확인 후 해당 try/except 블록 통째로 제거. | MAINPAGE 2026-07-28 |
 | 🔁 | 07-28→09-17 | EXAONE 로드가 transformers 버전에 따라 TypeError·NotImplementedError·import 실패(07-28·09-01·09-17) | EXAONE 체크포인트 remote code가 transformers 5.x·gptqmodel·peft 조합과 비호환 | 로컬 체크포인트 최소 패치(07-28), AWQ 포기·hf fp16(09-01), 코랩은 transformers 5.5.0 고정+wte 보충(09-17) | MAINPAGE 2026-07-28 · MOVA 2026-09-01 · 2026-09-17 |
 
-## 인프라·배포 (100건)
+## 인프라·배포 (102건)
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
+| ⏳ | 11-28 | 운영 DB·Redis 포트가 Tailscale로 열려 있음(Redis 무비밀번호) | 위 '먼저 볼 것' 참고 | 사용자 대기 | 11-28 |
+| ✅ | 11-28 | 백업만 있고 복구를 해 본 적 없음(충식님 체크리스트) — 메인 덤프를 postgres:16-alpine에 풀면 error 69 | vector 형식이 없어 movies·reviews·hub_knowledge가 통째로 빠짐 | pgvector/pgvector:pg16으로 풀어 error 0·행 수 일치, README에 이미지 명시, 매일 04:30 타이머 | 11-28 |
 | ✅ | 11-28 | 쿠모니지 가짜 3D 탁자(Flutter Matrix4)가 계속 어색 — 옆 패 벽이 판 밑으로 서고, 이름이 패와 어긋남 | 판 회전·원근을 손으로 맞추느라 부호·축 실수가 반복되고 '진짜 카메라'가 없음 | 블렌더로 탁자·패 벽을 렌더(48도·2D풍), 같은 카메라로 펠트 네 모서리를 화면 좌표로 뽑아 앱은 호모그래피로 판 위 패만 그림 | WORK_LOG_KUMONIJI 11-28 저녁 |
 | ✅ | 11-28 | 블렌더 스크립트로 만든 패가 전부 원점에 모임 | `transform_apply(scale=True)`의 location·rotation 기본값도 True라 위치까지 적용돼 0으로 | `location=False, rotation=False` 명시 | WORK_LOG_KUMONIJI 11-28 저녁 |
 | ✅ | 11-28 | 패 벽 39장 렌더가 30분 걸림 | 패 한 장 그릴 때도 화면 전체(1688×780)를 Cycles로 돌림 | 패 영역만 렌더(border, 자르지 않음) → 34초 | WORK_LOG_KUMONIJI 11-28 저녁 |
