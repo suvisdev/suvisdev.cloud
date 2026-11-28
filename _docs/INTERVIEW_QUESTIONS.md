@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-11-28 밤 (보안 체크리스트 — 백업 복구·보안 머리글·CORS·공개 수신)
+
+1. 백업 스크립트가 매일 돌면 백업은 된 것 아닌가? 왜 복구 리허설까지 했나?
+<details><summary>답</summary>덤프 파일이 있다는 것과 그걸로 서비스를 되살릴 수 있다는 건 다르다. 실제로 메인 DB 덤프를 일반 postgres 이미지에 풀었더니 vector 형식이 없어 오류 69건, 핵심 테이블(movies·reviews·hub_knowledge)이 통째로 빠졌다. pgvector 이미지로 풀어야 오류 0·행 수 일치. 사고 당일에 처음 알았다면 복구가 몇 시간 늦었을 것이다.</details>
+
+2. 운영 CORS에서 `http://localhost:3000`을 왜 뺐나? 로컬 개발은 어떻게 하나?
+<details><summary>답</summary>자격증명(쿠키) 허용 출처에 localhost가 있으면, 사용자 컴퓨터에서 3000번으로 뜬 아무 프로그램이나 로그인된 사용자 권한으로 API를 부를 수 있다. 운영 파드에는 쿠버네티스가 KUBERNETES_SERVICE_HOST를 넣어 주니 그걸로 구분한다 — 새 환경 변수가 필요 없다(머지 전 수동 작업 없음). 로컬 `python main.py`에는 그 값이 없어 localhost가 그대로 허용된다.</details>
+
+3. API에 X-Frame-Options·nosniff를 붙였는데 CSP는 왜 안 붙였나?
+<details><summary>답</summary>/docs(Swagger)가 CDN 스크립트를 쓰고, 프론트는 Next 인라인 스크립트·외부 이미지를 정리해야 CSP를 제대로 걸 수 있다. 어설픈 CSP는 화면을 깨거나 'unsafe-inline'으로 의미가 없어진다. 액자 막기·형식 추측 막기는 부작용 없이 바로 효과가 있어 먼저 했다.</details>
+
+4. dispatch 수신 POST에 서명(HMAC) 대신 크기·횟수 제한만 붙인 이유는?
+<details><summary>답</summary>서명은 보내는 쪽과 비밀값을 나눠 가져야 한다 — 보내는 시스템이 아직 정해지지 않았고, 새 비밀값은 운영 .env 작업(머지 보류)이 필요하다. 지금 당장 막아야 할 피해는 '아무나 무한히 큰 글을 DB에 쌓기'라 크기 제한(본문 2만 자)과 분당 20건으로 먼저 줄였다. 서명은 보내는 쪽이 정해질 때.</details>
+
+5. 요청 제한이 Vercel IP로 세지는 문제가 있는데 dispatch 수신에 그대로 써도 되나?
+<details><summary>답</summary>수신 경로는 Vercel 프록시를 거쳐 모두 같은 IP로 세지니 사실상 '전체 분당 20건' 상한이 된다. 사람 사용자를 IP별로 나눠야 하는 채팅과 달리, 외부 시스템 수신은 양이 적어 전체 상한이 오히려 맞다.</details>
+
+6. 도커 DB 포트가 0.0.0.0에 열린 걸 왜 바로 127.0.0.1로 안 바꿨나?
+<details><summary>답</summary>k3s 파드가 호스트 DB에 10.42.0.1(파드 네트워크 게이트웨이)로 붙는다. 127.0.0.1로 묶으면 운영 앱이 DB를 못 찾는다. 바깥(공유기)에서는 WSL NAT라 안 닿고, 문제는 WSL 안 Tailscale로 내 기기들에서 닿는 것 — 방화벽(DOCKER-USER 체인에서 tailscale0 차단)이나 Redis 비밀번호로 막아야 하는데 둘 다 sudo나 운영 설정 변경이라 사용자 확인을 받는다.</details>
+
 ## 2026-11-28 저녁 (블렌더 3D 탁자·호모그래피·연습 팝업)
 
 1. Flutter로 3D 탁자를 계속 맞추다 블렌더 렌더로 바꾼 이유는?

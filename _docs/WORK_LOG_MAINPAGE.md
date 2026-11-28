@@ -28,6 +28,37 @@
 
 ---
 
+## 2026-11-28 밤 보안 체크리스트(충식님 자료) — 백업 복구·보안 머리글·CORS·공개 수신
+
+### 작업 내용
+- 사용자: "충식님 자료에서 보안과 결제 부분도 할 수 있는 거 다 진행해줘". `_ref/충식님_정리자료/security/체크리스트.md`(치명·높음·중간)와 결제 노트(06·16)를 운영에 직접 시험해 근거를 남기고, 바로 고칠 수 있는 것을 고침. 자료 내용은 옮기지 않고 결과만 적는다(공개 저장소).
+- **DB 백업·복구**(높음 '백업이 있고 복구를 해 봤다'): `k8s/backup/db_backup.sh`(앞 세션 미커밋분)를 넣고 실행 → `auto_kumoniji_…dump` 28K·`auto_suvisdev_…dump` 86M. 버리는 컨테이너에 복구 리허설: 쿠모니지 accounts·ledger·wallets 행 수 일치, 메인은 pgvector 이미지로 error 0·movies 3940·reviews 753·hub_knowledge 3775·users 11 일치. `k8s/README.md` "DB 백업·복구"에 절차. 매일 04:30 user 타이머(스크립트 사본 `~/.local/bin`과 함께 설치).
+- **API 보안 머리글**(중간): `shared/security/web_headers.py` — nosniff·X-Frame-Options DENY·Referrer-Policy·HSTS. 운영 측정 전: api.suvisdev.cloud 응답에 하나도 없었음.
+- **CORS localhost**(높음 'localhost 제거'): 운영이 `Origin: http://localhost:3000`에 자격증명 허용으로 답하고 있었다 → 쿠버네티스 파드(KUBERNETES_SERVICE_HOST)면 사이트 출처만. 새 환경 변수 없음.
+- **프론트 머리글**: `suvis/next.config.mjs` headers() — X-Frame-Options DENY·nosniff·Referrer-Policy(운영 측정 전 HSTS만 있었음). CSP는 인라인 스크립트 정리가 먼저라 보류.
+- **공개 수신 `/api/v1/dispatch/receive` POST**(결제 노트 '서명 없는 웹훅'·07 남용): 로그인·서명·크기·횟수 제한 없이 DB에 저장 → 분당 20건(RateLimit)을 본문 읽기보다 먼저, 본문은 직접 읽어 1.3MB에서 끊고(413), 필드 크기 제한(보낸이 500·제목 2000·본문 10만 자 — 정상 메일이 안 걸리게)·모르는 필드 거부, OpenAPI 본문 정의 유지. 서명은 보내는 쪽이 정해질 때.
+- 변경형 엔드포인트 전수(앱 라우트에서 인증 의존성 없는 POST·PUT·DELETE 15개): titanic train은 안내 문구만, gildle 경로·deolmi·방문 핑·채팅은 의도된 공개(요청 제한·위젯 키 등 별도 통제), dispatch 수신만 위처럼 고침.
+- **포트 노출(치명 'DB 포트가 열려 있지 않다')**: 도커 DB 5432·5433·5434·Redis 6379가 0.0.0.0, Redis는 비밀번호 없음. WSL NAT라 공유기 밖에선 안 닿지만 WSL 안 Tailscale(100.118.78.100)로 내 기기들에서 닿는다. 127.0.0.1로 묶으면 k3s 파드(10.42.0.1로 접속)가 끊겨 바로 못 바꿈 → 사용자 대기.
+- 결제: 메인 사이트엔 결제 없음. 쿠모니지 재화 원장은 (계정·종류·참조) 고유·0 미만 CHECK·지갑 행 잠금·같은 요청 id 재전송 테스트가 있고 광고 시험 스위치는 운영 꺼짐 — 기록은 쿠모니지 저장소.
+
+### 오류·막힌 점
+- Codex 14차: 새 덤프를 디스크에 내리기 전에 옛 덤프를 지움 → 덤프 파일·폴더 sync 뒤 정리.
+- Codex 13차: 강제 종료로 남은 `.dump.part`가 쌓임 → 잠금을 얻은 뒤 `auto_*.dump.part` 정리.
+- Codex 12차: 본문을 직접 읽으며 Content-Type 검사가 사라져 다른 사이트가 사전 요청 없는 text/plain으로 보낼 수 있음 → application/json만(415).
+- Codex 11차: 설치 명령이 유닛 폴더가 없으면 실패 → `install -D`, 복구 대기를 TCP `pg_isready -h 127.0.0.1`로(빈 홈 설치·README 복구 절차 그대로 재시험: error 0, movies 3940).
+- Codex 9·10차: 공용 BFF 프록시(`/api/backend/[...path]`)로도 같은 수신 POST가 Vercel IP로 들어옴 → 실제 보낼 URL을 백엔드처럼 정규화(./.. · %xx · 겹친 /)해 그 경로 POST만 404(우회 경로 10가지 Node로 확인)(프록시가 실제 IP를 못 넘기는 건 STATE의 공통 대기 문제).
+- Codex 8차: 바깥 timeout은 docker 클라이언트만 끊어 pg_dump 세션이 남음 → 컨테이너 안 `timeout 3600 pg_dump`(두 이미지에 timeout 있음 확인). 서비스가 저장소 고정 경로를 돌려 그 폴더에 스크립트가 없으면 매일 실패 → `~/.local/bin` 사본을 함께 설치.
+- Codex 7차: Vercel 공개 프록시를 거치면 모두 한 IP로 세져 잘못된 요청 반복만으로 정상 발신이 429 → 공개 프록시 POST 삭제(관리 화면은 조회·삭제만 씀), 발신자는 백엔드로 바로(Cloudflare가 실제 IP). pg_dump 잠금 대기 1분·전체 1시간 상한. 자동 덤프는 `auto_` 이름 — 손으로 둔 같은 형식 이름과 안 겹치게.
+- Codex 6차: 덤프 뒤 mv·정리(find) 실패도 set -e로 다음 DB까지 멈춤 → DB별 함수에서 단계마다 확인, 실패는 기록만 하고 다음 DB 진행(가짜 find 실패로 확인).
+- Codex 5차: 깨진 UTF-8 본문이 오류 응답에 원본 바이트로 들어가 500 → `include_input=False`(테스트로 실패 확인). 프록시가 429의 Retry-After를 버림 → 전달.
+- Codex 4차: 실패한 DB의 옛 덤프까지 정리돼 실패가 이어지면 마지막 정상본이 사라짐 → 그날 성공한 DB만 정리(가짜 docker로 확인). 프록시가 Content-Length 없는 큰 본문을 다 읽음 → 스트림으로 읽다 1.3MB에서 끊음(Node로 3MB 무머리글·큰 머리글·정상 본문 확인).
+- Codex 3차: 타이머·손 실행이 겹치면 같은 .part에 함께 씀 → flock. 수신 제한이 Gmail→n8n 파이프라인(문서상, 운영 수신함 0건·n8n 미가동)의 긴 제목을 거절할 수 있음 → 한도 완화.
+- Codex 1차: 백업 루프가 `set -e`라 쿠모니지 실패 시 메인 백업도 빠짐, 보존 정리가 손으로 둔 덤프까지 지움, 수신 본문을 요청 제한보다 먼저 전부 읽음, README 복구에 DB 준비 대기 없음 → 실패해도 다음 DB 진행·종료 코드 1, 스크립트가 만든 이름(숫자 자리까지)만 정리, 본문 직접 읽기(빈 본문 422, 상한은 전부 이모지 이스케이프도 들어가는 256KB), `pg_isready` 대기. 가짜 docker로 '한 DB 실패·보존 정리' 시험.
+
+### 검증
+- 백엔드 전체 pytest(운영 이미지) 1375 통과·20 skip, ruff·import-linter 7 kept. 새 테스트: 운영 CORS가 localhost 거부·로컬은 허용, 404 포함 모든 응답에 머리글, 수신 크기 초과·요청 제한 시 저장 안 함(제한을 빼면 실패 확인).
+- next.config는 node로 headers() 결과 확인. 실제 머리글은 PR 미리보기·배포 뒤 curl로 확인.
+
 ## 2026-11-28 밤 쿠모니지 비공개 저장소 이전 — 이 저장소 쪽(ADR-0030)
 
 ### 작업 내용

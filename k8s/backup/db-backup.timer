@@ -1,0 +1,9 @@
+[Unit]
+Description=운영 DB 매일 백업
+
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

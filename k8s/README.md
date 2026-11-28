@@ -239,3 +239,23 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   ```
 
   자체 k3s 컷오버 날 이 로컬 파일을 지우면 된다.
+
+
+## DB 백업·복구 (2026-11-28)
+
+- `k8s/backup/db_backup.sh`가 도커 DB 두 개(`kumoniji-db`·`suvisdev-db-1`)를 `pg_dump -Fc`로 `~/backups/auto_<이름>_<날짜_시각>.dump`에 받는다(잠금 대기 1분·덤프 1시간 상한).
+  나만 읽게(600) 만들고, 그날 백업에 성공한 DB만, 자동 덤프(`auto_`) 중 14일 지난 것을 지운다(실패가 이어지는 DB의 마지막 덤프·손으로 둔 덤프는 그대로). 한 DB가 실패해도 다른 DB는 받고 종료 코드 1. DB에는 읽기만 한다.
+- 매일 04:30 user 타이머. 스크립트 사본과 유닛을 함께 설치한다(서비스는 `~/.local/bin`의 사본을 돌린다 — 저장소 폴더가 어느 브랜치에 있든 상관없게, 스크립트가 바뀌면 다시 설치):
+  `install -Dm700 k8s/backup/db_backup.sh ~/.local/bin/suvisdev-db-backup.sh && install -Dm644 -t ~/.config/systemd/user k8s/backup/db-backup.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now db-backup.timer`.
+  확인 `systemctl --user list-timers | grep db-backup`, 기록 `journalctl --user -u db-backup`.
+- 복구 리허설(운영 DB는 건드리지 않는다 — 버리는 컨테이너에 푼다):
+  ```bash
+  docker run --rm -d --name r -e POSTGRES_PASSWORD=x pgvector/pgvector:pg16   # 메인은 vector 형식 때문에 pgvector 이미지 필수
+  until docker exec r pg_isready -h 127.0.0.1 -U postgres -q; do sleep 1; done   # TCP로 — 초기화용 임시 서버(소켓만)가 아닌 최종 서버까지
+  docker exec r createdb -U postgres r
+  docker exec -i r pg_restore -U postgres -d r --no-owner < ~/backups/auto_suvisdev_<날짜>.dump   # error 0건이어야 한다
+  docker exec r psql -U postgres -d r -Atc 'select count(*) from movies'                    # 운영과 같은지
+  docker stop r
+  ```
+  쿠모니지는 `postgres:16-alpine`으로 된다. 11-28 리허설: 두 DB 모두 error 0, 주요 테이블 행 수 운영과 일치.
+- 한계: 백업이 같은 노트북 디스크에 있다 — 디스크가 죽으면 같이 잃는다. 다른 곳 사본은 아직 없다.

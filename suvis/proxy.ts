@@ -43,11 +43,10 @@ export async function proxy(request: NextRequest) {
   return response
 }
 
-// 같은 파일 안에서 인증을 안 쓰는 메서드 — 리뷰 댓글 조회, 외부 시스템 수신(dispatch receive POST).
+// 같은 파일 안에서 인증을 안 쓰는 메서드 — 리뷰 댓글 조회.
 function isPublicMethod(request: NextRequest): boolean {
   const path = request.nextUrl.pathname
-  if (request.method === "GET" && /^\/api\/mova\/reviews\/[^/]+\/comments$/.test(path)) return true
-  return request.method === "POST" && path === "/api/dispatch/receive"
+  return request.method === "GET" && /^\/api\/mova\/reviews\/[^/]+\/comments$/.test(path)
 }
 
 // multipart 업로드(아바타·주소록)는 제외한다 — Vercel 미들웨어 본문 한도(4MB)가 함수 한도(4.5MB)보다 작다.
