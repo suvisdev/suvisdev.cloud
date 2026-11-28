@@ -9,7 +9,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 ## 진행 중
 - **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
   이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.
-- 공통 11-28 보안 체크리스트(충식님 자료): 백업 타이머·머리글·CORS·dispatch 제한 #358 배포·타이머 설치 완료. Redis 비밀번호(app 사용자, 기본 사용자 끔, 이 PR) — 머지 전 필수: `.env` `REDIS_PASSWORD` + compose를 ACL 파일(app + 기본 사용자 켬)로 다시 만들기(11-28 둘 다 함, `k8s/README.md` "Redis 비밀번호"). 머지·배포 뒤 `REDIS_DEFAULT_USER: "off"`로 다시 만들기, 방화벽은 사용자 sudo 한 번.
+- 공통 11-28 보안 체크리스트(충식님 자료): 백업 타이머·머리글·CORS·dispatch 제한 #358 배포·타이머 설치 완료. Redis 비밀번호 #359 배포 완료 — 파드는 app 사용자로 붙고 무인증은 NOAUTH(11-29 확인).
 - 공통 11-24: 공개 기록에 남았던 약한 비밀값 교체·운영 반영 완료(연결 확인).
 - 메인 11-26 홈 AI 채팅 코드 대행 거절 #322 머지 — 배포 뒤 `eval_portfolio_chat.py` 운영 확인.
 
