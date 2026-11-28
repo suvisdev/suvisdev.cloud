@@ -210,6 +210,8 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 **롤백**: `kubectl -n suvisdev scale deploy/cloudflared --replicas=0` →
 `docker compose --env-file suvisdev/.env start cloudflared` (도커 backend·auth·nginx가
 살아 있어야 함 — 6단계로 내렸다면 `start backend auth nginx` 먼저).
+> 11-28 현재 이 롤백은 못 쓴다 — 도커 backend·auth·nginx·cloudflared 컨테이너와 compose 정의가 없다(09-29 정리).
+> 다시 만든다면 Redis 기본 사용자가 꺼져 있으니 `REDIS_URL=redis://app:<REDIS_PASSWORD>@redis:6379/0`을 줘야 한다(아래 "Redis 비밀번호").
 
 **6. 안정 확인 후 정리**: `docker compose --env-file suvisdev/.env stop backend auth nginx`
 (db·redis는 계속 도커. `down`은 쓰지 말 것 — 컨테이너를 지워 롤백이 느려진다).
@@ -259,3 +261,47 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   ```
   쿠모니지는 `postgres:16-alpine`으로 된다. 11-28 리허설: 두 DB 모두 error 0, 주요 테이블 행 수 운영과 일치.
 - 한계: 백업이 같은 노트북 디스크에 있다 — 디스크가 죽으면 같이 잃는다. 다른 곳 사본은 아직 없다.
+
+## Redis 비밀번호 (2026-11-28)
+
+- 도커 Redis(`suvisdev-redis-1`)는 ACL 파일로 `app` 사용자만 켜고 기본 사용자는 끈다 — 비밀번호 없이 붙으면 `NOAUTH`.
+  비밀번호는 `suvisdev/.env`의 `REDIS_PASSWORD`, 파드는 `REDIS_URL=redis://app:$(REDIS_PASSWORD)@redis:6379/0`(backend·auth).
+  6379가 Tailscale로 내 기기에 열려 있어서 넣었다(같은 이유로 방화벽도 막는다 — 아래).
+- 노트북의 무시 파일 `docker-compose.yaml` redis 서비스(지금 적용된 것과 같다):
+  ```yaml
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"                      # 파드가 10.42.0.1:6379(호스트)로 붙는다 — 빼면 끊긴다
+    volumes:
+      - redis_data:/data
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?suvisdev/.env에 REDIS_PASSWORD 필요}
+      REDIS_DEFAULT_USER: "off"          # 전환 중에만 "on nopass ~* &* +@all"
+      REDIS_PASSWORD_PREV: ${REDIS_PASSWORD_PREV:-}   # 비밀번호를 바꾸는 동안만 옛 값(.env) — app이 둘 다 받는다
+    # 공식 진입점(docker-entrypoint.sh)을 거쳐야 redis 사용자로 내려가 돈다 — redis-server를 바로 exec하면 루트로 돈다.
+    # ACL 파일은 redis만 읽게(600). 다시 시작할 때 /tmp 보호 규칙으로 남의 파일을 덮어쓰지 못해 먼저 지운다
+    command: ["sh", "-c", "rm -f /tmp/users.acl && printf 'user app on >%s %s ~* &* +@all\\nuser default %s\\n' \"$$REDIS_PASSWORD\" \"$${REDIS_PASSWORD_PREV:+>$$REDIS_PASSWORD_PREV}\" \"$$REDIS_DEFAULT_USER\" > /tmp/users.acl && chown redis:redis /tmp/users.acl && chmod 600 /tmp/users.acl && exec docker-entrypoint.sh redis-server --aclfile /tmp/users.acl"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli --user app ACL WHOAMI | grep -qx app"]   # 비밀번호는 환경 변수로(ps에 안 보이게)
+  ```
+  적용 `docker compose --env-file suvisdev/.env up -d redis`(컨테이너만 다시 만든다 — 볼륨은 그대로, `down -v` 금지).
+- **이 변경을 머지하기 전 필수**(머지 = 자동 배포라 파드가 먼저 비밀번호로 붙는다. auth 준비 검사는 TCP뿐이라 실패해도 배포는 '완료'로 보인다):
+  1. `suvisdev/.env`에 `REDIS_PASSWORD`(영문·숫자) 추가.
+  2. compose를 위처럼 바꾸되 `REDIS_DEFAULT_USER: "on nopass ~* &* +@all"`로 두고 다시 만든다 — `app`이 파일에 남아 Redis가 다시 시작돼도 있고,
+     기본 사용자도 켜져 있어 아직 옛 파드(비밀번호 없음)도 붙는다.
+  3. 확인: `(REDISCLI_AUTH="$(sed -n 's/^REDIS_PASSWORD=//p' suvisdev/.env | tail -1)" docker exec -e REDISCLI_AUTH suvisdev-redis-1 redis-cli --user app ACL WHOAMI)` → 정확히 `app`
+     (비밀번호는 명령줄 대신 환경 변수로 — `-e REDISCLI_AUTH`는 이름만 넘겨 ps에 값이 안 보인다. 셸에 `REDIS_PASSWORD`를 내보내 두지 않는다 —
+     compose는 셸 값을 `--env-file`보다 먼저 써서, 나중에 `.env`만 바꾸고 다시 만들면 옛 값이 들어간다).
+     (`ping`은 안 된다 — 인증이 틀려도 redis-cli가 같은 연결로 계속해 아직 켜진 기본 사용자로 `PONG`이 나온다. 이때는 `default`가 찍힌다)
+  머지·배포 뒤 파드 로그에 Redis 오류가 없는지 보고 `REDIS_DEFAULT_USER: "off"`로 바꿔 다시 만든다(이때부터 무인증 `NOAUTH`).
+- 비밀번호를 바꿀 때(app은 비밀번호를 여러 개 가질 수 있다 — 옛 파드는 옛 것, 새 파드는 새 것으로):
+  ① `.env`에 `REDIS_PASSWORD=<새 값>`, `REDIS_PASSWORD_PREV=<옛 값>` → compose 다시 만들기(파일에 둘 다 — Redis가 다시 시작돼도 유지)
+  → ② `./k8s/deploy.sh --external-db` 후 `kubectl -n suvisdev rollout restart deploy/backend deploy/auth`(Secret만 바뀌면 파드가 옛 값을 계속 쓴다)
+  → ③ 롤아웃이 끝나고 로그 확인 뒤 `.env`에서 `REDIS_PASSWORD_PREV`를 지우고 compose 다시 만들기.
+- `deploy.sh --external-db`는 시작 전에 도커 Redis에 `app`으로 실제 들어가지는지(`ACL WHOAMI`) 보고 아니면 멈춘다.
+- **되돌릴 때는 Redis가 먼저**: 기본 사용자를 끈 뒤 이 변경을 되돌린 앱(비밀번호 없는 `REDIS_URL`)을 배포하면 `NOAUTH`로 로그인·토큰 갱신이 깨진다.
+  앱을 되돌리기 전에 `REDIS_DEFAULT_USER: "on nopass ~* &* +@all"`로 다시 만든다.
+- 로컬 모드(`--external-db` 없이, 클러스터 안 `redis.yaml`)는 Redis에 비밀번호가 없어 `deploy.sh`가 backend·auth의 `REDIS_URL`을 비밀번호 없는 `redis://redis:6379/0`으로 바꿔 apply한다.
+- 방화벽: 도커가 연 포트(5432·5433·5434·6379)로 Tailscale(`tailscale0`)에서 들어오는 것을 `DOCKER-USER`에서 버린다. 파드(10.42.x)·노트북 자신은 영향 없음.

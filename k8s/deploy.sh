@@ -43,6 +43,26 @@ if [ -z "${KUBECONFIG:-}" ] && [ -r /etc/rancher/k3s/k3s.yaml ]; then
   export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 fi
 
+# 노트북(도커 Redis): backend·auth의 REDIS_URL이 app 사용자와 $(REDIS_PASSWORD)를 쓴다. 키가 없으면 문자 그대로 남아
+# 인증이 깨지는데 준비 검사(TCP)는 통과해 배포가 성공으로 보인다 → 영문·숫자 값이 있는지(URL에 그대로 들어간다),
+# 그 비밀번호로 도커 Redis에 app으로 실제 들어가지는지(ping은 인증이 틀려도 기본 사용자로 PONG이라 WHOAMI) 본다.
+# 로컬(클러스터 안 redis.yaml, 비밀번호 없음)은 REDIS_URL을 비밀번호 없는 주소로 바꿔 apply한다
+REDIS_SED='s#redis://app:$(REDIS_PASSWORD)@redis:#redis://redis:#'
+if [ "$EXTERNAL_DB" = 1 ]; then
+  REDIS_SED=''
+  grep -Eq '^REDIS_PASSWORD=[A-Za-z0-9]+$' "$ENV_DIR/.env" || {
+    echo "$ENV_DIR/.env에 REDIS_PASSWORD(영문·숫자)가 없다 — k8s/README.md \"Redis 비밀번호\"" >&2
+    exit 1
+  }
+  # 비밀번호는 명령줄 대신 환경 변수로(REDISCLI_AUTH, docker exec -e 이름만) — ps에 안 보이게
+  who=$(REDISCLI_AUTH="$(sed -n 's/^REDIS_PASSWORD=//p' "$ENV_DIR/.env" | tail -1)" \
+    docker exec -e REDISCLI_AUTH suvisdev-redis-1 redis-cli --user app ACL WHOAMI 2>/dev/null || true)
+  [ "$who" = app ] || {
+    echo "도커 Redis에 app 사용자로 못 들어간다(받은 값: ${who:-없음}) — k8s/README.md \"Redis 비밀번호\"" >&2
+    exit 1
+  }
+fi
+
 kubectl apply -f namespace.yaml
 
 # suvisdev/.env → Secret. compose의 --env-file 주입을 대체한다.
@@ -93,11 +113,9 @@ else
 fi
 
 # backend.yaml의 hostPath(__REPO_ROOT__)를 이 머신의 저장소 루트로 치환해 apply
-sed "s#__REPO_ROOT__#${REPO_ROOT}#g; s#__HF_CACHE__#${HF_CACHE}#g" backend.yaml | kubectl apply -f -
-
-kubectl apply \
-  -f auth.yaml \
-  -f pgadmin.yaml
+sed "s#__REPO_ROOT__#${REPO_ROOT}#g; s#__HF_CACHE__#${HF_CACHE}#g; ${REDIS_SED}" backend.yaml | kubectl apply -f -
+sed "${REDIS_SED}" auth.yaml | kubectl apply -f -
+kubectl apply -f pgadmin.yaml
 
 # cloudflared.yaml은 데스크톱 보호용 replicas:0이다. 프로덕션(--external-db)은 처음부터 1로
 # 치환해 apply한다 — 0으로 apply한 뒤 scale 1로 되살리던 방식은 배포마다 터널 파드가 죽었다
