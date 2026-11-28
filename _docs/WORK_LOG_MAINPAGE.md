@@ -28,6 +28,15 @@
 
 ---
 
+## 2026-11-28 밤 Redis 비밀번호(포트 노출 대응)
+
+### 작업 내용
+- 사용자: 포트 노출 대응 '둘 다(방화벽 + Redis 비밀번호)'. Redis는 backend·auth 파드가 `redis://redis:6379/0`로 비밀번호 없이 씀.
+- 끊김 없이 바꾸기: 비밀번호 없는 Redis에 비밀번호를 보내면 `AUTH ... without any password configured`로 거절(버리는 컨테이너로 확인) → 한 번에 바꾸면 배포 동안 끊긴다. 2단계로: ① compose를 ACL 파일(`app` + 기본 사용자 `on nopass`, `REDIS_DEFAULT_USER`)로 다시 만듦(11-28 적용: 키 3개 유지, redis 사용자로 실행, app·default 둘 다 됨, 사이트 200) → ② 파드 `REDIS_URL=redis://app:$(REDIS_PASSWORD)@redis:6379/0` 배포 → ③ `REDIS_DEFAULT_USER: "off"`로 다시 만듦. 처음엔 `ACL SETUSER`로 메모리에만 넣었으나 배포 전에 Redis가 다시 시작되면 사라진다는 리뷰(8차)로 ①을 파일로.
+- `redis-server --user "app on …"` 인자는 'Spaces not allowed in ACL usernames'로 죽음 → 시작할 때 ACL 파일을 써서 `--aclfile`. `redis-server`를 바로 exec하면 루트로 돌아 공식 진입점 경유(리뷰), 그러면 redis 사용자가 파일을 못 읽어 `chown redis`+600, 다시 시작할 땐 /tmp 보호 규칙(protected_regular)으로 root도 남의 파일을 못 덮어써 먼저 `rm -f`(버리는 컨테이너로 재시작까지 확인).
+- `deploy.sh`가 `.env`에 `REDIS_PASSWORD`(영문·숫자)가 없으면 시작 전에 멈춤(없으면 URL에 문자 그대로 남아 인증이 깨져도 TCP 준비 검사는 통과). 로컬 모드(클러스터 안 `redis.yaml`)는 바꾸지 않고 `deploy.sh`가 `REDIS_URL`을 비밀번호 없는 주소로 바꿔 apply(리뷰 7·10차: 그 Redis에 ACL을 넣으면 전략 변경·비밀번호 교체 재시작 순서 문제가 이어지고, 막으면 로컬 개발이 막힘). 비밀번호 교체는 app에 두 비밀번호를 잠깐 함께(README). 머지 전 확인은 `ACL WHOAMI`=app(`ping`은 인증 실패해도 기본 사용자로 PONG), `deploy.sh --external-db`도 배포 직전에 같은 확인(ACL SETUSER 사용자는 Redis 재시작 때 사라짐). 되돌릴 땐 Redis 기본 사용자를 먼저 켜는 절차를 README에.
+- `REDIS_PASSWORD`(hex 48자)를 `suvisdev/.env`에 추가(전 판 `~/backups/suvisdev.env.bak-20261128`), `.env.example`·`k8s/backend.yaml`·`auth.yaml`·`deploy.sh`·`k8s/README.md` "Redis 비밀번호".
+
 ## 2026-11-28 밤 보안 체크리스트(충식님 자료) — 백업 복구·보안 머리글·CORS·공개 수신
 
 ### 작업 내용

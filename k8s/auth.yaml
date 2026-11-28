@@ -54,8 +54,16 @@ spec:
               value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db:5432/$(POSTGRES_DB)"
             - name: MOVA_DATABASE_URL
               value: "postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db:5432/$(POSTGRES_DB)"
+            # Redis는 app 사용자 비밀번호로만 들어간다(기본 사용자 꺼 둠, 11-28) — REDIS_PASSWORD는 deploy.sh가 확인한
+            # suvisdev-env(.env)에서만 읽는다(.env.auth에 같은 키가 있어도 덮지 못하게). 로컬 모드는 키가 없어도 된다(optional)
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: suvisdev-env
+                  key: REDIS_PASSWORD
+                  optional: true
             - name: REDIS_URL
-              value: redis://redis:6379/0
+              value: redis://app:$(REDIS_PASSWORD)@redis:6379/0
           readinessProbe:
             tcpSocket:
               port: 9000
