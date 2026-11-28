@@ -304,4 +304,14 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 - **되돌릴 때는 Redis가 먼저**: 기본 사용자를 끈 뒤 이 변경을 되돌린 앱(비밀번호 없는 `REDIS_URL`)을 배포하면 `NOAUTH`로 로그인·토큰 갱신이 깨진다.
   앱을 되돌리기 전에 `REDIS_DEFAULT_USER: "on nopass ~* &* +@all"`로 다시 만든다.
 - 로컬 모드(`--external-db` 없이, 클러스터 안 `redis.yaml`)는 Redis에 비밀번호가 없어 `deploy.sh`가 backend·auth의 `REDIS_URL`을 비밀번호 없는 `redis://redis:6379/0`으로 바꿔 apply한다.
-- 방화벽: 도커가 연 포트(5432·5433·5434·6379)로 Tailscale(`tailscale0`)에서 들어오는 것을 `DOCKER-USER`에서 버린다. 파드(10.42.x)·노트북 자신은 영향 없음.
+- 방화벽: 도커가 연 포트(5432·5433·5434·6379)로 Tailscale(`tailscale0`)에서 들어오는 것을 `raw` 표 `PREROUTING`에서 버린다(IPv4·IPv6). 파드(10.42.x)·노트북 자신은 영향 없음.
+  노트북 시스템 유닛 `k8s/firewall/docker-tailscale-block.service`(11-29). `DOCKER-USER`가 아니라 `raw PREROUTING`인 이유: Tailscale이 FORWARD 맨 앞에
+  `ts-forward`(tailscale0 허용)를 끼우면 `DOCKER-USER` 차단을 건너뛰고, IPv6는 도커 사용자 공간 프록시로 INPUT을 타 FORWARD를 아예 안 지난다.
+  `raw PREROUTING`은 DNAT·FORWARD·프록시보다 먼저라 어느 길이든 걸리고 Tailscale이 건드리지 않는다. 포트를 새로 열면 유닛의 `PORTS`에 더한다.
+  docker **보다 먼저** 넣고, docker가 켜질 때만 같이 켜진다(`RequiredBy=docker.service` — 서버 끄기 뒤 재부팅해도 docker를 끌어오지 않고, 서버 켜기로 docker가 켜지면 같이).
+  멈출 때 규칙을 지우지 않는다. IPv4·IPv6 중 하나라도 못 넣으면 이 유닛이 실패하고 docker도 뜨지 않는다(열린 채 돌지 않게).
+  설치·다시 설치(터미널에서 — `!`로는 sudo 비밀번호를 못 받는다):
+  `sudo systemctl disable --now docker-tailscale-block 2>/dev/null; sudo install -m644 k8s/firewall/docker-tailscale-block.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl start docker-tailscale-block && sudo systemctl enable docker-tailscale-block`
+  (먼저 `disable --now`로 옛 판의 자동 시작 연결을 지우고 멈춘다. `start`를 `enable`보다 먼저 — `RequiredBy` 연결이 생긴 뒤 이 유닛을
+  `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊긴다. 운영 중에는 이 유닛을 restart하지 않는다). 확인 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING`에 `-i tailscale0 … --dports 5432,5433,5434,6379 -j DROP`.
+  첫 판(11-29 오전 설치)이 넣은 `DOCKER-USER`의 `-i tailscale0 -j DROP`은 남아도 해가 없다(재부팅 때 사라짐).
