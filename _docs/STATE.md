@@ -16,7 +16,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 ## 사용자 답·작업 대기
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
 - 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.
-- 공통 11-28: 도커 포트 Tailscale 차단 방화벽(sudo, 사용자 실행 — `k8s/README.md` "Redis 비밀번호"). 백업 다른 곳 사본은 나중에(서버·백업처 생기면, 사용자 11-28).
+- 공통: 백업 다른 곳 사본은 나중에(서버·백업처 생기면, 사용자 11-28). Tailscale→도커 포트 차단 11-29 첫 설치(DOCKER-USER 판). Tailscale ts-forward·IPv6 프록시로 우회될 수 있어 `raw PREROUTING` 판(`k8s/firewall/`)으로 다시 설치하고 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING` 둘 다 확인 — 사용자(sudo, 명령은 `k8s/README.md` "Redis 비밀번호").
 - gildle: 최신 AAB(1.0.5) 실기기 확인·Play 업로드.
 - 덜미: 사람 대조군을 붙일 예매처.
 
