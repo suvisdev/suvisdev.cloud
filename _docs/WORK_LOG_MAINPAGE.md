@@ -28,6 +28,25 @@
 
 ---
 
+## 2026-11-29 Tailscale→도커 포트 차단(방화벽)·Redis 기본 사용자 끄기
+
+### 작업 내용
+- 11-28 포트 노출 대응 '둘 다'의 나머지: Redis는 기본 사용자를 끄고(`REDIS_DEFAULT_USER: "off"`) 무인증 접속이 `NOAUTH`로 거절되는 것과 파드가 `app`으로 붙는 것을 확인(#360 기록).
+- 방화벽: 첫 판은 `DOCKER-USER` 체인에서 `tailscale0` 차단(오전 사용자 설치). 다시 보니 우회 길이 두 개 — Tailscale이 FORWARD 맨 앞에 `ts-forward`(tailscale0 허용)를 끼우면 `DOCKER-USER`를 건너뛰고, IPv6는 도커 사용자 공간 프록시로 INPUT을 타 FORWARD를 안 지남.
+- 그래서 `raw` 표 `PREROUTING`(DNAT·FORWARD·프록시보다 먼저, Tailscale이 안 건드림)에서 tailscale0 → 5432·5433·5434·6379 DROP, IPv4·IPv6 둘 다(#361).
+- 밤: 사용자가 다시 설치. `iptables`·`ip6tables -t raw -S PREROUTING` 둘 다 규칙 확인, 유닛·docker active, DB·Redis 컨테이너 healthy, 파드 4개 Running. STATE 대기 항목 완료(#362).
+
+### 수정/구현
+- `k8s/firewall/docker-tailscale-block.service`: oneshot, `Before=docker.service`·`RequiredBy=docker.service`(docker를 끌어오지 않고 켜질 때만 같이 — 서버 끄기 뒤 재부팅해도 docker가 안 켜짐), 규칙은 `-C`로 있는지 보고 없을 때만 `-I`(멱등), 둘 중 하나라도 실패하면 유닛 실패 → docker도 안 뜸(열린 채 돌지 않게), 멈출 때 규칙을 지우지 않음.
+- `k8s/README.md` "Redis 비밀번호" 끝: 설치·다시 설치 명령(`disable --now` → install → `start` → `enable`)과 확인 명령.
+
+### 오류·막힌 점
+- `enable`(RequiredBy 연결)을 먼저 하고 `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊김 → 설치 순서를 `start` 뒤 `enable`로, 운영 중엔 이 유닛을 restart하지 않는다고 README에.
+- sudo 비밀번호가 필요해 Claude의 `!`로는 못 돌림 — 사용자가 터미널에서 실행.
+
+### 산출물
+- PR #360(Redis 반영 기록)·#361(차단 유닛)·#362(설치 완료 기록).
+
 ## 2026-11-28 밤 Redis 비밀번호(포트 노출 대응)
 
 ### 작업 내용

@@ -349,7 +349,7 @@
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
-| ⏳ | 11-28 | 운영 DB·Redis 포트가 Tailscale로 열려 있음(Redis 무비밀번호) | 위 '먼저 볼 것' 참고 | 사용자 대기 | 11-28 |
+| ✅ | 11-28 | 운영 DB·Redis 포트가 Tailscale로 열려 있음(Redis 무비밀번호) | 위 '먼저 볼 것' 참고 | Redis app 사용자·기본 사용자 끔(#359) + `raw PREROUTING` 차단 유닛(#361) 11-29 설치·확인 | 11-28·11-29 |
 | ✅ | 11-28 | 백업만 있고 복구를 해 본 적 없음(충식님 체크리스트) — 메인 덤프를 postgres:16-alpine에 풀면 error 69 | vector 형식이 없어 movies·reviews·hub_knowledge가 통째로 빠짐 | pgvector/pgvector:pg16으로 풀어 error 0·행 수 일치, README에 이미지 명시, 매일 04:30 타이머 | 11-28 |
 | ✅ | 11-28 | 쿠모니지 가짜 3D 탁자(Flutter Matrix4)가 계속 어색 — 옆 패 벽이 판 밑으로 서고, 이름이 패와 어긋남 | 판 회전·원근을 손으로 맞추느라 부호·축 실수가 반복되고 '진짜 카메라'가 없음 | 블렌더로 탁자·패 벽을 렌더(48도·2D풍), 같은 카메라로 펠트 네 모서리를 화면 좌표로 뽑아 앱은 호모그래피로 판 위 패만 그림 | WORK_LOG_KUMONIJI 11-28 저녁 |
 | ✅ | 11-28 | 블렌더 스크립트로 만든 패가 전부 원점에 모임 | `transform_apply(scale=True)`의 location·rotation 기본값도 True라 위치까지 적용돼 0으로 | `location=False, rotation=False` 명시 | WORK_LOG_KUMONIJI 11-28 저녁 |

@@ -7,6 +7,26 @@
 
 ---
 
+## 2026-11-29 (Tailscale→도커 포트 차단)
+
+1. 도커 포트를 막는 곳으로 흔히 쓰는 `DOCKER-USER` 체인 대신 왜 `raw PREROUTING`에 넣었나?
+<details><summary>답</summary>`DOCKER-USER`는 FORWARD 안에 있어서, Tailscale이 FORWARD 맨 앞에 `ts-forward`(tailscale0 허용)를 끼우면 거기서 먼저 허용돼 차단 규칙까지 오지 않는다. 또 IPv6로 들어온 연결은 도커의 사용자 공간 프록시가 받아 INPUT을 타므로 FORWARD를 아예 안 지난다. `raw PREROUTING`은 주소 변환(DNAT)·FORWARD·INPUT보다 먼저 거치는 곳이라 어느 길로 오든 걸리고, Tailscale도 raw 표는 건드리지 않는다.</details>
+
+2. 차단 유닛이 실패하면 docker도 안 뜨게(`RequiredBy`) 만든 이유는? 서비스가 안 뜨는 게 더 나쁘지 않나?
+<details><summary>답</summary>규칙이 안 들어간 채 docker가 뜨면 DB·Redis가 Tailscale에 열린 채로 조용히 돈다 — 겉으로는 정상이라 아무도 모른다. 안 뜨면 바로 눈에 띄고 원인(iptables 실패)이 로그에 남는다. 보안 장치는 실패할 때 닫힌 쪽으로 가게(fail closed) 했다.</details>
+
+3. 그런데 왜 `Requires=`(docker를 끌어오기)가 아니라 `RequiredBy`+`Before`만 썼나?
+<details><summary>답</summary>방향이 반대다. 이 유닛이 docker를 Requires하면 이 유닛이 켜질 때 docker도 켜진다 — 어드민 "서버 끄기" 뒤 노트북을 재부팅하면 DB가 저절로 살아난다. `RequiredBy=docker.service`는 docker가 켜질 때만 이 유닛을 먼저(`Before`) 켜게 한다.</details>
+
+4. 설치 명령에서 `start`를 `enable`보다 먼저 하는 이유는?
+<details><summary>답</summary>`enable`이 RequiredBy 연결을 만든 뒤에는 이 유닛을 restart하면 systemd가 이 유닛을 필요로 하는 docker까지 다시 시작한다 — 운영 DB·Redis가 끊긴다. 옛 판을 `disable --now`로 끊고, 새 판을 `start`로 규칙만 넣은 다음 `enable`로 연결한다. 운영 중에는 이 유닛을 restart하지 않는다.</details>
+
+5. 멈출 때 규칙을 지우는 `ExecStop`을 왜 안 넣었나?
+<details><summary>답</summary>docker를 다시 시작하는 동안이나 유닛을 멈춘 사이에 규칙이 빠지면 그 틈에 포트가 열린다. 규칙은 재부팅 때만 사라지고, 그때도 docker가 켜지기 전에 다시 들어간다. 넣을 때는 `-C`로 먼저 확인해 같은 규칙이 두 번 쌓이지 않게(멱등) 했다.</details>
+
+6. 포트를 127.0.0.1로 묶으면 방화벽이 필요 없지 않나?
+<details><summary>답</summary>k3s 파드가 호스트 DB·Redis에 10.42.0.1(파드 네트워크 게이트웨이)로 붙어서, 127.0.0.1로 묶으면 운영 앱이 끊긴다. 그래서 포트는 열어 두고 들어오는 장치(tailscale0)를 골라 막았다. 공유기 밖은 WSL NAT라 원래 안 닿는다.</details>
+
 ## 2026-11-28 밤 (보안 체크리스트 — 백업 복구·보안 머리글·CORS·공개 수신)
 
 1. 백업 스크립트가 매일 돌면 백업은 된 것 아닌가? 왜 복구 리허설까지 했나?
