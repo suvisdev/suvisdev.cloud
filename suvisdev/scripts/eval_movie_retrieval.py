@@ -6,10 +6,9 @@
 
 방식(`--mode`):
   vector  코사인 정확 정렬 상위 8(HNSW 근사가 없을 때의 상한)
-  db      운영 검색 단계 그대로: 운영 DB에 같은 SQL(출처 필터, HNSW 근사, LIMIT 8)을 읽기 전용으로 던진다.
+  db      운영 검색 단계 그대로: 운영 DB에 같은 SQL(출처 필터, 정확 정렬, LIMIT 8)을 읽기 전용으로 던진다.
           질문 원문을 임베딩한다 — 채팅은 이해 단계가 다듬은 `refined_query`를 넣으므로(없으면 원문)
           채팅 전체의 기준선이 아니라 검색 단계만의 기준선이다.
-          `--ef-search N`을 주면 같은 스냅샷에서 기본값(40)과 N 두 가지를 재서 표 두 개를 낸다.
           노트북의 `suvisdev-db-1` 필요.
   bm25    kiwi 형태소(명사·동사·형용사·외국어·숫자) BM25
   hybrid  두 순위를 RRF(k=60)로 합침, 각 상위 50
@@ -82,7 +81,6 @@ def main() -> None:
     ap.add_argument("--corpus", required=True)
     ap.add_argument("--mode", choices=("vector", "db", "bm25", "hybrid"), default="vector")
     ap.add_argument("--embed-model", default="bge-m3-cpu")
-    ap.add_argument("--ef-search", type=int, help="db 방식에서만: hnsw.ef_search")
     ap.add_argument("--misses", action="store_true", help="1위가 틀린 문항을 찍는다")
     args = ap.parse_args()
 
@@ -123,14 +121,10 @@ def main() -> None:
         sys.exit(f"정답 영화 {len(gone)}편이 코퍼스에 없다(삭제됐거나 임베딩 없음): {gone[:10]}")
 
     rankings: list[list[list[str]]] = [[] for _ in questions]  # 질문마다 방식별 문서 ref 순위
-    runs = {args.mode: rankings}  # 표 하나에 순위 묶음 하나. db + --ef-search면 표가 둘
+    runs = {args.mode: rankings}
     if args.mode == "db":
         # 대조와 검색을 한 스냅샷(REPEATABLE READ)에서 한다 — 재는 도중 들어온 행은 결과에 안 보인다.
-        # ponytail: 스냅샷은 HNSW 그래프의 탐색 경로까지 고정하진 못한다. 재는 동안 색인(영화 임포트·
-        # 포트폴리오 재색인)이 돌면 근사 검색 결과가 흔들릴 수 있으니 그런 작업이 없을 때 돌린다.
         # 정답(특히 actor)은 코퍼스에서 구했으므로 운영 DB의 문서·임베딩이 코퍼스와 다르면 다시 내보낸다.
-        # 탐색 폭 비교도 같은 스냅샷에서: 기본값으로 한 바퀴, `--ef-search`가 있으면 넓혀서 한 바퀴 더.
-        # (HNSW 색인에는 portfolio_doc도 같이 들어 있어, 따로 재면 그 사이 재색인이 차이로 섞인다.)
         sql = [
             "begin isolation level repeatable read read only;",
             "copy (select source_ref, md5(title || content || embedding::text) from hub_knowledge "
@@ -139,21 +133,17 @@ def main() -> None:
         vectors = [
             str(vec.tolist()) for vec in _embed([q["q"] for q in questions], args.embed_model)
         ]
-        for ef in (None, args.ef_search) if args.ef_search else (None,):
-            if ef:
-                sql.append(f"set local hnsw.ef_search={ef};")
-            for n, v in enumerate(vectors):
-                # hub_knowledge_repository.search가 내는 SQL 그대로(행 전체 + 거리를 최상위에서 정렬)
-                # — 고르는 열이 다르면 플래너가 다른 실행 계획을 고를 수 있다. 하한(0.15)은 운영처럼
-                # 받은 뒤에 거른다.
-                query = (
-                    f"select source_ref, embedding <=> '{v}' as distance, * from hub_knowledge "
-                    f"where embedding is not null and source='mova_movie' "
-                    f"order by embedding <=> '{v}' limit {_K}"
-                )
-                if n == 0:  # 탐색 폭마다 실행 계획 한 번 — HNSW를 안 타면 근사 검색 점수가 아니다
-                    sql.append(f"select '#';explain {query};")
-                sql.append(f"select '#';copy ({query}) to stdout;")
+        for n, v in enumerate(vectors):
+            # hub_knowledge_repository.search가 내는 SQL 그대로(행 전체 + 거리, `+ 0`으로 정확 정렬).
+            # 하한(0.15)은 운영처럼 받은 뒤에 거른다.
+            query = (
+                f"select source_ref, embedding <=> '{v}' as distance, * from hub_knowledge "
+                f"where embedding is not null and source='mova_movie' "
+                f"order by (embedding <=> '{v}') + 0 limit {_K}"
+            )
+            if n == 0:  # 실행 계획 한 번 — 운영 SQL이 실제로 어떤 스캔을 타는지 찍는다
+                sql.append(f"select '#';explain {query};")
+            sql.append(f"select '#';copy ({query}) to stdout;")
         blocks: list[list[list[str]]] = [[]]
         for row in _psql("\n".join(sql)):
             if row == ["#"]:
@@ -167,15 +157,11 @@ def main() -> None:
         }
         if {tuple(r) for r in live} != local:
             sys.exit("운영 DB와 코퍼스가 다르다(문서나 임베딩이 바뀜). 코퍼스를 다시 내보낸다.")
-        if args.ef_search:
-            runs[f"db ef_search={args.ef_search}"] = [[] for _ in questions]
         per_run = len(questions) + 1  # 실행 계획 + 문항
         labels = list(runs)
         for i, block in enumerate(results):
             label = labels[i // per_run]
             if i % per_run == 0:
-                # 탐색 폭에 따라 플래너가 순차 스캔(정확 정렬)을 고를 수 있으니, 어느 쪽이었는지 찍어
-                # 점수를 잘못 읽지 않게 한다.
                 scans = [r[0].strip().lstrip("-> ") for r in block if " Scan " in f" {r[0]} "]
                 print(f"{label}: {' / '.join(s.split('  (')[0] for s in scans)}")
                 continue
