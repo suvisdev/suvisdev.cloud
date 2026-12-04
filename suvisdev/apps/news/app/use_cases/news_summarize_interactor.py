@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 from news.app.dtos.news_dtos import SummaryReport
 from news.app.ports.input.news_use_cases import NewsSummarizeUseCase
@@ -20,6 +21,10 @@ from news.app.ports.output.news_summarizer_port import (
 logger = logging.getLogger(__name__)
 
 MAX_TRIES = 3
+# 경제 글은 하루 약 6,300건 들어와 요약(주기당 80건)이 영영 못 따라간다 — 밀린 글이 10만 건을 넘어 7.8B 가
+# 30분마다 GPU 에 올라 채팅 모델을 밀어냈다(2026-12-04). 경제는 하루 안에 모은 최신 글만 주기당 이만큼 요약한다.
+ECONOMY_PER_RUN = 20
+ECONOMY_WINDOW = timedelta(days=1)
 
 
 class NewsSummarizeInteractor(NewsSummarizeUseCase):
@@ -29,7 +34,12 @@ class NewsSummarizeInteractor(NewsSummarizeUseCase):
 
     async def summarize_pending(self, limit: int) -> SummaryReport:
         report = SummaryReport(model=self._summarizer.model_name)
-        targets = await self._repository.pending_summaries(limit=limit, max_tries=MAX_TRIES)
+        targets = await self._repository.pending_summaries(
+            limit=limit,
+            max_tries=MAX_TRIES,
+            economy_limit=ECONOMY_PER_RUN,
+            economy_since=datetime.now(UTC) - ECONOMY_WINDOW,
+        )
         for target in targets:
             try:
                 result = await self._summarizer.summarize(target)

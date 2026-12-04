@@ -174,7 +174,11 @@ async def lifespan(app: FastAPI):
                 )
 
                 if news_scheduler_enabled():
-                    app.state.news_scheduler = asyncio.create_task(run_news_collect_scheduler())
+                    from mova.dependencies.market_chat_provider import warm_chat_understanding
+
+                    app.state.news_scheduler = asyncio.create_task(
+                        run_news_collect_scheduler(after_cycle=warm_chat_understanding)
+                    )
                     logger.info(
                         "[main] 뉴스 수집 스케줄러 시작 (NEWS_COLLECT_INTERVAL_SECONDS 주기)"
                     )

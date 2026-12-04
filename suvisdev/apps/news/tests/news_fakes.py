@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime
+from datetime import UTC, datetime
 
 from news.app.dtos.news_dtos import (
     ArticleDto,
@@ -27,6 +27,8 @@ from news.app.ports.output.news_summarizer_port import (
 from news.domain.ko_summary import KoSummary
 from news.domain.url import canonical_url
 
+LONG_AGO = datetime(2000, 1, 1, tzinfo=UTC)  # 저장소 요약 대상 시험에서 경제 기간을 열어 둘 때
+
 
 class FakeRepo(NewsRepositoryPort):
     def __init__(self) -> None:
@@ -48,7 +50,9 @@ class FakeRepo(NewsRepositoryPort):
         self.last_query = ("hot", source, limit)
         return []
 
-    async def pending_summaries(self, *, limit: int, max_tries: int) -> list[SummaryTarget]:
+    async def pending_summaries(
+        self, *, limit: int, max_tries: int, economy_limit: int, economy_since: datetime
+    ) -> list[SummaryTarget]:
         return [
             t
             for t in self.summary_queue

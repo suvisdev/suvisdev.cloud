@@ -59,3 +59,39 @@ class UnderstandJsonTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreloadTests(unittest.TestCase):
+    def test_preload_loads_without_messages_and_keeps_num_ctx(self) -> None:
+        # 빈 messages 면 ollama 는 올리기만 한다. num_ctx 가 실제 호출과 다르면 첫 호출에서 다시 올린다
+        import json
+
+        import httpx
+
+        sent = []
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            sent.append((str(request.url), json.loads(request.content)))
+            return httpx.Response(200, json={"done": True})
+
+        real = httpx.Client
+        from unittest.mock import patch
+
+        with patch.object(
+            httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(handler), **kw)
+        ):
+            OllamaClient(model="m", base_url="http://o:1/", keep_alive="-1m").preload(num_ctx=2048)
+        self.assertEqual(
+            sent,
+            [
+                (
+                    "http://o:1/api/chat",
+                    {
+                        "model": "m",
+                        "messages": [],
+                        "keep_alive": "-1m",
+                        "options": {"num_ctx": 2048},
+                    },
+                )
+            ],
+        )

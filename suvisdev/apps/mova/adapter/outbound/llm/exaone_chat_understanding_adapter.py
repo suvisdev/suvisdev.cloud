@@ -108,12 +108,16 @@ def _render_history(history: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
+_NUM_CTX = 2048  # warm() 도 같은 값을 써야 ollama 가 다시 올리지 않는다
+
+
 class ExaoneChatUnderstandingAdapter(ChatUnderstandingPort):
     def __init__(self, client: OllamaClient | None = None) -> None:
         self._client = client or OllamaClient(
             model=os.getenv("MOVA_ORCHESTRATOR_MODEL", _DEFAULT_MODEL),
             timeout=float(os.getenv("MOVA_ORCHESTRATOR_TIMEOUT_S", "20")),
         )
+        self._used = False
 
     async def understand(self, message: str, history: list[dict[str, str]]) -> ChatUnderstanding:
         rendered = _render_history(history)
@@ -121,8 +125,17 @@ class ExaoneChatUnderstandingAdapter(ChatUnderstandingPort):
         try:
             # 동기 httpx 클라이언트 — 이벤트 루프를 막지 않게 스레드로 넘긴다.
             data = await asyncio.to_thread(
-                self._client.understand_json, prompt, system=SYSTEM_PROMPT, num_ctx=2048
+                self._client.understand_json, prompt, system=SYSTEM_PROMPT, num_ctx=_NUM_CTX
             )
         except OllamaClientError as e:
             raise ChatUnderstandingError(e.detail) from e
+        self._used = True  # 성공한 호출만 — 시간 초과로 끝난 모델은 되살리지 않는다(Codex 7차)
         return parse_understanding(data, message)
+
+    async def warm(self) -> None:
+        """이 모델을 GPU 에 미리 올린다 — 다른 GPU 작업(뉴스 요약 7.8B)이 밀어낸 뒤 첫 채팅이 적재 4초를
+        떠안지 않게(2026-12-04 실측: 전체 4.65초 중 계산 0.75초). 이 프로세스에서 채팅이 한 번이라도 쓴
+        모델만 되살린다 — 채팅이 없는데 설정 기본값(7.8B)을 올려 GPU 를 잡지 않게(Codex 5차)."""
+        if not self._used:
+            return
+        await asyncio.to_thread(self._client.preload, num_ctx=_NUM_CTX)

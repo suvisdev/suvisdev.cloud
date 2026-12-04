@@ -117,6 +117,19 @@ class OllamaClient:
             raise OllamaClientError("모델이 빈 응답을 반환했습니다.", status_code=502)
         return text
 
+    def preload(self, *, num_ctx: int | None = None) -> None:
+        """모델을 올리기만 한다(빈 messages 면 ollama 는 답을 만들지 않는다). num_ctx 는 실제 호출과 같아야
+        한다 — 다르면 ollama 가 첫 호출에서 모델을 다시 올린다."""
+        body: dict[str, object] = {
+            "model": self._model,
+            "messages": [],
+            "keep_alive": self._keep_alive,
+        }
+        if num_ctx is not None:
+            body["options"] = {"num_ctx": num_ctx}
+        with httpx.Client(timeout=self._timeout) as client:
+            client.post(f"{self._base_url}/api/chat", json=body).raise_for_status()
+
     def understand_json(
         self,
         prompt: str,

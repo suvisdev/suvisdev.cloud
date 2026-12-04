@@ -347,17 +347,29 @@ class NewsPgRepository(NewsRepositoryPort):
         return await self._with_badges(list((await self._session.execute(stmt)).scalars()))
 
     # ── 한국어 제목·요약 ───────────────────────────────────────
-    async def pending_summaries(self, *, limit: int, max_tries: int) -> list[SummaryTarget]:
-        # 핫한 소식이 맨 위에 보이니 먼저, 그다음 AI 섹션(목적이 AI 공부), 경제는 마지막
+    async def pending_summaries(
+        self, *, limit: int, max_tries: int, economy_limit: int, economy_since: datetime
+    ) -> list[SummaryTarget]:
+        # 핫한 소식이 맨 위에 보이니 먼저, 그다음 AI 섹션(목적이 AI 공부), 경제는 마지막.
+        # 경제는 따로 상한까지만 가져온다 — 한 쿼리에서 자르면 화제 경제 글이 AI 몫까지 차지한다.
         hot_first = case((NewsArticleOrm.hot_source.is_not(None), 0), else_=1)
-        ai_first = case((NewsArticleOrm.section == "ai", 0), else_=1)
-        stmt = (
-            select(NewsArticleOrm)
-            .where(NewsArticleOrm.summary_ko.is_(None), NewsArticleOrm.ko_tries < max_tries)
-            .order_by(hot_first, ai_first, NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc())
-            .limit(limit)
+        order = (hot_first, NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc())
+        pending = (NewsArticleOrm.summary_ko.is_(None), NewsArticleOrm.ko_tries < max_tries)
+        ai = select(NewsArticleOrm).where(*pending, NewsArticleOrm.section == "ai")
+        economy = select(NewsArticleOrm).where(
+            *pending,
+            NewsArticleOrm.section != "ai",
+            # 오래전에 받은 글도 지금 화제면 '핫한 소식'에 뜨니 요약한다(Codex 6차)
+            or_(NewsArticleOrm.fetched_at >= economy_since, NewsArticleOrm.hot_at >= economy_since),
         )
-        rows = (await self._session.execute(stmt)).scalars().all()
+        rows = [
+            *(await self._session.execute(ai.order_by(*order).limit(limit))).scalars(),
+            *(await self._session.execute(economy.order_by(*order).limit(economy_limit))).scalars(),
+        ]
+        rows.sort(
+            key=lambda r: (r.hot_source is None, r.section != "ai", -r.sort_at.timestamp(), -r.id)
+        )
+        rows = rows[:limit]
         return [
             SummaryTarget(
                 id=r.id,
