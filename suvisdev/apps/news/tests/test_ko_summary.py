@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import pytest_asyncio
-from news_fakes import FakeRepo, FakeSummarizer
+from news_fakes import LONG_AGO, FakeRepo, FakeSummarizer
 
 from news.adapter.outbound.llm.ollama_ko_summarizer import (
     OllamaKoSummarizer,
@@ -183,6 +183,23 @@ def _a(n: int, section: str, minutes: int, title: str) -> FetchedArticle:
 
 
 @pytest.mark.asyncio
+async def test_repo_pending_caps_economy_and_skips_old_economy(repo):
+    # 경제 글은 하루 수천 건이라 다 요약하면 7.8B 가 쉬지 않고 GPU 를 잡는다(2026-12-04) — 개수와 기간을 자른다
+    await repo.save_articles(
+        [_a(1, "economy", 10, "금리"), _a(2, "economy", 20, "환율"), _a(3, "ai", 0, "Paper")]
+    )
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=1, economy_since=LONG_AGO
+    )
+    assert [p.title for p in pending] == ["Paper", "환율"]  # AI 는 모두, 경제는 최신 1건
+    future = datetime.now(UTC) + timedelta(days=1)
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=10, economy_since=future
+    )
+    assert [p.title for p in pending] == ["Paper"]  # 기간 밖 경제 글은 빠지고 AI 는 기간과 상관없음
+
+
+@pytest.mark.asyncio
 async def test_repo_pending_order_save_failed_and_search_korean(repo):
     stored = await repo.save_articles(
         [
@@ -192,7 +209,9 @@ async def test_repo_pending_order_save_failed_and_search_korean(repo):
         ]
     )
     ids = {s.title: s.id for s in stored}
-    pending = await repo.pending_summaries(limit=10, max_tries=3)
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=10, economy_since=LONG_AGO
+    )
     assert [p.title for p in pending] == [
         "Sparse Mixture of Experts",
         "Old paper",
@@ -206,7 +225,12 @@ async def test_repo_pending_order_save_failed_and_search_korean(repo):
     )
     for _ in range(3):
         await repo.mark_summary_failed(ids["Old paper"])
-    assert [p.title for p in await repo.pending_summaries(limit=10, max_tries=3)] == ["금리 동결"]
+    assert [
+        p.title
+        for p in await repo.pending_summaries(
+            limit=10, max_tries=3, economy_limit=10, economy_since=LONG_AGO
+        )
+    ] == ["금리 동결"]
 
     (row,) = await repo.search_articles(["전문가"], section="ai", limit=10, before=None)
     assert row.title_ko == "대규모 희소 전문가 혼합" and row.summary_ko.startswith("희소")

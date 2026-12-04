@@ -156,7 +156,7 @@ def get_chat_orchestrator(
     repository: ChatRepositoryPort = Depends(get_chat_repository),
 ) -> ChatOrchestrator | None:
     """MOVA_ORCHESTRATOR_ENABLED=0이면 미주입 → 기존 결정론+분류기 경로만 돈다(롤백 스위치)."""
-    if os.getenv("MOVA_ORCHESTRATOR_ENABLED", "1") in ("0", "false", "no"):
+    if not _orchestrator_enabled():
         return None
     shadow = _shared_shadow_understanding_adapter()
     return ChatOrchestrator(
@@ -167,6 +167,16 @@ def get_chat_orchestrator(
         shadow=shadow,
         on_shadow=_append_shadow_record if shadow else None,
     )
+
+
+def _orchestrator_enabled() -> bool:
+    return os.getenv("MOVA_ORCHESTRATOR_ENABLED", "1") not in ("0", "false", "no")
+
+
+async def warm_chat_understanding() -> None:
+    """다른 GPU 작업 뒤에 부른다(main 이 뉴스 주기 끝에 연결). 이해 단계가 꺼져 있으면 올리지 않는다."""
+    if _orchestrator_enabled():
+        await _shared_understanding_adapter().warm()
 
 
 @lru_cache(maxsize=1)

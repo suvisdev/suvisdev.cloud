@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 import pytest
 import pytest_asyncio
-from news_fakes import FakeRepo, art
+from news_fakes import LONG_AGO, FakeRepo, art
 
 from news.adapter.outbound.http.hot_sources import (
     HackerNewsSource,
@@ -358,13 +358,63 @@ async def test_pending_puts_hot_first_and_empty_summary_is_done(repo):
         ]
     )
     await repo.set_hot([HotUpdate(hot_old.id, HOT_COMMUNITY, 500, "500점")])
-    pending = await repo.pending_summaries(limit=10, max_tries=3)
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=10, economy_since=LONG_AGO
+    )
     assert [p.title for p in pending] == ["Old but hot", "New AI post", "금리"]
 
     # 내용이 없어 제목만 옮긴 글(summary_ko="")은 끝난 글이다 — 다시 요약하지 않는다
     await repo.save_summary(hot_old.id, KoSummary("오래됐지만 화제", ""), "exaone3.5:7.8b")
-    assert [p.title for p in await repo.pending_summaries(limit=10, max_tries=3)] == [
+    assert [
+        p.title
+        for p in await repo.pending_summaries(
+            limit=10, max_tries=3, economy_limit=10, economy_since=LONG_AGO
+        )
+    ] == [
         "New AI post",
         "금리",
     ]
     assert econ.id != new_ai.id
+
+
+@pytest.mark.asyncio
+async def test_pending_hot_economy_does_not_take_ai_slots(repo):
+    # 경제로 먼저 저장된 글이 HN 에 올라 화제가 되면 맨 앞에 선다. 경제 상한을 넘는 화제 경제 글이
+    # 전체 건수 안에서 AI 자리를 차지하면 안 된다(2026-12-04 Codex 지적)
+    hot1, hot2, ai1, ai2 = await repo.save_articles(
+        [
+            _a(40, "economy", "outlet", "화제 경제 1"),
+            _a(30, "economy", "outlet", "화제 경제 2"),
+            _a(20, "ai", "lab", "AI 1"),
+            _a(10, "ai", "lab", "AI 2"),
+        ]
+    )
+    await repo.set_hot(
+        [
+            HotUpdate(hot1.id, HOT_COMMUNITY, 500, "500점"),
+            HotUpdate(hot2.id, HOT_COMMUNITY, 400, "400점"),
+        ]
+    )
+    pending = await repo.pending_summaries(
+        limit=2, max_tries=3, economy_limit=1, economy_since=LONG_AGO
+    )
+    assert [p.title for p in pending] == ["화제 경제 1", "AI 1"]
+
+
+@pytest.mark.asyncio
+async def test_pending_old_economy_that_became_hot_is_summarized(repo):
+    # 이틀 전에 받은 경제 글도 오늘 HN 에 오르면 '핫한 소식'에 뜨니 하루 기간과 상관없이 요약한다(Codex 6차)
+    from sqlalchemy import update
+
+    from news.adapter.outbound.orm.news_orm import NewsArticleOrm
+
+    old_hot, old_plain = await repo.save_articles(
+        [_a(2, "economy", "outlet", "옛 글 화제"), _a(1, "economy", "outlet", "옛 글")]
+    )
+    two_days_ago = datetime.now(UTC) - timedelta(days=2)
+    await repo._session.execute(update(NewsArticleOrm).values(fetched_at=two_days_ago))
+    await repo.set_hot([HotUpdate(old_hot.id, HOT_COMMUNITY, 300, "300점")])
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=10, economy_since=datetime.now(UTC) - timedelta(days=1)
+    )
+    assert [p.title for p in pending] == ["옛 글 화제"]
