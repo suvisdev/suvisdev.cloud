@@ -45,7 +45,13 @@
 - Codex 4·5차: 홈 AI 7.8B 가 올라 있을 때 밀어낼 수 있다 → 상주 모델 우선이라 유지(주석에 근거). 채팅이 안 쓴 모델(설정 기본 7.8B)까지 올린다 → 이 프로세스에서 이해 단계가 한 번이라도 돈 뒤에만 warm.
 - Codex 6차: 하루 기간이 오래전에 받았다가 오늘 화제가 된 경제 글까지 뺌 → `hot_at` 도 기간 안이면 대상.
 - 같은 리뷰의 셋째 지적(경제 상한을 SQL limit 뒤에 적용해 화제 경제 글이 AI 몫을 차지)도 AI·경제를 따로 조회해 합치는 식으로 고침.
-- 테스트: 경제 상한·기간, 화제 경제가 AI 자리를 안 뺏음, preload 요청 내용, warm 이 채팅과 같은 num_ctx·롤백 스위치, 스케줄러가 주기마다 after_cycle 을 부르고 실패해도 계속(상한·num_ctx 를 일부러 망가뜨리면 실패 확인). news·core/lol·mova 676 통과, ruff·import-linter 통과. 실제 ollama 에서 2.4B 를 내린 뒤 warm 1.9초, 이어서 num_ctx 2048 채팅 호출 적재 0.08초.
+- Codex 7차: 시간 초과로 끝난 첫 호출도 '쓴 모델'로 쳤음 → 성공한 호출 뒤에만 표시. 8차 OK.
+- 테스트: 경제 상한·기간·오늘 화제 예외, 화제 경제가 AI 자리를 안 뺏음, preload 요청 내용, warm 이 채팅과 같은 num_ctx·롤백 스위치·안 쓴/실패한 모델은 안 올림, 스케줄러가 주기마다 after_cycle 을 부르고 실패해도 계속(각 조건을 일부러 망가뜨리면 실패 확인). 최종 news·core/lol·mova 679 통과, ruff·import-linter 통과. 실제 ollama 에서 2.4B 를 내린 뒤 warm 1.9초, 이어서 num_ctx 2048 채팅 호출 적재 0.08초.
+
+### 배포
+- #368 머지(08:26Z) → backend-deploy 성공(08:29Z), backend·auth 파드 새로 Running·재시작 0, 뉴스 스케줄러 시작·수집 정상(새 기사 220). 다시 올리기는 새 프로세스에서 채팅이 한 번 성공한 뒤부터 돌아 아직 운영 확인 전 — 다음에 ollama 저널로 채팅 쪽 2.4B 재적재가 사라졌는지 본다.
+- 따로 본 것: RSS r/LocalLLaMA 가 404(`/top/.rss?t=day`) — 이 작업과 무관, 손대지 않음.
+- 테스트를 운영 이미지 docker 로 돌리면 worktree 에 root 소유 `__pycache__`·`.mypy_cache` 가 생겨 `git worktree remove` 가 Permission denied — 같은 이미지로 chown 한 뒤 지움.
 
 ### 운영(코드 밖)
 - 노트북 crontab 야간 백필 3개(영화·리뷰 임베딩, 취향 벡터)가 k8s 전환 뒤에도 `docker compose exec backend` 라 `service "backend" is not running` 으로 멈춰 있던 것을 `KUBECONFIG=… /usr/local/bin/kubectl -n suvisdev exec deploy/backend -c backend --` 로 교체(cron 최소 환경에서 dry-run 3개 확인, 백업 ~/crontab.bak.20261204). movies.embedding NULL 534편은 이 백필이 채운다.
