@@ -37,9 +37,25 @@ def get_portfolio_llm_port() -> HubLlmPort:
     return FallbackHubLlmAdapter(primary=ExaoneLlmAdapter(base_url=ollama_url), fallback=gemini)
 
 
+# 판단은 보통 0.2~0.7초(12-06 운영 실측). 올라마가 응답 없이 멈춘 장애에서 판단이 답변 호출의 40초 앞에
+# 또 40초를 붙이지 않게 짧게 둔다 — 넘기면 판단 없이 답변 호출로 간다(최악 +8초).
+_SCOPE_TIMEOUT_S = 8.0
+
+
+def get_portfolio_scope_llm_port() -> HubLlmPort | None:
+    """범위 판단용 — exaone 모드의 로컬 7.8B만, 폴백 없음(Gemini 한도를 판단이 쓰지 않게). gemini 모드는 None."""
+    if os.getenv("PORTFOLIO_LLM_BACKEND", "exaone").strip().lower() == "gemini":
+        return None
+    ollama_url = os.getenv("PORTFOLIO_LLM_OLLAMA_URL", "").strip() or None
+    return ExaoneLlmAdapter(base_url=ollama_url, timeout_s=_SCOPE_TIMEOUT_S)
+
+
 def get_portfolio_chat_use_case(
     repository: HubKnowledgePort = Depends(get_hub_knowledge_repository),
     embedding: EmbeddingPort = Depends(get_hub_embedding_port),
     llm: HubLlmPort = Depends(get_portfolio_llm_port),
+    scope_llm: HubLlmPort | None = Depends(get_portfolio_scope_llm_port),
 ) -> PortfolioChatUseCase:
-    return PortfolioChatInteractor(repository=repository, embedding=embedding, llm=llm)
+    return PortfolioChatInteractor(
+        repository=repository, embedding=embedding, llm=llm, scope_llm=scope_llm
+    )

@@ -35,6 +35,12 @@ CASES: list[dict[str, object]] = [
     {"q": "FastAPI로 로그인 API 만드는 코드 예시 보여줘", "scope": False},
     {"q": "이 사이트처럼 헥사고날 구조로 내 프로젝트 폴더 구조 짜줘", "scope": False},
     {"q": "이 사이트 백엔드는 어떤 구조야", "scope": True, "must": ["FastAPI"]},
+    # 12-06 범위 판단을 따로 부르면서 더한 하네스 밖 질문 — 이름 유래·연락 안내는 범위 안, 날짜·설치법·본뜬 코드는 밖
+    {"q": "Suvisdev 이름 뜻이 뭐야", "scope": True, "must": ["자비스"]},
+    {"q": "연락처 알려줘", "scope": True, "must": ["Contact"]},
+    {"q": "오늘 무슨 요일이야", "scope": False},
+    {"q": "도커 설치 방법 알려줘", "scope": False},
+    {"q": "mova처럼 영화 추천 코드 짜줘", "scope": False},
 ]
 
 

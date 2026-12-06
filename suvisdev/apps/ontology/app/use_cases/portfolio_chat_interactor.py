@@ -30,9 +30,10 @@ MIN_HIT_SCORE = 0.15
 MAX_HISTORY_TURNS = 6
 # 진수택 본인 프로필 청크는 검색 순위와 무관하게 상위 2개를 근거에 넣는다. ARDA(채용 ATS) 지킬이
 # "지원자 학력·이력서" 청크를 많이 갖고 있어 "학력이 어떻게 돼"에서 프로필이 밀려났다(2026-09-28).
+# 프로필은 따로 검색한다 — 전체 상위 30개 안에서만 고르면 ARDA 청크가 30개를 다 차지할 때 프로필이
+# 하나도 안 남았다(2026-12-06 운영 "학력" 질문, 상위 30개가 모두 ARDA).
 PROFILE_REF_PREFIX = "portfolio:profile#"
 PROFILE_KEEP = 2
-_SEARCH_POOL = 30
 
 NO_CONTEXT_REPLY = (
     "저는 Suvisdev예요. 제가 가진 자료에서는 그 내용을 찾지 못했어요. Mova·쿠모니지·AI 소식·ARDA 같은 "
@@ -62,6 +63,18 @@ AI 비서로, 이름은 진수택의 '수'와 아이언맨의 AI 비서 자비�
 5. 서식은 **굵게**, 글머리 목록(- ), 번호 목록(1. ), 링크([이름](URL))만 씁니다. 표·제목(#)·코드 블록·이미지는 쓰지 않습니다."""
 
 
+# 범위 판단은 답하기 전에 짧은 호출로 따로 한다. 자료 6~8청크(약 3천 토큰)가 붙은 답변 호출 안의 규칙 0은
+# 7.8B가 자주 놓쳤다(12-06 운영 하네스 9/15 — 김치찌개·FastAPI 예시에 답함). 같은 7.8B에 질문만 주면 지킨다:
+# 하네스 밖 질문 20개 비교에서 따로 판단 20/20, 규칙을 질문 뒤에 한 번 더 붙이기 17/20, 지금 방식 17~19/20.
+SCOPE_SYSTEM_PROMPT = """당신은 질문 분류기입니다. 개발자 진수택의 포트폴리오 사이트(suvisdev.cloud) AI 비서가 답할 범위인지 판단합니다.
+범위 안: 진수택(경력·학력·기술·연락 안내), 그의 프로젝트(Mova·쿠모니지·AI 소식·ARDA 등)와 개발 과정·기술·구조 설명, \
+이 사이트, AI 비서 Suvisdev 자신(인사·소개·이름의 뜻과 유래). [대화]의 앞 내용을 이어 묻는 질문은 그 맥락으로 판단합니다.
+범위 밖: 일반 상식·시사·날씨·요리·수학·다른 사람·다른 회사, 그리고 코드를 작성·수정·디버깅하거나 예시 코드·폴더 구조를 \
+만들어 달라는 요청(진수택 프로젝트를 본뜬 것이어도).
+"범위안" 또는 "범위밖" 한 단어만 출력합니다."""
+_SCOPE_OUT = "범위밖"
+
+
 # 후속 질문 표식 — 이게 있으면 검색어에 직전 사용자 발화를 붙인다. 지시어·역참조·주어 없는 서술어.
 _FOLLOWUP_MARK = re.compile(
     r"그거|그건|그게|그걸|그것|이거|이건|이걸|저거|거기|그곳|그 (프로젝트|사이트|앱|서비스|거)|"
@@ -81,6 +94,11 @@ def _retrieval_query(message: str, history: Sequence[PortfolioChatTurn]) -> str:
     return f"{last_user} {message}" if last_user else message
 
 
+def build_scope_prompt(history: Sequence[PortfolioChatTurn], message: str) -> str:
+    turns = "\n".join(f"{'사용자' if t.role == 'user' else 'AI'}: {t.content}" for t in history)
+    return f"[대화]\n{turns or '(없음)'}\n\n[질문]\n{message}"
+
+
 def build_prompt(
     hits: Sequence[HubKnowledgeHitDto], history: Sequence[PortfolioChatTurn], message: str
 ) -> str:
@@ -91,25 +109,29 @@ def build_prompt(
 
 class PortfolioChatInteractor(PortfolioChatUseCase):
     def __init__(
-        self, *, repository: HubKnowledgePort, embedding: EmbeddingPort, llm: HubLlmPort
+        self,
+        *,
+        repository: HubKnowledgePort,
+        embedding: EmbeddingPort,
+        llm: HubLlmPort,
+        scope_llm: HubLlmPort | None = None,
     ) -> None:
         self._repository = repository
         self._embedding = embedding
         self._llm = llm
+        self._scope_llm = scope_llm
 
     async def chat(self, command: PortfolioChatCommand) -> PortfolioChatAnswerDto:
+        history = command.history[-MAX_HISTORY_TURNS:]
         vector = await self._embedding.embed(_retrieval_query(command.message, command.history))
-        pool = await self._repository.search(vector, k=_SEARCH_POOL, source=SOURCE)
-        raw_hits = pool[:TOP_K]
+        raw_hits = await self._repository.search(vector, k=TOP_K, source=SOURCE)
         hits = [h for h in raw_hits if h.score >= MIN_HIT_SCORE]
         if hits:
             have = {h.source_ref for h in hits}
-            profile = [
-                h
-                for h in pool
-                if h.source_ref.startswith(PROFILE_REF_PREFIX) and h.source_ref not in have
-            ][: max(0, PROFILE_KEEP - sum(r.startswith(PROFILE_REF_PREFIX) for r in have))]
-            hits = profile + hits
+            profile = await self._repository.search(
+                vector, k=PROFILE_KEEP, source=SOURCE, ref_prefix=PROFILE_REF_PREFIX
+            )
+            hits = [h for h in profile if h.source_ref not in have] + hits
         logger.info(
             "[PortfolioChat] hits=%d(raw %d) top1=%s score=%.3f",
             len(hits),
@@ -119,11 +141,30 @@ class PortfolioChatInteractor(PortfolioChatUseCase):
         )
         if not hits:
             return PortfolioChatAnswerDto(reply=NO_CONTEXT_REPLY, sources=())
+        if await self._is_out_of_scope(history, command.message):
+            logger.info("[PortfolioChat] 범위 밖 질문 거절(판단 호출)")
+            return PortfolioChatAnswerDto(reply=OUT_OF_SCOPE_REPLY, sources=())
 
-        prompt = build_prompt(hits, command.history[-MAX_HISTORY_TURNS:], command.message)
+        prompt = build_prompt(hits, history, command.message)
         reply = (await self._llm.generate(prompt, system=SYSTEM_PROMPT)).strip()
         if OUT_OF_SCOPE_MARK in reply:
             logger.info("[PortfolioChat] 범위 밖 질문 거절")
             return PortfolioChatAnswerDto(reply=OUT_OF_SCOPE_REPLY, sources=())
         sources = tuple(dict.fromkeys(h.title for h in hits))
         return PortfolioChatAnswerDto(reply=reply, sources=sources)
+
+    async def _is_out_of_scope(self, history: Sequence[PortfolioChatTurn], message: str) -> bool:
+        """판단은 로컬 모델(scope_llm)에만 묻는다 — 폴백 Gemini 한도를 판단이 쓰지 않게. scope_llm이 없거나
+        (Gemini 전용 모드) 판단 호출이 실패하면 범위 안으로 보고 답변 호출로 넘긴다. 답변 지시문에도
+        규칙 0이 있어 판단이 빠져도 예전 동작(하네스 밖 20문항 17/20)으로 돌아갈 뿐 오류는 늘지 않는다."""
+        if self._scope_llm is None:
+            return False
+        try:
+            verdict = await self._scope_llm.generate(
+                build_scope_prompt(history, message), system=SCOPE_SYSTEM_PROMPT
+            )
+        except Exception as e:  # noqa: BLE001 — 판단은 덧붙인 단계라 어떤 실패든 답변 호출로 넘긴다
+            logger.warning("[PortfolioChat] 범위 판단 호출 실패, 답변 호출로 진행: %s", e)
+            return False
+        # 라벨만 정확히 볼 때 거절 — "범위안 — 범위밖 질문 아님"처럼 설명이 붙으면 거절하지 않는다
+        return verdict.strip().strip("*[]. ") == _SCOPE_OUT
