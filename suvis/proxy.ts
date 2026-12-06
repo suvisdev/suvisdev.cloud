@@ -49,7 +49,7 @@ function isPublicMethod(request: NextRequest): boolean {
   return request.method === "GET" && /^\/api\/mova\/reviews\/[^/]+\/comments$/.test(path)
 }
 
-// multipart 업로드(아바타·주소록)는 제외한다 — Vercel 미들웨어 본문 한도(4MB)가 함수 한도(4.5MB)보다 작다.
+// multipart 업로드(아바타)는 제외한다 — Vercel 미들웨어 본문 한도(4MB)가 함수 한도(4.5MB)보다 작다.
 // 그 라우트는 cookieBearerOr503()으로 직접 갱신한다. 새 인증 라우트를 만들면 이 목록에 추가한다.
 // matcher는 빌드 때 정적으로 읽히므로 리터럴로 적는다(변수·map 불가).
 export const config = {
@@ -65,12 +65,7 @@ export const config = {
     { source: "/api/mova/reviews/:reviewId", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/mova/reviews/:reviewId/comments", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/viewer/profile", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/dispatch/:path*", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/harvester/:path*", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/analytics/visitors/summary", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/titanic/smith/chat", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/v1/langchain/chat", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/v1/contents/soccer/chat", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/media/photos/ocr", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
   ],
 }

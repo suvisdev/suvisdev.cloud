@@ -29,7 +29,7 @@ paths:
 ### 3. conftest.py — 환경 격리는 여기서
 
 - `sys.path` 부트스트랩은 각 테스트 파일이 아니라 앱의 `conftest.py`에서 한 번만
-  한다(`apps/titanic/tests/conftest.py`가 원형).
+  한다(`apps/analytics/tests/conftest.py`처럼).
 - 마커 자동 skip도 conftest에서 처리한다. 명시적으로 고르지 않으면 건너뛰게 한다.
   ```python
   def pytest_collection_modifyitems(config, items):
@@ -57,8 +57,7 @@ paths:
 
 ### 5. 무엇을 검증하나
 
-- 도메인은 불변성(frozen dataclass), 동등성, 어댑터 교체 가능성(DIP)까지 본다 —
-  `apps/titanic/tests`가 기준선이다.
+- 도메인은 불변성(frozen dataclass), 동등성, 어댑터 교체 가능성(DIP)까지 본다.
 - 인터랙터는 **정책**을 본다(임계값 판정, 게이트 통과·반려, 저장 호출 여부).
 - 어댑터의 실제 추론·실제 DB는 마커를 붙인 통합 테스트로 분리한다.
 

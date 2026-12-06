@@ -31,36 +31,24 @@ suvis/
 │   │   ├── auth/                # 로그인·회원가입·oauth·refresh·logout BFF(httpOnly 쿠키)
 │   │   ├── backend/[...path]/   # catch-all 프록시(쿠키→Bearer, 401 시 refresh — lib/auth-bff.ts)
 │   │   ├── analytics/           # 방문자 통계
-│   │   ├── dispatch/            # 이메일·텔레그램·디스코드·주소록 발송
 │   │   ├── harvester/           # 크롤링(sites/policies/scrape/crawl)
 │   │   ├── mova/                # 영화 추천 전체 API
 │   │   └── viewer/              # 프로필
-│   ├── admin/                   # 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/dispatch/harvester)
+│   ├── admin/                   # 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/harvester)
 │   ├── apps/                    # 앱 카탈로그
 │   ├── contact/                 # 연락처
 │   ├── devlog/                  # 개발 일지
-│   ├── dispatch/                # 발송 데모(공개)
-│   ├── langchain/chat/          # LangChain 챗 데모
-│   ├── lesson/                  # 레슨
 │   ├── login/, signup/          # 인증
-│   ├── mail/                    # 메일·연락처 데모 — layout.tsx AdminAuthGate로 관리자 전용(2026-08-27)
 │   ├── mova/                    # Mova(영화 추천) 섹션 — 자체 브랜드 토큰(mova.css), 상세는 `_docs/DESIGN.md`
 │   │   ├── page.tsx, layout.tsx, mova.css
 │   │   ├── login/, main/, movies/, collections/, rankings/, title/, mypage/
 │   ├── mypage/                  # 마이페이지
 │   ├── oauth/                   # OAuth 콜백·동의
 │   ├── privacy/, terms/         # 약관
-│   ├── soccer/chat/             # 축구 챗 데모
-│   ├── telegram/                # 텔레그램 데모
-│   ├── test-auth-login/         # 인증 플로우 테스트 페이지
-│   ├── titanic/                 # Titanic 섹션
-│   │   ├── page.tsx
-│   │   ├── data-collection/     # CSV 업로드 (James)
-│   │   └── smith-captain/       # 선장 채팅 (Smith)
-│   └── vision/                  # 비전(이미지 업로드·object-detection)
+│   └── test-auth-login/         # 인증 플로우 테스트 페이지
 ├── components/
 │   ├── ui/                      # shadcn/ui 컴포넌트(설치돼 있는 전체 목록은 `components.json` + `ls components/ui`)
-│   ├── admin/, mova/, home/, mail/ …  # 도메인별 컴포넌트
+│   ├── admin/, mova/, home/ …  # 도메인별 컴포넌트
 ├── lib/                         # 유틸·API 클라이언트 (`lib/*-api.ts` 패턴은 `.claude/rules/api-standards.md`)
 │   ├── admin-*-api.ts           # 어드민 대시보드 API 클라이언트 6종(agents/apps/calendar/dashboard/settings/stats/users)
 │   ├── apps-catalog.ts          # 앱 메타데이터
@@ -163,17 +151,11 @@ suvis/
 | `/` | 메인 | — |
 | `/login`, `/signup` | 로그인·회원가입 | `/api/auth/login`·`/api/auth/signup` BFF → auth 게이트웨이 `POST /auth/login`·`/auth/signup`(토큰은 httpOnly 쿠키, 응답엔 id·username·role만). viewer 구 login/signup 라우터는 2026-09-11 언마운트 |
 | `/oauth/callback`, `/oauth/consent` | OAuth 콜백·동의 | `apps/auth` |
-| `/contact`, `/lesson`, `/apps`, `/devlog` | 정적/카탈로그 페이지 | — |
-| `/mail`, `/mail/contacts` | 연락처 데모(관리자 전용 — `AdminAuthGate`) | `dispatch` email·adress(`require_admin`, 세션 Bearer 전달) |
-| `/dispatch`, `/telegram`, `/soccer/chat`, `/langchain/chat` | 발송·챗 데모(관리자 전용 — `AdminAuthGate`) | `dispatch`, `execsuite` 등(`require_admin`, 세션 Bearer 전달) |
-| `/titanic` | Titanic 메인 | — |
-| `/titanic/data-collection` | CSV 업로드 | `POST /titanic/james/...` |
-| `/titanic/smith-captain` | 선장 채팅 | `POST /titanic/smith/chat` |
-| `/vision`, `/vision/object-detection` | 비전 업로드·객체 검출 | `apps/ontology` vision |
+| `/contact`, `/apps`, `/devlog` | 정적/카탈로그 페이지 | — |
 | `/mova/**` | Mova(영화 추천) 전체 — `main`/`movies`/`collections`/`rankings`/`title`/`mypage`/`login` | `apps/mova` 전체(`lib/mova-api.ts`) |
 | `/mypage` | 마이페이지 | `viewer/profile` |
 | `/news` (= `news.suvisdev.cloud` 의 `/`) | AI 기술 소식(메인)·경제(부록) — 서버 컴포넌트, 필터는 쿼리 링크, 로그인 없음(2026-11-05). 호스트 연결은 `next.config.mjs` rewrites | `apps/news` 공개 API(`lib/news-api.ts`) |
-| `/admin/**` | 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/dispatch/harvester) | `require_admin` 가드, `lib/admin-*-api.ts` |
+| `/admin/**` | 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/harvester) | `require_admin` 가드, `lib/admin-*-api.ts` |
 | `/test-auth-login` | 인증 플로우 수동 테스트 페이지 | `apps/auth` |
 
 ---

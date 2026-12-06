@@ -270,10 +270,6 @@ async def _drop_legacy_mova_users_table(conn: Any) -> None:
 async def create_tables() -> None:
     """SQLAlchemy 2.0 방식의 테이블 일괄 생성."""
     await ensure_titanic_tables()
-    try:
-        import dispatch.adapter.outbound.orm  # noqa: F401 — DispatchAdressOrm (grid_neo_theone_base)
-    except ModuleNotFoundError:
-        logger.warning("Dispatch ORM not found, skipping.")
     import mova.adapter.outbound.orm  # noqa: F401
 
     try:

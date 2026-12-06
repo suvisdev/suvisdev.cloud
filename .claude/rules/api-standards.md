@@ -59,10 +59,10 @@ access·refresh를 **httpOnly 쿠키**(`sv_access`·`sv_refresh`)로 심고, 클
 
 - **클라이언트는 Authorization 헤더를 직접 붙이지 않는다.** 인증 호출은 same-origin
   프록시로 나가고(쿠키가 자동 전송된다), 프록시가 쿠키를 읽어 Bearer로 바꿔 백엔드에 전달한다.
-- **직결이던 호출**(admin·mova-api·games·vision·titanic 등)은 catch-all
+- **직결이던 호출**(admin·mova-api·games·vision 등)은 catch-all
   **`/api/backend/[...path]`**를 쓴다 — 클라가 `/api/backend/mova/...`를 부르면
   `lib/auth-bff.ts`의 `forwardToBackend`가 쿠키→Bearer + 401 시 리프레시까지 한다.
-- **경로 변형·로직이 있는 개별 프록시**(`/api/mova/*`·`/api/viewer/*`·`/api/dispatch/*` 등)는
+- **경로 변형·로직이 있는 개별 프록시**(`/api/mova/*`·`/api/viewer/*` 등)는
   `cookieBearer()`로 쿠키의 access를 Bearer로 읽는다(구 `request.headers.get("authorization")`
   pass-through 자리). access가 없거나 만료됐으면 라우트보다 앞의 **`suvis/proxy.ts`**가 refresh로 먼저
   갱신한다(2026-10-20). proxy matcher는 **인증을 쓰는 라우트 목록**이다 — 새 인증 라우트를 만들면 거기 추가한다.

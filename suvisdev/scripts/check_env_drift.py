@@ -46,7 +46,6 @@ _CODE_ROOTS = ("apps", "core", "shared")
 # 11-10 실측 기존 누락 39개 — 줄이기만 한다. 새 키는 여기 넣지 말고 .env.example에 문서화한다.
 _UNDOCUMENTED_BASELINE = frozenset(
     {
-        "DISCORD_WEBHOOK_URL",
         "EDITOR_REVIEWS_DAILY_LIMIT",
         "EDITOR_REVIEWS_STATE",
         "ENABLE_MOVA_STARTUP",
@@ -62,8 +61,6 @@ _UNDOCUMENTED_BASELINE = frozenset(
         "OLLAMA_KEEP_ALIVE",
         "REDIS_URL",
         "SENTIMENT_BATCH_LIMIT",
-        "TELEGRAM_BOT_TOKEN",
-        "TELEGRAM_CHAT_ID",
         "VIEWER_ADMIN_EMAIL",
         "VIEWER_ADMIN_NICKNAME",
         "VIEWER_ADMIN_PASSWORD",

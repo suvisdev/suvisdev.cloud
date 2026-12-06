@@ -3,7 +3,7 @@
 > **대상:** Claude Code·Cursor 등 코딩 에이전트.  
 > **목적:** Clean Architecture + Hexagonal + FastAPI + SOLID(SRP·ISP·DIP) + **스타-토폴로지(Star Topology)** 규칙을 한 문서에서 인수인계한다.  
 > **구조:** **모듈러 모놀리식(Modular Monolith)** — `ontology`가 Hub, 나머지 앱이 Spoke.  
-> **기준 구현:** `apps/titanic/` (James/Walter/Smith) — Mova·Viewer는 **동일 레이어 규칙**으로 맞춘 상태.  
+> **기준 구현:** `apps/mova/`·`apps/news/`·`apps/viewer/`가 같은 레이어 규칙을 따른다(예전 기준선 titanic은 2026-12-06 `suvisdev/suvisdev-labs`로 보관, ADR-0032).  
 > **상위 원칙:** [[CLAUDE]] — Karpathy 네 원칙 (항상 유효)
 
 ---
@@ -33,15 +33,10 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
 | 앱 | 역할 | 토폴로지 | 참조 |
 |----|------|----------|------|
 | `ontology/` | **Hub** — 공통 이벤트 버스·RAG·비전/NLP 리소스 어댑터·하네스 평가 엔진 | ⭐ Hub | — |
-| `titanic/` | CSV 업로드(James)·조회(Walter)·선장채팅(Smith) — **헥사고날 기준선** | Spoke | `titanic/_docs/CLAUDE.md` |
 | `mova/` | 영화·채팅·랭킹·리뷰 등 도메인 API | Spoke | `mova/_docs/CLAUDE.md` |
 | `viewer/` | 인증 데이터(`groups`, `admins`, `users`)·OAuth·프로필·아바타 | Spoke | `viewer/_docs/CLAUDE.md` |
 | `auth/` | 인증 게이트웨이 — **main.py 미등록**, k8s 별도 파드(`auth.suvisdev.cloud`)로 서빙 | 독립 서비스 | — |
-| `dispatch/` | 이메일·텔레그램·디스코드 발송 + 수신함·스팸 분류 | Spoke | — |
-| `execsuite/` | LangChain 챗·PDF 요약·메일 | Spoke | — |
-| `contents/` | 콘텐츠 데모(soccer chat 등) | Spoke | — |
 | `analytics/` | 방문자 통계 | Spoke | — |
-| `media/` | (구 susu) 모바일 카메라 사진 → S3 저장·OCR | Spoke | — |
 | `news/` | news.suvisdev.cloud — AI 기술 소식(메인)·경제(부록) RSS 수집, 검색어 탭·검색, 국내 기사 AI 배지 (2026-11-05) | Spoke | `news/_docs/CLAUDE.md` |
 | `sample/` | 순수 스켈레톤(main.py 미등록, 전 파일 `__init__.py`) | Spoke | — |
 
@@ -49,8 +44,8 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
   viewer의 구 login/signup 라우터는 2026-09-11 언마운트(OAuth·프로필만 유지).
 - **DB:** PostgreSQL(노트북 k3s 외부 도커). Mova·Viewer(Secom)는 동일 DB URL을 공유하는 경우가 많음 (`DATABASE_URL` / `MOVA_DATABASE_URL` / `SECOM_DATABASE_URL`).
 - **진입점:** `main.py` — lifespan에서 `verify_connection()` → `create_tables()` → `seed_viewer_if_empty()`.
-- **현재 main.py 등록 앱(2026-12-06, 길들·덜미는 비공개 저장소로 옮김 — ADR-0031):** mova, titanic, viewer,
-  execsuite, dispatch, contents, ontology(vision·nlp 포함), analytics, media, news(2026-11-05, `/api/v1/news`).
+- **현재 main.py 등록 앱(2026-12-06):** mova(주), news(부, `/api/v1/news`), viewer, ontology(vision·nlp 포함), analytics.
+  길들·덜미는 비공개 저장소(ADR-0031), titanic·dispatch·execsuite·contents·media·sample은 `suvisdev/suvisdev-labs`(ADR-0032)로 옮겼다.
 - **테스트:** `apps/<app>/tests/` 또는 `test/` (앱별 기존 이름 유지). `suvisdev/tests/` 루트 폴더는 **사용하지 않음**.
 
 ---
@@ -288,16 +283,6 @@ python scripts/verify_db_tables.py
 
 ## J. 앱별 참조 파일
 
-### Titanic → [[suvisdev/apps/titanic/_docs/CLAUDE]]
-
-| 역할 | 파일 |
-|------|------|
-| Router | `titanic/adapter/inbound/api/v1/crew_james_director_router.py` |
-| Input Port | `titanic/app/ports/input/crew_james_director_use_case.py` |
-| Interactor | `titanic/app/use_cases/crew_james_director_interactor.py` |
-| DI | `titanic/dependencies/crew_james_director_provider.py` |
-| Smith Captain Router | `titanic/adapter/inbound/api/v1/crew_smith_captain_router.py` |
-
 ### Mova → [[suvisdev/apps/mova/_docs/CLAUDE]]
 
 | 역할 | 파일 |
@@ -339,7 +324,7 @@ python scripts/verify_db_tables.py
 | 요청 없는 OCP용 인터페이스 남발 | YAGNI |
 | 규칙 없는 엔티티·VO 생성("레이어가 비어서") | §P 기준(규칙 중복·검증 조건)이 생길 때만 |
 | PK를 slug/username만으로 | `id` PK + UNIQUE 보조키 |
-| `from suvisdev.apps.*` 긴 접두사 | `from mova.*` / `from titanic.*` |
+| `from suvisdev.apps.*` 긴 접두사 | `from mova.*` / `from news.*` |
 
 ---
 
@@ -373,13 +358,11 @@ python scripts/verify_db_tables.py
 앱 간 통신 토폴로지는 **스타-토폴로지(Star Topology / Hub-and-Spoke)** 로 강제된다.
 
 ```text
-        titanic    mova    viewer    news
-           \        |        |        /
-            \       |        |       /
+          mova    viewer    news
+             \       |       /
               ★  ontology (Hub)  ★
-            /       |        |       \
-           /        |        |        \
-     dispatch  execsuite  contents  analytics · media
+                     |
+                 analytics
 ```
 
 ### O.2 Hub 규칙 (`ontology`)
@@ -433,8 +416,7 @@ python scripts/verify_db_tables.py
 | 한 개념의 생성·상태 변경에 **검증 조건이 붙음** | 엔티티·값 객체 `__post_init__`/메서드에 둔다 | `mova/domain/value_objects/market_picks_vo.py` |
 | 계산 규칙이 **외부 의존 없이** 독립 | 도메인 서비스 | `mova/domain/value_objects/mood_expansion.py` |
 
-**두지 않는 경우**: 조회·검색·LLM 호출·저장뿐인 유스케이스(mova 채팅 대부분, viewer 프로필,
-dispatch 발송). DTO + 인터랙터로 충분하며, "레이어가 비어 보여서" 엔티티를 만들지 않는다.
+**두지 않는 경우**: 조회·검색·LLM 호출·저장뿐인 유스케이스(mova 채팅 대부분, viewer 프로필). DTO + 인터랙터로 충분하며, "레이어가 비어 보여서" 엔티티를 만들지 않는다.
 
 **규칙**
 - 인터랙터는 `HTTPException`을 던지지 않는다 — 앱 예외(`app/errors.py` 또는

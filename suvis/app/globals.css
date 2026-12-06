@@ -155,29 +155,6 @@
   box-shadow: none !important;
 }
 
-/* 타이타닉 홈: 하단 거품 상승 — 초반 페이드·스케일을 올라오는 구간과 같은 톤으로 */
-@keyframes titanic-bubble-rise {
-  0% {
-    transform: translateY(8px) scale(0.88);
-    opacity: 0;
-  }
-  16% {
-    transform: translateY(0) scale(0.97);
-    opacity: 0.28;
-  }
-  30% {
-    transform: translateY(-22px) scale(1);
-    opacity: 0.46;
-  }
-  58% {
-    transform: translateY(-100px) scale(1);
-    opacity: 0.4;
-  }
-  100% {
-    transform: translateY(-200px) scale(0.96);
-    opacity: 0;
-  }
-}
 
 /* ── 전역 스크롤바: 스크롤 중(.is-scrolling — ScrollbarAutohide가 토글)에만 표시 ── */
 * {
