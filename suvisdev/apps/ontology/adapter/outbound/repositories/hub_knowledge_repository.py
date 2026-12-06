@@ -47,7 +47,12 @@ class HubKnowledgeRepository(HubKnowledgePort):
         return result.scalar_one()
 
     async def search(
-        self, vector: list[float], *, k: int, source: str | None = None
+        self,
+        vector: list[float],
+        *,
+        k: int,
+        source: str | None = None,
+        ref_prefix: str | None = None,
     ) -> list[HubKnowledgeHitDto]:
         distance = HubKnowledgeOrm.embedding.cosine_distance(vector)
         stmt = select(HubKnowledgeOrm, distance.label("distance")).where(
@@ -55,6 +60,8 @@ class HubKnowledgeRepository(HubKnowledgePort):
         )
         if source:
             stmt = stmt.where(HubKnowledgeOrm.source == source)
+        if ref_prefix:
+            stmt = stmt.where(HubKnowledgeOrm.source_ref.startswith(ref_prefix, autoescape=True))
         # `+ 0`은 HNSW 색인을 안 타게 해 정확 정렬로 찾는다. 색인(ef_search 40)은 후보를 40개만 보고
         # 출처 필터를 거쳐 영화 검색의 정답을 놓쳤다(12-03 평가 MRR@8 0.567 → 정확 정렬 0.601, 지연은
         # 둘 다 약 16ms). `apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md`
