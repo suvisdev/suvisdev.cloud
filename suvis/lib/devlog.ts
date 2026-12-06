@@ -39,24 +39,10 @@ export const DEV_LOG: DevLogEntry[] = [
     highlighted: true,
   },
   {
-    id: "discontinued-with-reasons",
-    title: "접기로 한 기능의 기록",
-    intent:
-      "데이터를 실제로 확인해 목표 달성이 불가능하다고 판단한 기능은 접었다. 대신 왜 접었는지를 남겨 같은 검토를 반복하지 않게 했다.",
-    highlighted: true,
-  },
-  {
     id: "movie-recommendation",
     title: "영화 추천 AI 서비스",
     intent:
       "추천 결과만 던지지 않고 왜 골랐는지를 함께 보여줘, 사용자가 납득하고 방향을 조정할 수 있게 했다.",
-    highlighted: false,
-  },
-  {
-    id: "image-review",
-    title: "업로드 이미지 자동 검수",
-    intent:
-      "판정이 틀릴 수 있는 항목은 차단이 아니라 경고로 처리해, 오탐이 사용자 흐름을 막지 않도록 분리했다.",
     highlighted: false,
   },
   {
@@ -67,38 +53,10 @@ export const DEV_LOG: DevLogEntry[] = [
     highlighted: false,
   },
   {
-    id: "poster-genre",
-    title: "포스터 장르 분류",
-    intent:
-      "텍스트 정보 없이 이미지만으로 분류해, 설명이 부실한 자료도 처리할 수 있게 했다.",
-    highlighted: false,
-  },
-  {
-    id: "document-summary",
-    title: "문서 업로드 → 자동 요약",
-    intent:
-      "업로드부터 요약까지를 한 흐름으로 묶되 단계를 분리해, 추출 방식과 요약 방식을 각각 교체할 수 있게 했다.",
-    highlighted: false,
-  },
-  {
     id: "question-routing",
     title: "대화형 AI 질문 라우팅",
     intent:
       "모든 질문을 같은 방식으로 처리하지 않고 성격을 먼저 판별해, 단순한 조회에 무거운 추론을 쓰지 않도록 했다.",
-    highlighted: false,
-  },
-  {
-    id: "domain-test-baseline",
-    title: "도메인 모델 테스트 기준선",
-    intent:
-      "핵심 데이터 구조의 테스트를 다시 세워, 이후 기능들이 따라갈 기준 형태로 삼았다.",
-    highlighted: false,
-  },
-  {
-    id: "admin-dashboard",
-    title: "관리자 대시보드",
-    intent:
-      "사용자·앱·통계를 한 화면에 모아, 운영 중 화면을 옮겨 다니며 생기는 맥락 전환 비용을 줄였다.",
     highlighted: false,
   },
 ]

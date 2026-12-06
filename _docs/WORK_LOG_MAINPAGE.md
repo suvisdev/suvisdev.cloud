@@ -39,6 +39,16 @@
 ### 오류·막힌 점
 - 리뷰 임베딩 68건: Gemini 임베딩 무료 한도(분당 100, 하루 1,000)에 걸림 — 영화 534편 직후 바로 이어 돌린 탓. 남은 건 임베딩이 없는 행이라 다음 03:30에 다시 잡힌다. 오늘 하루 Gemini 임베딩 한도는 소진.
 
+### 구조 정리(사용자 결정: 주 mova·Arda·쿠모니지, 부 news, 나머지는 빼서 보관)
+- 길들·덜미 → 비공개 `suvisdev/gildle`·`suvisdev/deolmi`(앱마다 저장소, ADR-0031). 실험 앱 titanic·contents·execsuite·dispatch·media·sample과 그 화면 → 비공개 `suvisdev/suvisdev-labs`(ADR-0032).
+  방법: 새 클론에 `uvx git-filter-repo --path …`로 그 앱 경로만 남겨 이력째 올림, 원본 `origin/main`과 파일 해시 비교(401·76·529개 일치), README에 되살릴 때 다시 이을 곳. 옮긴 워크플로는 `_archive/workflows/`로 빼서 그 저장소에서 안 돌게.
+- PR: #372 관문(`MOVED_APP_CI` — 앱 폴더와 CI 워크플로를 함께 지우는 PR만 그 검사 면제, 쿠모니지 규칙 일반화) → #373 길들·덜미 삭제 → #374 실험 앱 삭제 → 이 PR(개발일지 mova 항목만, 홈 AI 채팅 프로필에서 길들·덜미 소개 삭제).
+- 운영 DB 테이블은 남김(되돌릴 수 없어서). `alembic/env.py`의 `ARCHIVED_TABLES`(17개)로 autogenerate가 drop을 제안하지 않게.
+- 배포 확인: `/api/gildle/walks`·`/api/deolmi/score` 404, `/mova/movies` 200, `/viewer/maintenance` `{"mova":false}`. 미리보기에서 `/titanic`·`/vision`·`/lesson` 404, 홈·`/apps`·`/mova`·`/news` 200, 홈 캡처 정상(Mova·Kumoniji·AI 소식·ARDA).
+- Codex 지적: ① 관문에서 gildle-ci를 그냥 빼면 길들만 고친 PR이 검사 없이 통과 → 함께 지우는 PR만 면제 ② 길들 앱 탈퇴 API·안내 페이지 소멸 → 사용자 "구조에서 다 빼, 메인·mova와 관계없다"로 함께 내리고 근거 기록(남은 산책 4건·토큰 1개는 요청 시 손으로) ③ env drift 기준 명단의 GILDLE_*·TELEGRAM_*·DISCORD 정리 ④ `.importlinter`에 media가 남았다는 지적은 실제 파일엔 없어(lint-imports 7 계약 통과) 재리뷰 OK.
+- 남긴 것: 공용 인증 서비스의 모바일 로그인·탈퇴 경로, `.env.example`의 GILDLE_APP_*·DEOLMI_*(지우면 선행 작업 보류라 다음 정리 때), 허브(ontology)의 비전·크롤러·스팸 등(mova가 허브를 써서 사용처 재고 후 따로).
+- 메인 폴더에는 git 밖 파일(`suvisdev/apps/gildle/data` 경로 데이터, `__pycache__`)이 남아 있다 — 지우지 않음.
+
 ## 2026-12-04 — 뉴스 요약 7.8B 가 30분마다 mova 채팅 모델을 GPU 에서 밀어냄
 
 ### 작업 내용
