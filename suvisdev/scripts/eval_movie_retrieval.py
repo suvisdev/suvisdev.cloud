@@ -13,6 +13,12 @@
   bm25    kiwi 형태소(명사·동사·형용사·외국어·숫자) BM25
   hybrid  두 순위를 RRF(k=60)로 합침, 각 상위 50
 
+평가셋(`--set`):
+  plot  기본. 줄거리·배우 문항(정답 영화 단위) — Hit@1·Hit@8·MRR@8
+  mood  `retrieval_eval_mood.jsonl`(12-06): 운영 대화 기록의 분위기·장르 질문. 정답이 여러 편이라 세 방식(vector·
+        bm25·hybrid) 상위 8편을 모아 한 명이 판정한 목록(`relevant`)으로 P@8을 본다. 판정하지 않은 영화는 관련 없음으로
+        친다 — 다른 방식(예: 색인 문장 바꾼 뒤)을 잴 때 새로 올라온 영화는 판정을 더해야 공정하다.
+
 Usage (suvisdev 폴더에서, 운영 의존성과 분리해 uv로):
   uv run --no-project --with numpy --with kiwipiepy --with rank-bm25 \\
     python scripts/eval_movie_retrieval.py --corpus corpus.jsonl --mode hybrid
@@ -32,13 +38,11 @@ from pathlib import Path
 
 import numpy as np
 
-_QUESTIONS = (
-    Path(__file__).resolve().parents[1]
-    / "apps"
-    / "mova"
-    / "_docs"
-    / "retrieval_eval_questions.jsonl"
-)
+_DOCS = Path(__file__).resolve().parents[1] / "apps" / "mova" / "_docs"
+_SETS = {
+    "plot": _DOCS / "retrieval_eval_questions.jsonl",
+    "mood": _DOCS / "retrieval_eval_mood.jsonl",
+}
 _K = 8
 _POOL = 50
 _MIN_SCORE = 0.15  # hub_rag_interactor._MIN_HIT_SCORE와 같은 값
@@ -81,12 +85,16 @@ def main() -> None:
     ap.add_argument("--corpus", required=True)
     ap.add_argument("--mode", choices=("vector", "db", "bm25", "hybrid"), default="vector")
     ap.add_argument("--embed-model", default="bge-m3-cpu")
+    ap.add_argument("--set", choices=tuple(_SETS), default="plot")
     ap.add_argument("--misses", action="store_true", help="1위가 틀린 문항을 찍는다")
     args = ap.parse_args()
 
     # 운영 검색처럼 임베딩이 없는 문서는 뺀다(`embedding IS NOT NULL`).
     docs = [d for line in open(args.corpus, encoding="utf-8") if (d := json.loads(line))["emb"]]
-    questions = [json.loads(line) for line in open(_QUESTIONS, encoding="utf-8")]
+    questions = [json.loads(line) for line in open(_SETS[args.set], encoding="utf-8")]
+    for q in questions:
+        if "relevant" in q:  # mood 셋: 판정한 관련 영화 목록이 곧 정답
+            q["answers"] = q["relevant"]
     refs = [d["ref"] for d in docs]
     if args.mode != "bm25":
         # 질문 임베딩 모델이 저장된 문서 벡터와 같은 공간인지: 문서를 색인 때처럼(제목\n본문) 다시
@@ -190,7 +198,7 @@ def main() -> None:
             rankings[i].append([refs[j] for j in np.argsort(-scores)[:_POOL] if scores[j] > 0])
 
     for label, ranked in runs.items():
-        stats: dict[str, list[tuple[float, float, float]]] = defaultdict(list)
+        stats: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
         for q, ranks in zip(questions, ranked, strict=True):
             top = (ranks[0] if len(ranks) == 1 else _rrf(ranks))[:_K]
             answers = set(q["answers"])
@@ -199,6 +207,7 @@ def main() -> None:
                 float(first == 0),
                 float(first is not None),
                 0.0 if first is None else 1 / (first + 1),
+                sum(ref in answers for ref in top) / _K,  # P@8 — 정답이 여러 편인 mood 셋에서 본다
             )
             stats[q["type"]].append(row)
             stats["전체"].append(row)
@@ -209,10 +218,10 @@ def main() -> None:
                 )
 
         print(f"mode={label} 문서 {len(docs)}편")
-        print(f"{'유형':8} {'문항':>4} {'Hit@1':>7} {'Hit@8':>7} {'MRR@8':>7}")
+        print(f"{'유형':10} {'문항':>4} {'Hit@1':>7} {'Hit@8':>7} {'MRR@8':>7} {'P@8':>7}")
         for name, rows in stats.items():
-            h1, h8, mrr = (sum(col) / len(rows) for col in zip(*rows, strict=True))
-            print(f"{name:8} {len(rows):>4} {h1:>7.3f} {h8:>7.3f} {mrr:>7.3f}")
+            h1, h8, mrr, p8 = (sum(col) / len(rows) for col in zip(*rows, strict=True))
+            print(f"{name:10} {len(rows):>4} {h1:>7.3f} {h8:>7.3f} {mrr:>7.3f} {p8:>7.3f}")
 
 
 if __name__ == "__main__":
