@@ -10,6 +10,9 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import AsyncMock, MagicMock
 
 ROOT = Path(__file__).resolve().parents[3]
 APPS = ROOT / "apps"
@@ -36,6 +39,45 @@ class HardCondsLanguagePolicyTests(unittest.TestCase):
         sql = _conds_sql(["JP"])
         self.assertNotIn("original_language", sql)
         self.assertIn("origin_country", sql)
+
+
+class YearMaxExcludesUnknownYearTests(unittest.TestCase):
+    def test_year_max_requires_known_year(self) -> None:
+        """개봉연도 미상(0)이 "2000년 이전" 조건을 통과하지 않는다(Codex 리뷰 12-03)."""
+        conds = ChatPgRepository(session=None)._hard_conds(None, None, 1999)
+        self.assertIn("BETWEEN", " ".join(str(c) for c in conds))
+
+
+class FallbackLabelTests(IsolatedAsyncioTestCase):
+    """조건 매칭이 0건일 때 인기작 폴백의 라벨 (2026-12-03 "최신영화" 오답)."""
+
+    async def _fallback_label(self, **filters: object) -> str:
+        repo = ChatPgRepository(session=MagicMock())
+        repo._movie_ids_by_titles = AsyncMock(return_value=set())  # type: ignore[method-assign]
+        repo._movie_ids_by_tags = AsyncMock(return_value=(set(), set()))  # type: ignore[method-assign]
+        repo._actor_names_in_text = AsyncMock(return_value=[])  # type: ignore[method-assign]
+        repo._movie_ids_by_actors = AsyncMock(return_value=set())  # type: ignore[method-assign]
+        repo._genres_for = AsyncMock(return_value={})  # type: ignore[method-assign]
+        movie = SimpleNamespace(
+            id=1,
+            title="슈퍼맨",
+            release_year=2025,
+            rating=4.0,
+            poster_url="",
+            synopsis="",
+            vote_count=1,
+        )
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = [movie]
+        repo._session.execute = AsyncMock(return_value=result)
+        items = await repo.search_tag_catalog(keywords=["최신영화"], limit=16, **filters)
+        return items[0].match_type
+
+    async def test_year_filter_fallback_is_hard_filter(self) -> None:
+        self.assertEqual(await self._fallback_label(year_min=2025), "hard_filter")
+
+    async def test_no_filter_fallback_stays_popular(self) -> None:
+        self.assertEqual(await self._fallback_label(), "popular_fallback")
 
 
 if __name__ == "__main__":

@@ -110,8 +110,19 @@ class ChatPromptBuilder:
                 "'조건에 맞춰 골랐다'처럼 말하지 말고, '조건에 딱 맞는 작품은 못 찾아 "
                 "인기작 중에서 골라봤다'고 정직하게 밝히세요."
             )
+        elif all(item.match_type == "hard_filter" for item in hits):
+            # 모델이 0편을 고르면 이 intro는 버려진다 — ChatInteractor가 recs가 비면
+            # reply를 _compose_empty_reply로 바꾼다. 그래서 "골라봤다"가 카드 없이 나가지 않는다.
+            lines.append(
+                "주의: [연도·국가만 맞춤] 작품은 연도·국가만 확인된 인기작입니다. 질문에 연도·국가 말고 "
+                "다른 조건(장르·주제·배우·제목)이 있으면 intro에 '그 조건에 딱 맞는 작품은 못 찾아 해당 연도·국가 "
+                "인기작 중에서 골라봤다'고만 쓰고 '딱 맞는'·'조건에 맞춘'이라고 하지 마세요. "
+                "질문이 연도나 최신만 말했으면 그냥 소개하세요."
+            )
         for item in hits[:12]:
-            kind = "태그" if item.match_type == "keyword" else item.match_type
+            kind = {"keyword": "태그", "hard_filter": "연도·국가만 맞춤"}.get(
+                item.match_type, item.match_type
+            )
             # 제목·연도만 주면 LLM이 작품 내용을 모른 채 제목으로 추측한다 —
             # "형사물"에 무관한 작품을 고르거나 줄거리를 지어내는 실패의 원인이었다
             # (2026-09-22, v3 평가 패배 25건 중 최다 사유). 장르·한 줄 요약을 함께 준다.

@@ -218,7 +218,8 @@ class ChatPgRepository(ChatRepositoryPort):
         if year_min is not None:
             conds.append(MovaMovie.release_year >= year_min)
         if year_max is not None:
-            conds.append(MovaMovie.release_year <= year_max)
+            # 개봉연도 미상은 0으로 저장돼 `<= year_max`를 통과한다 — 연도를 증명할 수 없어 뺀다.
+            conds.append(MovaMovie.release_year.between(1, year_max))
         return conds
 
     @staticmethod
@@ -318,7 +319,12 @@ class ChatPgRepository(ChatRepositoryPort):
             select(MovaMovie).where(*conds).order_by(*self._recency_first_order()).limit(limit)
         )
         fb = list(fallback_rows.scalars().all())
-        return _to_search_items(fb, "popular_fallback", await self._genres_for(fb))
+        # 연도·국가 조건이 있으면 이 인기작은 그 조건만 SQL로 맞춘 후보다(장르·주제·배우는 미확인).
+        # popular_fallback으로 두면 프롬프트가 "조건에 맞는 작품을 못 찾았다"고 말하게 해, "최신영화"에
+        # 2025년작을 보여 주며 "2025년작을 못 찾았다"고 답했다(2026-11-08~12-03 운영 chat 2001·2036·
+        # 2064·2160·2217). 다른 조건도 있었는지는 질문을 보는 모델이 판단한다(chat_prompt).
+        match_type = "hard_filter" if has_hard_filter else "popular_fallback"
+        return _to_search_items(fb, match_type, await self._genres_for(fb))
 
     async def get_catalog_items(self, movie_ids: list[int]) -> list[MovaSearchItemSchema]:
         if not movie_ids:

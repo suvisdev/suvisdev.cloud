@@ -1334,6 +1334,37 @@ class FallbackHonestyPromptTests(unittest.TestCase):
         section = ChatPromptBuilder().format_tag_catalog_section(hits)
         self.assertNotIn("폴백 후보", section)
 
+    def test_hard_filter_catalog_has_no_honesty_instruction(self) -> None:
+        """연도 조건만 맞춘 인기작(hard_filter)뿐이면 "못 찾았다"를 강제하지 않고 사실만 알린다
+        (2026-12-03 "최신영화 추천해줘": 2025년작 3편을 보여 주며 2025년작을 못 찾았다고 답함)."""
+        from mova.adapter.outbound.llm.chat_prompt import ChatPromptBuilder
+
+        hits = [
+            MovaSearchItemSchema(
+                id="1", title="A", year="2025", rating=4.0, poster="", match_type="hard_filter"
+            ),
+        ]
+        section = ChatPromptBuilder().format_tag_catalog_section(hits)
+        self.assertNotIn("폴백 후보", section)
+        self.assertIn("[연도·국가만 맞춤] 작품은", section)
+
+    def test_mixed_catalog_has_no_hard_filter_instruction(self) -> None:
+        """시맨틱 후보가 섞이면 "못 찾았다" 안내를 붙이지 않는다 — 적합한 후보를 골라도 실패라고
+        말하게 된다(Codex 리뷰 12-03). 작품 옆 [연도·국가만 맞춤] 표시는 남는다."""
+        from mova.adapter.outbound.llm.chat_prompt import ChatPromptBuilder
+
+        hits = [
+            MovaSearchItemSchema(
+                id="1", title="A", year="2025", rating=4.0, poster="", match_type="semantic"
+            ),
+            MovaSearchItemSchema(
+                id="2", title="B", year="2025", rating=4.5, poster="", match_type="hard_filter"
+            ),
+        ]
+        section = ChatPromptBuilder().format_tag_catalog_section(hits)
+        self.assertNotIn("[연도·국가만 맞춤] 작품은", section)
+        self.assertIn("B (2025) [연도·국가만 맞춤]", section)
+
 
 class ChoiceListPickerTests(unittest.TestCase):
     _EVAL = (
