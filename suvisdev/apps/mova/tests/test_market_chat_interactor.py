@@ -425,15 +425,15 @@ class ChatInteractorRagTagUnionTests(unittest.IsolatedAsyncioTestCase):
             ["1", "2"],
         )
 
-    async def test_popular_fallback_joins_when_year_filter_present(self) -> None:
-        """연도 하드 필터가 있으면 popular_fallback도 합류한다(2026-09-02
+    async def test_hard_filter_items_join_when_year_filter_present(self) -> None:
+        """연도 하드 필터를 SQL로 만족한 인기작(hard_filter)도 합류한다(2026-09-02
         "최신영화 알려줘" 실사고): hub에 연도 메타데이터가 없어 시맨틱 히트는
         하드 필터를 못 지키는데, popular_fallback은 그 조건을 SQL로 만족한
         인기작이라 무관 시맨틱보다 정확하다."""
         rag_hits = [Mock(source_ref="1", title="작년에 봤던 새")]
         tag_items = [
-            self._tag_item("9", "2026 신작 A", "popular_fallback"),
-            self._tag_item("8", "2026 신작 B", "popular_fallback"),
+            self._tag_item("9", "2026 신작 A", "hard_filter"),
+            self._tag_item("8", "2026 신작 B", "hard_filter"),
         ]
         interactor, _repo, recommender = self._build(
             rag_hits=rag_hits, tag_items=tag_items, year_min=2025
@@ -454,7 +454,7 @@ class ChatInteractorRagTagUnionTests(unittest.IsolatedAsyncioTestCase):
             Mock(source_ref="1", title="식객"),  # 2007 — 위반
             Mock(source_ref="2", title="시네마 천국"),  # 1988 — 통과
         ]
-        tag_items = [self._tag_item("9", "1999 인기작", "popular_fallback")]
+        tag_items = [self._tag_item("9", "1999 인기작", "hard_filter")]
         interactor, repo, recommender = self._build(
             rag_hits=rag_hits,
             tag_items=tag_items,

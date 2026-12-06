@@ -69,7 +69,9 @@ class FallbackRecommendationAdapter(RecommendationPort):
         # 실매칭 후보가 충분한데 0편 — LoRA가 가끔 그러는 결정적 오답("법정 드라마 영화",
         # 2026-09-22·09-27 실측: 후보 16편에 recs=0). 에러가 아니라 폴백이 안 걸리던 구멍이라
         # 한 번 더 fallback(Gemini)에 맡긴다. 인기작 폴백뿐인 후보는 0편이 정직한 답이라 제외.
-        real = [c for c in tag_catalog if c.match_type != "popular_fallback"]
+        # 연도·국가만 맞춘 인기작(hard_filter)도 같다 — "2025년 송강호 출연작"에 2025년 인기작만
+        # 왔을 때 0편은 정직한 답이다(2026-12-03 Codex 리뷰).
+        real = [c for c in tag_catalog if c.match_type not in ("popular_fallback", "hard_filter")]
         if not recs and len(real) >= _MIN_REAL_CANDIDATES_FOR_RETRY:
             logger.warning(
                 "[FallbackRecommendationAdapter] primary가 후보 %d편에서 0편 — fallback 재시도",

@@ -72,6 +72,10 @@ class FallbackRecommendationAdapterTests(unittest.IsolatedAsyncioTestCase):
             ),
             ("0편", []),
         )
+        self.assertEqual(
+            await a.generate_recommendation(**_kwargs([_item(i, "hard_filter") for i in range(5)])),
+            ("0편", []),
+        )
         fb.generate_recommendation.assert_not_awaited()
 
     async def test_fallback_also_zero_keeps_primary_reply(self) -> None:
