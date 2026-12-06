@@ -12,7 +12,6 @@ export type AppInfo = {
 export async function listApps(): Promise<AppInfo[]> {
   return [
     { id: "mova", name: "Mova", description: "AI 영화 추천·채팅 에이전트", health: "정상", href: "/mova" },
-    { id: "titanic", name: "Titanic", description: "타이타닉 생존 예측 ML 대시보드", health: "정상", href: "/titanic" },
     { id: "doro", name: "Doro", description: "개발 예정", health: "점검" },
     { id: "star_craft", name: "Star Craft", description: "개발 예정", health: "오류" },
   ]

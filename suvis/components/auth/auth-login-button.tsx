@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
-import { BookOpen, ChevronDown, LayoutDashboard, LogOut, User } from "lucide-react"
+import { ChevronDown, LayoutDashboard, LogOut, User } from "lucide-react"
 import { AuthDialog } from "@/components/auth/auth-dialog"
 import type { AuthFormsMode } from "@/app/login/auth-forms"
 import {
@@ -79,27 +79,12 @@ export function AuthLoginButton({ className }: AuthLoginButtonProps) {
             </Link>
           </DropdownMenuItem>
           {isAdmin && (
-            <>
-              <DropdownMenuItem asChild>
-                <Link href="/admin">
-                  <LayoutDashboard aria-hidden />
-                  Admin
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem asChild>
-                <Link href="/lesson">
-                  <BookOpen aria-hidden />
-                  LESSON
-                </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className="pl-8">
-                <Link href="/titanic">타이타닉</Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem asChild className="pl-8">
-                <Link href="/titanic/data-collection">데이터 수집</Link>
-              </DropdownMenuItem>
-            </>
+            <DropdownMenuItem asChild>
+              <Link href="/admin">
+                <LayoutDashboard aria-hidden />
+                Admin
+              </Link>
+            </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem

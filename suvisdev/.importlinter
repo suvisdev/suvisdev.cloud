@@ -2,15 +2,9 @@
 include_external_packages = True
 root_packages =
     ontology
-    titanic
     mova
     viewer
-    execsuite
-    dispatch
-    contents
-    sample
     analytics
-    media
     news
     core
     auth
@@ -23,21 +17,14 @@ type = forbidden
 source_modules =
     ontology
 forbidden_modules =
-    titanic
     mova
     viewer
-    execsuite
-    dispatch
-    contents
-    sample
     analytics
-    media
     news
 # 아래 예외 (a)(Rule 2 주석 참고)와 동일: ontology가 DB 세션을 위해 core를
 # 임포트하고, core.grid_oracle이 테이블 등록을 위해 spoke ORM을 임포트하는
 # 간접 사슬. 직접 hub→spoke 임포트가 아니므로 허용.
 ignore_imports =
-    core.matrix.grid_oracle_database_manager -> dispatch.adapter.outbound.orm
     core.matrix.grid_oracle_database_manager -> mova.adapter.outbound.orm
     core.matrix.grid_oracle_database_manager -> viewer.adapter.outbound.orm.admin_orm
     core.matrix.grid_oracle_database_manager -> viewer.adapter.outbound.orm.group_orm
@@ -48,15 +35,9 @@ ignore_imports =
 name = Spokes must not import each other directly (star topology)
 type = independence
 modules =
-    titanic
     mova
     viewer
-    execsuite
-    dispatch
-    contents
-    sample
     analytics
-    media
     news
     auth
 # Allowed exceptions (known, documented). Two intentional cross-spoke couplings:
@@ -74,7 +55,6 @@ modules =
 #
 # Remove the matching entries when either coupling is refactored away.
 ignore_imports =
-    core.matrix.grid_oracle_database_manager -> dispatch.adapter.outbound.orm
     core.matrix.grid_oracle_database_manager -> mova.adapter.outbound.orm
     core.matrix.grid_oracle_database_manager -> viewer.adapter.outbound.orm.admin_orm
     core.matrix.grid_oracle_database_manager -> viewer.adapter.outbound.orm.group_orm
@@ -141,16 +121,10 @@ allow_indirect_imports = true
 name = auth is not imported by any existing app (parallel-build, not yet wired)
 type = forbidden
 source_modules =
-    contents
-    dispatch
     mova
     ontology
-    sample
-    execsuite
-    titanic
     viewer
     analytics
-    media
     news
 forbidden_modules =
     auth
@@ -163,15 +137,9 @@ type = forbidden
 source_modules =
     shared
 forbidden_modules =
-    contents
-    dispatch
     mova
     ontology
-    sample
-    execsuite
-    titanic
     viewer
     analytics
-    media
     auth
     news

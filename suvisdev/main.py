@@ -31,7 +31,6 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
 
 from analytics.adapter.inbound.api import analytics_router
-from contents.adapter.inbound.api import contents_router
 from core.matrix.grid_oracle_database_manager import (
     create_tables,
     dispose_engine,
@@ -39,9 +38,6 @@ from core.matrix.grid_oracle_database_manager import (
     verify_connection,
 )
 from core.matrix.vauly_keymaker_secret_manager import get_keymaker
-from dispatch.adapter.inbound.api import dispatch_router
-from execsuite.adapter.inbound.api import execsuite_router
-from media.router import media_router
 from mova.adapter.inbound.api import mova_router
 from mova.adapter.outbound.llm.gemini_client import gemini_reply
 from mova.app.ports.output.llm_errors import LLMError
@@ -52,7 +48,6 @@ from ontology.adapter.inbound.api import (
     portfolio_router,
     vision_router,
 )
-from titanic.adapter.inbound.api import titanic_router
 from viewer.adapter.inbound.api import viewer_router
 from viewer.adapter.outbound.orm.user_orm import seed_viewer_if_empty
 from viewer.adapter.outbound.pg.maintenance_pg_repository import (
@@ -335,7 +330,7 @@ def _render_login(next_path: str, error: bool = False) -> str:
 class _ApiAuthMiddleware(BaseHTTPMiddleware):
     """개발자 대시보드(/docs, /redoc, /openapi.json)만 막는다.
 
-    프론트엔드(suvis)가 실제로 호출하는 mova/viewer/titanic 등 나머지 API 경로는
+    프론트엔드(suvis)가 실제로 호출하는 mova/viewer/news 등 나머지 API 경로는
     이 게이트와 무관하게 항상 공개 상태여야 한다 — 여기 걸리면 로그인·채팅 등
     실서비스 전체가 막힌다.
     """
@@ -415,17 +410,12 @@ async def request_path_logger(request: Request, call_next):
 
 
 app.include_router(mova_router)
-app.include_router(titanic_router, prefix="/api")
 app.include_router(viewer_router)
-app.include_router(execsuite_router, prefix="/api/v1")
-app.include_router(dispatch_router, prefix="/api/v1")
-app.include_router(contents_router, prefix="/api/v1")
 app.include_router(vision_router, prefix="/api")
 app.include_router(ontology_router, prefix="/api")
 app.include_router(portfolio_router)  # /portfolio/chat — 홈 AI 채팅(공개, IP 제한)
 app.include_router(nlp_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api/v1")
-app.include_router(media_router, prefix="/api")
 app.include_router(news_router_root, prefix="/api/v1")  # /api/v1/news — news.suvisdev.cloud
 
 
