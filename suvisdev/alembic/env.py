@@ -31,7 +31,6 @@ import mova.adapter.outbound.orm  # noqa: F401,E402
 import mova.adapter.outbound.orm.platform_user_taste_vectors_orm  # noqa: F401,E402
 import news.adapter.outbound.orm.news_orm  # noqa: F401,E402
 import ontology.adapter.outbound.orm.hub_knowledge_orm  # noqa: F401,E402
-import ontology.adapter.outbound.orm.vision_upload_orm  # noqa: F401,E402
 
 # viewer ORM 등록 — 모듈 import 시 테이블이 ViewerBase.metadata에 붙는다.
 import viewer.adapter.outbound.orm.admin_orm  # noqa: F401,E402
@@ -90,6 +89,8 @@ ARCHIVED_TABLES = {
     "dispatch_adress",
     "dispatch_inbox",
     "pdf_loader_documents",
+    # 허브 vision → suvisdev/suvisdev-labs
+    "vision_uploads",
 }
 
 
