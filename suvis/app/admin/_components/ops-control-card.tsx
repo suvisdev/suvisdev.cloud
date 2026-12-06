@@ -13,7 +13,6 @@ import {
 
 const MAINTENANCE_SERVICES: { key: keyof MaintenanceState; label: string }[] = [
   { key: "mova", label: "Mova" },
-  { key: "gildle", label: "길들" },
 ]
 
 // 버튼이 보내는 동작 → 화면에 보일 이름
@@ -339,7 +338,7 @@ export function OpsControlCard() {
         </div>
       )}
 
-      {/* mova·길들 점검 모드 — 노트북 연결과 무관(백엔드 DB) */}
+      {/* mova 점검 모드 — 노트북 연결과 무관(백엔드 DB) */}
       <div className="mt-3 rounded-xl bg-slate-50 px-4 py-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <p className="text-xs font-semibold text-slate-800">점검 모드</p>

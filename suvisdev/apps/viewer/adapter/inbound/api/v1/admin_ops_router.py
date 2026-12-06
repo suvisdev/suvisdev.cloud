@@ -4,7 +4,7 @@
   POST /admin/ops/arda/{start|stop}    Arda 노트북 온프레미스 켜기·끄기
   POST /admin/ops/arda/ai-mode         {"mode": "gpu"|"cpu"} 거짓말 탐지(음성 인식·표정) GPU·CPU
   POST /admin/ops/ollama/{load|unload} {"model": "..."} 노트북 GPU 에 모델 올리기·내리기
-  POST /admin/ops/maintenance/{mova|gildle} {"on": bool} 점검 모드(에이전트 아님, DB)
+  POST /admin/ops/maintenance/{mova} {"on": bool} 점검 모드(에이전트 아님, DB)
   POST /admin/ops/server/stop          서버 전체 끄기(2026-11-08부터 노트북 한 대뿐). 사이트가 내려가고,
                                        다시 켜기는 노트북 바탕화면 '서버 켜기'로 한다
   POST /admin/ops/server/start         켜기(서버가 켜져 있을 때만 닿으므로 다시 시도용)
@@ -148,11 +148,11 @@ class MaintenanceRequest(BaseModel):
     on: bool
 
 
-# 4단계 — mova·길들 점검 모드. 에이전트가 아니라 DB(site_maintenance)에 쓴다: 이 둘은 k3s 에서
+# 4단계 — mova 점검 모드. 에이전트가 아니라 DB(site_maintenance)에 쓴다: 이 둘은 k3s 에서
 # 노트북·집컴 파드가 같이 돌아서 컨테이너를 끌 수 없고, 백엔드가 API 를 503 으로 막는다(main.py).
 @admin_ops_router.post("/maintenance/{service}")
 async def maintenance_toggle(
-    service: Literal["mova", "gildle"],
+    service: Literal["mova"],
     body: MaintenanceRequest,
     admin: AdminPrincipal = Depends(require_admin),
 ) -> dict[str, bool]:

@@ -82,13 +82,13 @@ cloud.suvisdev/
 ├── suvis/                 ← 프론트엔드 (Next.js)
 │   ├── CLAUDE.md          ← 프론트 SSOT(디렉터리·컴포넌트 규칙)
 │   └── _docs/             ← 프론트 문서 (React 세부 규칙·디자인 정책)
-└── gildle/                ← 모바일 (Flutter)
-    ├── CLAUDE.md          ← 아직 비어 있음 — 당분간 _docs/ 하네스 문서가 대신함
-    └── _docs/             ← Flutter 문서 (카카오 OAuth·Android/iOS 하네스)
 ```
 
 > 쿠모니지(4인 타일 게임)는 2026-11-28 비공개 저장소 `suvisdev/kumoniji`(노트북 `~/projects/kumoniji`)로 옮겼다(ADR-0030).
 > 코드·상태·워크로그·ADR 모두 그쪽에 있고, 작업은 그 폴더에서 연 세션에서 한다. 이 저장소 관문은 `kumoniji/`를 지우기만 받는다.
+
+> 길들(산책 경로, Flutter)·덜미(매크로 탐지)는 2026-12-06 더 진행하지 않기로 하고 비공개 저장소 `suvisdev/gildle`·`suvisdev/deolmi`로
+> 옮겼다(ADR-0031, 원래 경로·커밋 이력 유지). 되살리는 법은 각 저장소 README. 운영 DB의 두 앱 테이블은 남겨 두었다.
 
 > `_claude/` 라는 이름의 하위 폴더는 어디에도 없다 — 각 스택의 규칙은
 > 스택 루트의 `CLAUDE.md` + 그 옆 `_docs/`에 있다.
@@ -102,7 +102,6 @@ cloud.suvisdev/
 | 백엔드 아키텍처·API·ERD·FastAPI 규칙 | `suvisdev/_docs/` |
 | 앱별 ERD·도메인 설계 | `suvisdev/apps/<app>/_docs/` |
 | 프론트엔드 화면 설계·컴포넌트·Next.js 규칙 | `suvis/_docs/` |
-| Flutter 화면 설계·위젯·Dart 규칙 | `gildle/_docs/` |
 
 > **규칙:** 새 문서를 만들 때 위 표에서 성격에 맞는 폴더에 배치한다. 루트나 임의 경로에 두지 않는다.
 
@@ -110,7 +109,6 @@ cloud.suvisdev/
 |-----------|-----------|
 | 백엔드 (FastAPI · Clean Architecture) | [`suvisdev/CLAUDE.md`](suvisdev/CLAUDE.md) |
 | 프론트엔드 (Next.js) | [`suvis/CLAUDE.md`](suvis/CLAUDE.md) |
-| 모바일 (Flutter) | `gildle/CLAUDE.md`는 비어 있음 — `gildle/_docs/`의 하네스 문서(카카오 OAuth·Android·iOS)를 대신 참조 |
 
 **Karpathy 네 원칙은 모든 영역에서 항상 유효하다.**
 
@@ -142,7 +140,6 @@ cloud.suvisdev/
 | 파일 | 영역 |
 |------|------|
 | `_docs/WORK_LOG_MOVA.md` | mova(영화 추천·채팅·게임) |
-| `_docs/WORK_LOG_GILDLE.md` | gildle(산책 경로) |
 | `_docs/WORK_LOG_MAINPAGE.md` | 그 외 전부(메인페이지·어드민·인증·인프라) — 특정 앱에 속하지 않는 것 |
 
 **워크로그는 앱별로 따로 쓴다(2026-11-21 사용자 결정, ADR-0020).** 새 앱(예: 러시안룰렛 게임)을 시작하면
@@ -194,9 +191,6 @@ alembic upgrade head              # 마이그레이션 적용
 alembic history                   # 리비전 체인 확인
 PYTHONPATH="$PWD:$PWD/apps" lint-imports   # 클린 아키텍처 의존 규칙 검사
 python scripts/check_env_drift.py # .env.example 키가 .env에 다 있는지(값 비교 안 함)
-
-# 모바일 (gildle/)
-flutter run
 
 # 인프라 (루트) — k8s로 전환됨(2026-09-07, 데스크톱). WSL2에 k3s 직접 설치.
 ./k8s/deploy.sh            # Secret(.env→suvisdev-env) 갱신 + 전체 apply

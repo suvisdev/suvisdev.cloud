@@ -37,13 +37,11 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
 | `mova/` | 영화·채팅·랭킹·리뷰 등 도메인 API | Spoke | `mova/_docs/CLAUDE.md` |
 | `viewer/` | 인증 데이터(`groups`, `admins`, `users`)·OAuth·프로필·아바타 | Spoke | `viewer/_docs/CLAUDE.md` |
 | `auth/` | 인증 게이트웨이 — **main.py 미등록**, k8s 별도 파드(`auth.suvisdev.cloud`)로 서빙 | 독립 서비스 | — |
-| `gildle/` | 산책 경로 계산(OSM 그래프·그늘/가로수 가중) | Spoke | — |
 | `dispatch/` | 이메일·텔레그램·디스코드 발송 + 수신함·스팸 분류 | Spoke | — |
 | `execsuite/` | LangChain 챗·PDF 요약·메일 | Spoke | — |
 | `contents/` | 콘텐츠 데모(soccer chat 등) | Spoke | — |
 | `analytics/` | 방문자 통계 | Spoke | — |
 | `media/` | (구 susu) 모바일 카메라 사진 → S3 저장·OCR | Spoke | — |
-| `deolmi/` | 덜미 — 매크로·봇 탐지(SDK 신호 채점·토큰 검증), 2026-10-20 신설 | Spoke | `deolmi/_docs/CLAUDE.md` |
 | `news/` | news.suvisdev.cloud — AI 기술 소식(메인)·경제(부록) RSS 수집, 검색어 탭·검색, 국내 기사 AI 배지 (2026-11-05) | Spoke | `news/_docs/CLAUDE.md` |
 | `sample/` | 순수 스켈레톤(main.py 미등록, 전 파일 `__init__.py`) | Spoke | — |
 
@@ -51,7 +49,7 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
   viewer의 구 login/signup 라우터는 2026-09-11 언마운트(OAuth·프로필만 유지).
 - **DB:** PostgreSQL(노트북 k3s 외부 도커). Mova·Viewer(Secom)는 동일 DB URL을 공유하는 경우가 많음 (`DATABASE_URL` / `MOVA_DATABASE_URL` / `SECOM_DATABASE_URL`).
 - **진입점:** `main.py` — lifespan에서 `verify_connection()` → `create_tables()` → `seed_viewer_if_empty()`.
-- **현재 main.py 등록 앱(2026-09-11 실측):** mova, titanic, gildle, viewer,
+- **현재 main.py 등록 앱(2026-12-06, 길들·덜미는 비공개 저장소로 옮김 — ADR-0031):** mova, titanic, viewer,
   execsuite, dispatch, contents, ontology(vision·nlp 포함), analytics, media, news(2026-11-05, `/api/v1/news`).
 - **테스트:** `apps/<app>/tests/` 또는 `test/` (앱별 기존 이름 유지). `suvisdev/tests/` 루트 폴더는 **사용하지 않음**.
 
@@ -375,7 +373,7 @@ python scripts/verify_db_tables.py
 앱 간 통신 토폴로지는 **스타-토폴로지(Star Topology / Hub-and-Spoke)** 로 강제된다.
 
 ```text
-        titanic    mova    viewer    gildle
+        titanic    mova    viewer    news
            \        |        |        /
             \       |        |       /
               ★  ontology (Hub)  ★
@@ -432,16 +430,16 @@ python scripts/verify_db_tables.py
 | 신호 | 대응 | 실례 |
 |------|------|------|
 | 같은 규칙이 인터랙터·어댑터 **두 곳 이상에 복사**됨 | 값 객체·도메인 서비스로 모은다 | `mova/domain/value_objects/movie_title.py`(제목 정규화 4곳→1), `domain/services/showing_title_policy.py`(동명 작품 상영작 우선) |
-| 한 개념의 생성·상태 변경에 **검증 조건이 붙음** | 엔티티 `__post_init__`/메서드에 둔다 | `gildle/domain/entities/walk_entity.py`, `push_token_entity.py`(platform 검증) |
-| 계산 규칙이 **외부 의존 없이** 독립 | 도메인 서비스 | `gildle/domain/services/route_weight_calculator.py`, `mova/domain/value_objects/mood_expansion.py` |
+| 한 개념의 생성·상태 변경에 **검증 조건이 붙음** | 엔티티·값 객체 `__post_init__`/메서드에 둔다 | `mova/domain/value_objects/market_picks_vo.py` |
+| 계산 규칙이 **외부 의존 없이** 독립 | 도메인 서비스 | `mova/domain/value_objects/mood_expansion.py` |
 
 **두지 않는 경우**: 조회·검색·LLM 호출·저장뿐인 유스케이스(mova 채팅 대부분, viewer 프로필,
 dispatch 발송). DTO + 인터랙터로 충분하며, "레이어가 비어 보여서" 엔티티를 만들지 않는다.
 
 **규칙**
 - 인터랙터는 `HTTPException`을 던지지 않는다 — 앱 예외(`app/errors.py` 또는
-  `app/ports/output/*_errors.py`)를 던지고 라우터가 상태 코드로 바꾼다(§K). 09-27에
-  gildle 2곳을 이 방식으로 고쳤고, mova `games_interactor`(7곳)가 남은 위반이다.
+  `app/ports/output/*_errors.py`)를 던지고 라우터가 상태 코드로 바꾼다(§K). mova
+  `games_interactor`(7곳)가 남은 위반이다.
 - 정규화·비교 같은 "같은 것인가" 판정은 어댑터마다 다시 쓰지 말고 도메인 값 객체를 import한다.
 - 도메인 패키지는 `fastapi`·`sqlalchemy`·`adapter`·`app`을 import하지 않는다. `adapter`·`app`은 import-linter `domain-purity`로
   강제한다(11-08, 모든 앱). `fastapi`·`sqlalchemy`는 감사로 0건 유지.

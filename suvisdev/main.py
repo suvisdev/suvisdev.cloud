@@ -39,11 +39,8 @@ from core.matrix.grid_oracle_database_manager import (
     verify_connection,
 )
 from core.matrix.vauly_keymaker_secret_manager import get_keymaker
-from deolmi.adapter.inbound.api import deolmi_router
-from deolmi.adapter.inbound.api.public_cors import DeolmiPublicCorsMiddleware
 from dispatch.adapter.inbound.api import dispatch_router
 from execsuite.adapter.inbound.api import execsuite_router
-from gildle.adapter.inbound.api import gildle_router
 from media.router import media_router
 from mova.adapter.inbound.api import mova_router
 from mova.adapter.outbound.llm.gemini_client import gemini_reply
@@ -377,7 +374,7 @@ class _ApiAuthMiddleware(BaseHTTPMiddleware):
 app = FastAPI(title="Suvisdev Main Page", lifespan=lifespan)
 
 
-# mova·길들 점검 모드(관리자 운영 제어 4단계) — 켜진 서비스의 API 를 503 으로 막는다. CORS 보다 먼저
+# mova 점검 모드(관리자 운영 제어 4단계) — 켜진 서비스의 API 를 503 으로 막는다. CORS 보다 먼저
 # 등록해 CORS 가 바깥에 오게 한다(503 에도 CORS 헤더가 붙는다). 상태는 10초 캐시, 못 읽으면 막지 않는다.
 @app.middleware("http")
 async def maintenance_gate(request: Request, call_next):
@@ -417,13 +414,8 @@ async def request_path_logger(request: Request, call_next):
     return response
 
 
-# 가장 바깥(마지막 add) — 고객 사이트의 /api/deolmi/score preflight를 전역 CORS보다 먼저 받는다.
-app.add_middleware(DeolmiPublicCorsMiddleware)
-
-
 app.include_router(mova_router)
 app.include_router(titanic_router, prefix="/api")
-app.include_router(gildle_router, prefix="/api")
 app.include_router(viewer_router)
 app.include_router(execsuite_router, prefix="/api/v1")
 app.include_router(dispatch_router, prefix="/api/v1")
@@ -434,7 +426,6 @@ app.include_router(portfolio_router)  # /portfolio/chat — 홈 AI 채팅(공개
 app.include_router(nlp_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api/v1")
 app.include_router(media_router, prefix="/api")
-app.include_router(deolmi_router, prefix="/api")  # /api/deolmi/* — 매크로 탐지(고객 사이트용)
 app.include_router(news_router_root, prefix="/api/v1")  # /api/v1/news — news.suvisdev.cloud
 
 

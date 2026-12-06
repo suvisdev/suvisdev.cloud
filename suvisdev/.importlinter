@@ -7,8 +7,6 @@ root_packages =
     viewer
     execsuite
     dispatch
-    gildle
-    deolmi
     contents
     sample
     analytics
@@ -30,8 +28,6 @@ forbidden_modules =
     viewer
     execsuite
     dispatch
-    gildle
-    deolmi
     contents
     sample
     analytics
@@ -57,8 +53,6 @@ modules =
     viewer
     execsuite
     dispatch
-    gildle
-    deolmi
     contents
     sample
     analytics
@@ -149,8 +143,6 @@ type = forbidden
 source_modules =
     contents
     dispatch
-    gildle
-    deolmi
     mova
     ontology
     sample
@@ -173,8 +165,6 @@ source_modules =
 forbidden_modules =
     contents
     dispatch
-    gildle
-    deolmi
     mova
     ontology
     sample

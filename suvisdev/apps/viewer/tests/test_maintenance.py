@@ -1,4 +1,4 @@
-"""mova·길들 점검 모드 — 경로 판별, 캐시·실패 시 막지 않음, 공개 조회, 관리자 토글."""
+"""mova 점검 모드 — 경로 판별, 캐시·실패 시 막지 않음, 공개 조회, 관리자 토글."""
 
 from __future__ import annotations
 
@@ -36,8 +36,7 @@ def _reset_cache() -> None:
         ("/mova/chat", "mova"),
         ("/mova/whoami", None),  # 메인 사이트 로그인이 쓴다
         ("/movaxyz", None),
-        ("/api/gildle/walks", "gildle"),
-        ("/api/gildlex", None),
+        ("/api/gildle/walks", None),  # 길들은 다른 저장소로 옮김(ADR-0031)
         ("/viewer/maintenance", None),
         ("/api/titanic/x", None),
     ],
@@ -83,7 +82,7 @@ def _fake_db(monkeypatch: pytest.MonkeyPatch, rows: list[tuple[str, bool]]) -> l
 
 def test_load_reads_rows_and_caches(monkeypatch: pytest.MonkeyPatch) -> None:
     calls = _fake_db(monkeypatch, [("mova", True), ("unknown", True)])
-    assert asyncio.run(repo.load_maintenance()) == {"mova": True, "gildle": False}
+    assert asyncio.run(repo.load_maintenance()) == {"mova": True}
     asyncio.run(repo.load_maintenance())
     assert len(calls) == 1  # 두 번째는 캐시
     asyncio.run(repo.load_maintenance(fresh=True))
@@ -95,7 +94,7 @@ def test_load_fails_open(monkeypatch: pytest.MonkeyPatch) -> None:
         raise RuntimeError("relation site_maintenance does not exist")
 
     monkeypatch.setattr(repo, "get_viewer_session_factory", broken)
-    assert asyncio.run(repo.load_maintenance()) == {"mova": False, "gildle": False}
+    assert asyncio.run(repo.load_maintenance()) == {"mova": False}
 
 
 def test_set_rejects_unknown_service() -> None:
@@ -105,14 +104,14 @@ def test_set_rejects_unknown_service() -> None:
 
 def test_public_status(monkeypatch: pytest.MonkeyPatch) -> None:
     async def fake(*, fresh: bool = False) -> dict[str, bool]:
-        return {"mova": False, "gildle": True}
+        return {"mova": True}
 
     app = FastAPI()
     app.include_router(maintenance_router)
     import viewer.adapter.inbound.api.v1.maintenance_router as public_mod
 
     monkeypatch.setattr(public_mod, "load_maintenance", fake)
-    assert TestClient(app).get("/maintenance").json() == {"mova": False, "gildle": True}
+    assert TestClient(app).get("/maintenance").json() == {"mova": True}
 
 
 def _admin_client() -> TestClient:
@@ -134,12 +133,12 @@ def test_toggle_writes_and_returns_state(monkeypatch: pytest.MonkeyPatch) -> Non
 
     async def fake(service: str, enabled: bool, updated_by: str) -> dict[str, bool]:
         calls.append((service, enabled, updated_by))
-        return {"mova": enabled, "gildle": False}
+        return {"mova": enabled}
 
     monkeypatch.setattr(ops_mod, "set_maintenance", fake)
     res = _admin_client().post("/admin/ops/maintenance/mova", json={"on": True})
     assert res.status_code == 200
-    assert res.json() == {"mova": True, "gildle": False}
+    assert res.json() == {"mova": True}
     assert calls == [("mova", True, "a")]
 
 
@@ -153,5 +152,5 @@ def test_toggle_db_failure_is_503(monkeypatch: pytest.MonkeyPatch) -> None:
         raise RuntimeError("no table")
 
     monkeypatch.setattr(ops_mod, "set_maintenance", broken)
-    res = _admin_client().post("/admin/ops/maintenance/gildle", json={"on": False})
+    res = _admin_client().post("/admin/ops/maintenance/mova", json={"on": False})
     assert res.status_code == 503

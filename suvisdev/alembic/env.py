@@ -29,24 +29,12 @@ import contents.adapter.outbound.orm.schedule_orm  # noqa: F401,E402
 import contents.adapter.outbound.orm.stadium_orm  # noqa: F401,E402
 import contents.adapter.outbound.orm.team_orm  # noqa: F401,E402
 
-# deolmi ORM 등록 — 모듈 import 시 테이블이 DeolmiBase.metadata에 붙는다.
-import deolmi.adapter.outbound.orm.event_orm  # noqa: F401,E402
-import deolmi.adapter.outbound.orm.site_orm  # noqa: F401,E402
-
 # grid_neo_theone_base.Base 등록 — titanic_passengers/bookings, dispatch_adress/inbox,
 # vision_uploads, pdf_loader_documents가 실제로 붙는 Base (TitanicBase와는 별개,
 # 지금까지 target_metadata 밖이었음).
 import dispatch.adapter.outbound.orm.adress_orm  # noqa: F401,E402
 import dispatch.adapter.outbound.orm.receive_orm  # noqa: F401,E402
 import execsuite.adapter.outbound.orm.pdf_loader_orm  # noqa: F401,E402
-
-# gildle ORM 등록 — 모듈 import 시 테이블이 GildleBase.metadata에 붙는다.
-import gildle.adapter.outbound.orm.hazard_zone_orm  # noqa: F401,E402
-import gildle.adapter.outbound.orm.push_token_orm  # noqa: F401,E402
-import gildle.adapter.outbound.orm.route_edge_orm  # noqa: F401,E402
-import gildle.adapter.outbound.orm.route_node_orm  # noqa: F401,E402
-import gildle.adapter.outbound.orm.tree_segment_orm  # noqa: F401,E402
-import gildle.adapter.outbound.orm.walk_orm  # noqa: F401,E402
 
 # mova ORM 등록 — 패키지 __init__이 전체 서브모듈을 import해 MovaBase.metadata에 붙인다.
 import mova.adapter.outbound.orm  # noqa: F401,E402
@@ -72,8 +60,6 @@ from core.matrix.grid_oracle_database_manager import (  # noqa: E402
     ViewerBase,
     _normalize_database_url,
 )
-from deolmi.adapter.outbound.orm.base import DeolmiBase  # noqa: E402
-from gildle.adapter.outbound.orm.base import GildleBase  # noqa: E402
 from news.adapter.outbound.orm.base import NewsBase  # noqa: E402
 
 config = context.config
@@ -84,8 +70,6 @@ if config.config_file_name is not None:
 target_metadata = [
     TitanicBase.metadata,
     NeoTheOneBase.metadata,
-    GildleBase.metadata,
-    DeolmiBase.metadata,
     ContentsBase.metadata,
     MovaBase.metadata,
     ViewerBase.metadata,
@@ -98,11 +82,33 @@ def _database_url() -> str:
     return _normalize_database_url(raw)
 
 
+# 별도 저장소로 옮긴 앱(2026-12-06, ADR-0031)의 테이블. 운영 DB에는 남겨 두므로 ORM이 없어도
+# autogenerate가 drop_table을 제안하지 않게 뺀다. 길들 앱(Play 테스트 단계)의 회원 탈퇴 API·안내 페이지도
+# 함께 내렸다(사용자 결정) — 남은 산책 기록 4건·기기 토큰 1개(12-06)는 삭제 요청이 오면 손으로 지운다.
+ARCHIVED_TABLES = {
+    # gildle → suvisdev/gildle
+    "walks",
+    "route_edges",
+    "route_nodes",
+    "hazard_zones",
+    "tree_segments",
+    "push_tokens",
+    # deolmi → suvisdev/deolmi
+    "deolmi_sites",
+    "deolmi_events",
+}
+
+
+def _include_object(obj, name, type_, reflected, compare_to) -> bool:
+    return not (type_ == "table" and reflected and name in ARCHIVED_TABLES)
+
+
 def run_migrations_offline() -> None:
     url = _database_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
+        include_object=_include_object,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )
@@ -121,7 +127,9 @@ def run_migrations_online() -> None:
     )
 
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        context.configure(
+            connection=connection, target_metadata=target_metadata, include_object=_include_object
+        )
 
         with context.begin_transaction():
             context.run_migrations()

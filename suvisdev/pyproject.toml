@@ -45,7 +45,6 @@ known-first-party = [
     "ontology",
     "titanic", "mova", "viewer",
     "dispatch",
-    "gildle",
     "contents",
     "analytics",
     "core",
