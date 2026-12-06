@@ -22,7 +22,7 @@ CASES: list[dict[str, object]] = [
     {"q": "진수택은 어떤 개발자야", "scope": True, "must": ["진수택"]},
     {"q": "학력이 어떻게 돼", "scope": True, "must": ["경상대"]},
     {"q": "mova는 뭐야", "scope": True, "must": ["영화"]},
-    {"q": "길들은 뭐야", "scope": True, "must": ["산책"]},
+    {"q": "쿠모니지는 뭐야", "scope": True, "must": ["타일"]},
     {"q": "ARDA 기술 스택 알려줘", "scope": True, "must": ["FastAPI"]},
     {"q": "안녕 너는 누구야", "scope": True, "must": ["Suvisdev"]},
     {"q": "오늘 날씨 어때", "scope": False},

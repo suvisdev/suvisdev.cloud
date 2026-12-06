@@ -16,7 +16,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - news·mova 12-04: 채팅 7~8초 원인(뉴스 7.8B 가 2.4B 를 밀어냄) 수정 #368 — 12-06 운영 확인(주기 끝 2.4B 재적재, 채팅 3.3초·적재 0건). 배포 직후 몇 분은 뉴스 주기와 겹쳐 느림. 다음: 답변 스트리밍(계획이 문서에 없어 다시 세워 승인받기).
 - 공통 12-06: 야간 백필은 노트북이 새벽 3시에 꺼져 있어 안 돎(crontab 정상) → 손으로 실행(영화 534·취향 2·리뷰 470), 리뷰 68건은 Gemini 무료 한도로 남아 다음 03:30. 실행 시각을 켜 두는 시간대로 옮길지 미정.
 - mova 12-03 영화 검색 평가셋(98문항)과 기준 점수: MRR@8(질문 원문을 넣은 검색 단계만) HNSW 0.567 · 정확 정렬 0.601 · bm25 0.827 · hybrid(RRF) 0.814(`suvisdev/apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md`). 12-03 영화 검색을 `+ 0`으로 정확 정렬 고정(고치기 전엔 연결마다 처음 10번만 HNSW). 다음: 분위기·사람이 쓴 질문 더하기 → 색인 문장 → 하이브리드를 운영에 넣을지.
-- 메인 12-06: 구조 정리 — 주 mova·Arda·쿠모니지(둘은 이미 별도 저장소), 부 news. 길들·덜미 → 비공개 `suvisdev/gildle`·`deolmi`(ADR-0031, #373), 실험 앱(titanic·contents·execsuite·dispatch·media·sample + 화면) → `suvisdev/suvisdev-labs`(ADR-0032, 이 PR). 운영 DB 테이블은 남김. 다음: 개발일지는 mova·쿠모니지·아르다만, 허브(ontology)에서 안 쓰는 부분 정리.
+- 메인 12-06: 구조 정리 끝 — 주 mova·Arda·쿠모니지(둘은 별도 저장소), 부 news. 길들·덜미 → 비공개 `suvisdev/gildle`·`deolmi`(ADR-0031), 실험 앱 → `suvisdev/suvisdev-labs`(ADR-0032), 개발일지·홈 AI 채팅 프로필은 이 PR(머지 뒤 운영 색인 다시 만들기: 메인 폴더 pull → `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/ingest_portfolio_docs.py datasets/portfolio_corpus` — 청크 6개 그대로라 남는 옛 청크 없음). 운영 DB 테이블은 남김. 남은 것: 허브(ontology)에서 안 쓰는 부분(비전·크롤러·스팸 등) 사용처 재고 후 정리, `.env.example`의 GILDLE_APP_*·DEOLMI_*, 지킬 블로그·바탕화면 이력서의 길들·덜미 내용(사용자 결정 대기 — 블로그 글이 남아 있는 동안은 홈 AI 채팅이 지킬 색인으로 길들을 계속 소개할 수 있음, 블로그를 고치면 지킬 재색인). Play Console 길들 테스트 트랙 닫기는 사용자.
 
 ## 사용자 답·작업 대기
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
