@@ -378,6 +378,42 @@ class GateTest(unittest.TestCase):
         self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
         self.assertIn("kumoniji-ci", self.pinned_merge("gh pr merge 7"))
 
+    def _gildle_on_main(self):
+        # 길들(ADR-0031): 앱 폴더와 gildle-ci 워크플로가 main에 있는 상태
+        self.write("gildle/lib/main.dart", "1\n")
+        self.committed_pr(".github/workflows/gildle-ci.yml")
+        self.git("push", "-q", "--no-verify", "origin", "HEAD:main")
+        self.git("fetch", "-q", "origin")
+
+    def _push_gildle_removal(self, *paths):
+        self.git("rm", "-rq", *paths)
+        self.stage_change("3\n")
+        self.write("_docs/STATE.md", "지운 뒤 상태\n")
+        self.git("add", ".")
+        self.review()
+        self.git("commit", "-qm", "rm gildle")
+        self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
+
+    def test_gildle_edit_still_waits_for_gildle_ci(self):
+        self._gildle_on_main()
+        self.write("gildle/lib/main.dart", "2\n")
+        self.write("_docs/STATE.md", "고친 상태\n")
+        self.git("add", ".")
+        self.review()
+        self.git("commit", "-qm", "edit gildle")
+        self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
+        self.assertIn("gildle-ci", self.pinned_merge("gh pr merge 7"))
+
+    def test_deleting_gildle_with_its_workflow_does_not_wait(self):
+        self._gildle_on_main()
+        self._push_gildle_removal("gildle", ".github/workflows/gildle-ci.yml")
+        self.assertIsNone(self.pinned_merge("gh pr merge 7"))
+
+    def test_deleting_gildle_code_but_keeping_workflow_waits(self):
+        self._gildle_on_main()
+        self._push_gildle_removal("gildle")
+        self.assertIn("gildle-ci", self.pinned_merge("gh pr merge 7"))
+
     def test_deleting_other_workflow_still_waits_for_it(self):
         self.committed_pr(".github/workflows/backend-ci.yml")
         self.git("push", "-q", "--no-verify", "origin", "HEAD:main")
