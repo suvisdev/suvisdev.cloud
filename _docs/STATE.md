@@ -18,6 +18,8 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - mova 영화 검색: 12-03 줄거리·배우 98문항(MRR@8 vector 0.601 · bm25 0.827 · hybrid 0.814), 12-06 운영 대화 기록의 분위기 13문항(P@8 vector 0.510 · bm25 0.375 · hybrid 0.529) — 하이브리드는 운영 질문(대부분 분위기형)에서 이득이 작아 넣지 않기로(#378, `suvisdev/apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md`). 다음: 색인 문장에 키워드·제작 국가 더하기(트루먼 쇼·일본 애니를 어떤 방식도 못 찾음).
 - 메인 12-06: 구조 정리 끝 — 주 mova·Arda·쿠모니지(둘은 별도 저장소), 부 news. 길들·덜미 → 비공개 `suvisdev/gildle`·`deolmi`(ADR-0031), 실험 앱 → `suvisdev/suvisdev-labs`(ADR-0032), 개발일지·홈 AI 채팅 프로필 #375(운영 색인 6청크 다시 만듦). 운영 DB 테이블은 남김. 허브의 비전·스팸(814파일)도 labs로(이 PR, 크롤러는 수집기가 써서 남김). 남은 것: `.env.example`의 GILDLE_APP_*·DEOLMI_*, 지킬 블로그·바탕화면 이력서의 길들·덜미 내용(사용자 결정 대기 — 블로그 글이 남아 있는 동안은 홈 AI 채팅이 지킬 색인으로 길들을 계속 소개할 수 있음, 블로그를 고치면 지킬 재색인). Play Console 길들 테스트 트랙 닫기는 사용자.
 
+- 공통 12-06: Dependabot 9개를 한 PR로(이 PR) — next 16.4.6(postcss 8.5.23·sharp 0.35.6 동반)·nanoid·js-yaml·source-map-js·baseline-browser-mapping·PyJWT 2.15.0, `mcp`는 쓰는 곳이 없어져(#379) 삭제. transformers 5(#346)는 감성 어댑터 API가 깨져(mypy 7건) 4.47.1 유지·닫음.
+
 ## 사용자 답·작업 대기
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
 - 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.

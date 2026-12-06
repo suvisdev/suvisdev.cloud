@@ -28,6 +28,13 @@
 
 ---
 
+## 2026-12-06 — Dependabot PR 묶어 반영
+
+- #344·#345·#347·#348·#351~#354를 한 PR로: next 16.2.6→16.4.6(next가 postcss 8.5.23·sharp 0.35.6을 고정), nanoid 3.3.20·js-yaml 4.3.2·source-map-js 1.3.0·baseline-browser-mapping 2.11.42, PyJWT 2.15.0. 하위 의존성은 pnpm 임시 overrides로 올리고 overrides는 지움(잠금 파일만 남김). `package-lock.json`도 npm으로 맞춤.
+- `mcp`는 비전 MCP 서버를 보관 저장소로 옮긴 뒤(#379) import하는 곳이 없어 삭제(#344 대신).
+- #346 transformers 4→5: CI mypy 7건(감성 어댑터의 BitsAndBytesConfig·PeftModel·AutoTokenizer API 변경). 주 버전 이전은 GPU 실측이 필요해 4.47.1 유지, PR 닫음.
+- 검증: 프론트 pnpm install --frozen-lockfile·type-check·lint·build 통과(next 16.4.6 확인), 백엔드 운영 이미지에 PyJWT 2.15.0·mcp 제거 상태로 pytest 961 passed·main import OK.
+
 ## 2026-12-06 — 허브 비전·스팸 보관 저장소로
 
 ### 작업 내용
