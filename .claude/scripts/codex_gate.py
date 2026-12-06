@@ -34,6 +34,11 @@ CI_WORKFLOWS = {
     "gildle-ci": re.compile(r"^gildle/|^\.github/workflows/gildle-ci\.yml$"),
     "kumoniji-ci": re.compile(r"^kumoniji/|^\.github/workflows/kumoniji-(ci|deploy)\.yml$"),
 }
+# 다른 저장소로 옮긴 앱: 그 폴더와 CI 워크플로를 전부 지우는 PR은 그 검사를 기다리지 않는다.
+MOVED_APP_CI = {
+    "kumoniji-ci": ("kumoniji", ".github/workflows/kumoniji-ci.yml"),
+    "gildle-ci": ("gildle", ".github/workflows/gildle-ci.yml"),
+}
 # 커밋 메시지·스크립트 본문은 명령이 아니다.
 HEREDOC = re.compile(r"""<<-?\s*['"]?(\w+)['"]?[^\n]*\n.*?\n\s*\1\b""", re.S)
 OPERATORS = set(";&|()<>\n")
@@ -205,14 +210,18 @@ def merge_block(repo: str, options: list[str]) -> str | None:
     results = json.loads(checks.stdout or "[]")
     # 푸시 직후에는 일부 워크플로가 아직 등록되지 않았을 수 있다.
     registered = {c["workflow"] for c in results}
-    # 쿠모니지 이전 마무리(ADR-0030): main에 있는 kumoniji/와 kumoniji-ci.yml을 이 PR이 전부 지우고 헤드에도 없으면
-    # kumoniji-ci는 돌 수 없다 — PR CI는 PR 쪽 워크플로로 돈다. 하나라도 머지 결과에 남으면 기다린다. 다른 워크플로는 지워도 기다린다.
-    workflow = ".github/workflows/kumoniji-ci.yml"
-    on_main = [p for p in git(repo, "ls-tree", "-rz", "--name-only", "origin/main", "--", "kumoniji", workflow).split("\0") if p]
+    # 다른 저장소로 옮긴 앱의 마무리(쿠모니지 ADR-0030, 길들 ADR-0031): main에 있는 앱 폴더와 그 CI 워크플로를 이 PR이
+    # 전부 지우고 헤드에도 없으면 그 검사는 돌 수 없다 — PR CI는 PR 쪽 워크플로로 돈다. 하나라도 머지 결과에 남으면 기다린다.
+    # 다른 워크플로는 지워도 기다린다.
     removed = set(names(repo, "--no-renames", "--diff-filter=D", base, head))
-    gone = not git(repo, "ls-tree", head, "--", workflow, "kumoniji") and all(p in removed for p in on_main)
+
+    def gone(folder: str, workflow: str) -> bool:
+        on_main = [p for p in git(repo, "ls-tree", "-rz", "--name-only", "origin/main", "--", folder, workflow).split("\0") if p]
+        return not git(repo, "ls-tree", head, "--", workflow, folder) and all(p in removed for p in on_main)
+
+    moved = {w for w, (folder, workflow) in MOVED_APP_CI.items() if gone(folder, workflow)}
     missing = [w for w, paths in CI_WORKFLOWS.items()
-               if w not in registered and not (w == "kumoniji-ci" and gone) and any(paths.search(p) for p in changed)]
+               if w not in registered and w not in moved and any(paths.search(p) for p in changed)]
     if missing:
         return f"CI 대상 변경인데 {', '.join(missing)} 검사가 아직 없다. 등록될 때까지 기다린 뒤 `gh pr checks --watch`로 확인한다."
     unfinished = [c["name"] for c in results if c["bucket"] not in ("pass", "skipping")]
