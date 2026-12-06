@@ -1,4 +1,4 @@
-"""mova·길들 점검 모드 — `site_maintenance` 읽기·쓰기 (운영 제어 4단계).
+"""mova 점검 모드 — `site_maintenance` 읽기·쓰기 (운영 제어 4단계).
 
 - 읽기는 요청마다 부르므로 파드 안에서 10초 캐시한다. 토글한 파드는 바로, 다른 파드는 10초 안에 따라온다.
 - 테이블이 없거나(이행 전) DB 가 안 닿으면 "점검 아님" — 점검 기능 고장으로 서비스를 막지 않는다.
@@ -16,7 +16,7 @@ from core.matrix.grid_oracle_database_manager import get_viewer_session_factory
 
 logger = logging.getLogger(__name__)
 
-SERVICES: tuple[str, ...] = ("mova", "gildle")
+SERVICES: tuple[str, ...] = ("mova",)
 _TTL_SECONDS = 10.0
 _cache: tuple[float, dict[str, bool]] | None = None
 
@@ -62,7 +62,7 @@ def maintenance_service_for(path: str) -> str | None:
     """요청 경로가 어느 서비스 API 인지. 막지 않을 경로(메인 사이트 로그인이 쓰는 /mova/whoami)는 None."""
     if path == "/mova/whoami":
         return None
-    for service, prefix in (("mova", "/mova"), ("gildle", "/api/gildle")):
+    for service, prefix in (("mova", "/mova"),):
         if path == prefix or path.startswith(prefix + "/"):
             return service
     return None

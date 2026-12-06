@@ -55,7 +55,6 @@ sudo visudo -c          # 문법 검증(반드시 OK 확인)
 |---|---|---|---|
 | `backend-ci.yml` | GitHub(ubuntu) | PR·main push(`suvisdev/`·`k8s/`) | ruff·mypy·import-linter·pytest |
 | `frontend-ci.yml` | GitHub(ubuntu) | PR·main push(`suvis/`) | pnpm 10 install·type-check·lint (배포는 Vercel 연동) |
-| `gildle-ci.yml` | GitHub(ubuntu) | PR·main push(`gildle/`) | flutter 3.47.2 analyze·test (스토어 배포는 로컬) |
 | `backend-deploy.yml` | **노트북 셀프호스티드**(라벨 `prod`, 유일) | main의 backend-ci 성공 / 수동 | 노트북 `deploy.sh --external-db --build` → 외부 200 확인(2026-11-08부터 노트북 한 대뿐) |
 
 **main에 백엔드가 머지되면 자동 배포된다.** 손으로 `deploy.sh`를 돌릴 일은 Secret만 바꿀 때
@@ -113,7 +112,7 @@ loginctl show-user "$USER" -p Linger   # Linger=yes 여야 로그아웃·재부�
 | `cloudflared` | Deployment, **기본 꺼짐 — 노트북 전용, 데스크톱에서 켜지 말 것** | — |
 | `nginx` + `certbot` | `ingress.yaml` (k3s 내장 Traefik; TLS는 Cloudflare가 종단) | — |
 | `env_file: suvisdev/.env` | Secret `suvisdev-env` (deploy.sh가 매번 갱신) | — |
-| 바인드 마운트 (datasets·crawled·gildle/data) | hostPath — 노드가 이 WSL이라 저장소 경로 그대로 | — |
+| 바인드 마운트 (datasets·crawled) | hostPath — 노드가 이 WSL이라 저장소 경로 그대로 | — |
 | `extra_hosts: host.docker.internal` | hostAliases → `10.42.0.1`(flannel cni0 = 호스트) | — |
 
 꺼진 것 켜기: `kubectl -n suvisdev scale deploy/<이름> --replicas=1`

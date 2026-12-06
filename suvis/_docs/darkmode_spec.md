@@ -8,7 +8,7 @@
 | 경로 | 테마 |
 |------|------|
 | `/mova/**` | 다크 |
-| 그 외 전부(메인·gildle·admin·lesson 등) | 라이트 |
+| 그 외 전부(메인·admin·lesson 등) | 라이트 |
 
 - 사용자가 바꾸는 수단은 없다 — `ThemeToggle`·`useTheme().setTheme` 호출 코드는 저장소에서 삭제됐다.
 - OS 다크모드 설정도 보지 않는다(`enableSystem={false}`).

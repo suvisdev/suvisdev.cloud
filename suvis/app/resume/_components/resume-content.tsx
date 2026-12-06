@@ -99,7 +99,7 @@ const PROJECTS = [
   },
   {
     name: "suvisdev.cloud",
-    desc: "AI 영화 추천(Mova), 4인 타일 게임(쿠모니지), 매크로 탐지(덜미), AI 소식 통합 플랫폼",
+    desc: "AI 영화 추천(Mova), 4인 타일 게임(쿠모니지), AI 소식 통합 플랫폼",
     meta: ["개인 프로젝트(1인)", "2026.07 ~ 현재", "풀스택 개발, ML 파이프라인, 인프라, 데이터 수집"],
     overview:
       "좋아하는 영화에 AI를 붙여 대화로 영화를 찾는 서비스와, 규칙부터 직접 만든 4인 타일 게임을 기획부터 운영까지 혼자 만든 플랫폼(현재 개인 운영과 내부 테스트 단계)",
@@ -117,14 +117,13 @@ const PROJECTS = [
       "임베딩 모델 3종을 영화 205편, 질문 60개로 직접 비교해 가장 잘 찾는 bge-m3로 바꾸고 검색 데이터를 다시 만듦(2,965건)",
       "4인 타일 게임 쿠모니지를 규칙 사례 파일(cases.json)부터 정하고, 판정은 서버(FastAPI)가 하며 Flutter 앱은 받은 상태만 그리게 나눔(봇 3단계는 1,000판 하네스로 나눔, 4개 언어)",
       "Cloudflare Tunnel로 공개한 노트북 k3s에 앱, DB, 모델을 모으고, GPU 8GB를 모델별로 나눠 씀",
-      "매크로 탐지 덜미(규칙과 IsolationForest 채점, 1회용 서명 토큰)와 AI 소식(피드 36곳, EXAONE 3.5 7.8B로 한국어 요약)을 같은 백엔드에 추가함",
+      "AI 소식(피드 36곳, EXAONE 3.5 7.8B로 한국어 요약)을 같은 백엔드에 추가함",
     ],
     tech: ["FastAPI", "PostgreSQL(pgvector)", "Redis", "EXAONE 3.5(LoRA)", "Gemini", "Ollama", "llama.cpp", "Next.js", "Flutter", "k3s"],
     links: [
       { label: "서비스", href: "https://suvisdev.cloud" },
       { label: "Mova", href: "https://suvisdev.cloud/mova" },
       { label: "쿠모니지", href: "https://kumoniji.suvisdev.cloud" },
-      { label: "덜미", href: "https://suvisdev.cloud/deolmi" },
       { label: "AI 소식", href: "https://suvisdev.cloud/news" },
       { label: "GitHub", href: "https://github.com/suvisdev/suvisdev.cloud" },
       { label: "기술 문서", href: "https://jk.suvisdev.cloud" },

@@ -113,7 +113,7 @@ export async function postOps(path: string, body?: Record<string, string>): Prom
   }
 }
 
-export type MaintenanceState = { mova: boolean; gildle: boolean }
+export type MaintenanceState = { mova: boolean }
 
 /** 점검 모드 — 노트북 에이전트와 무관하게 백엔드 DB 에 있다(노트북이 꺼져도 켜고 끌 수 있다). */
 export async function getMaintenanceState(): Promise<MaintenanceState> {
