@@ -46,7 +46,6 @@ from ontology.adapter.inbound.api import (
     nlp_router,
     ontology_router,
     portfolio_router,
-    vision_router,
 )
 from viewer.adapter.inbound.api import viewer_router
 from viewer.adapter.outbound.orm.user_orm import seed_viewer_if_empty
@@ -411,7 +410,6 @@ async def request_path_logger(request: Request, call_next):
 
 app.include_router(mova_router)
 app.include_router(viewer_router)
-app.include_router(vision_router, prefix="/api")
 app.include_router(ontology_router, prefix="/api")
 app.include_router(portfolio_router)  # /portfolio/chat — 홈 AI 채팅(공개, IP 제한)
 app.include_router(nlp_router, prefix="/api")
