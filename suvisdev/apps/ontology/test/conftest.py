@@ -1,6 +1,6 @@
 """ontology 테스트 전용 conftest — HF Hub 모델 로드를 오프라인으로 강제.
 
-@pytest.mark.gpu 테스트(sentinel_anomaly/echo_sentiment 어댑터)는 로컬에 이미
+@pytest.mark.gpu 테스트(echo_sentiment 어댑터)는 로컬에 이미
 캐시된 CLIP/NSMC 모델만 쓴다는 전제다(각 테스트 파일 주석 참고). 온라인 모드로
 두면 캐시가 있어도 `from_pretrained()`가 매번 HF Hub에 etag 확인·재개 다운로드를
 시도하는데, 네트워크가 불안정하면(2026-07-28: CLIP 블롭이 `.incomplete`로 멈춘

@@ -2,8 +2,7 @@
 
 require_admin 가드로 보호된다. 지금은 전부 mock 데이터이며, 각 에이전트(Argus/
 Loom/Atlas/Prisma/Sentinel/Echo/Chronos)가 실제로 완성되는 대로 해당 항목만
-실제 interactor 호출로 교체한다(image-classifier 포함 8개 중 현재 실제 구현은
-image-classifier뿐이나, 대시보드 API 형태를 통일하기 위해 지금은 이것도 mock).
+실제 interactor 호출로 교체한다(image-classifier 구현은 12-06 보관 저장소 suvisdev-labs로 옮겨 off).
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ _AGENTS: dict[str, dict[str, Any]] = {
         "name": "포스터 장르 분류기",
         "description": "ConvNeXt-Nano — 영화 포스터 이미지를 6개 장르로 분류",
         "model": "convnext_nano (timm) + fine-tuned head",
-        "status": "on",
+        "status": "off",
     },
     "argus": {
         "name": "Argus",

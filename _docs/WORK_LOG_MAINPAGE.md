@@ -28,6 +28,16 @@
 
 ---
 
+## 2026-12-06 — 허브 비전·스팸 보관 저장소로
+
+### 작업 내용
+- 허브(ontology) 사용처를 import 그래프(grimp)로 재고: 운영 앱(mova·news·viewer·analytics·auth·core·shared)과 main.py가 쓰는 허브 라우터(수집기·의미 라우터·감성·홈 AI 채팅)에서 닿지 않는 모듈만 골랐다.
+- 비전(얼굴 YOLO·포스터 장르 ConvNeXt·이상 탐지 PatchCore, `/api/vision`)·MCP 서버 2개·학습 스크립트 13개·학습 데이터·`suvisdev/labs/`·스팸 분류/메일 오케스트레이터 = 814파일을 `suvisdev/suvisdev-labs`에 filter-repo로 합침(이력 23커밋), 814파일 바이트 일치 확인 후 삭제.
+- 크롤러는 남김(관리자 수집기·mova 수집 적재가 씀). `vision_uploads`는 `ARCHIVED_TABLES`에. `ultralytics`·`timm`·`opencv-python` 의존성 제거, `.mcp.json` 비전 서버 2개 제거, 관리자 에이전트 목록의 포스터 분류기 off.
+
+### 검증
+- 운영 이미지: pytest 961 passed·6 skipped, mypy 572파일 이상 없음, lint-imports 7 kept, ruff 통과, `import main` 성공(`/api/vision` 없음).
+
 ## 2026-12-06 — 홈 AI 채팅 9/15 → 범위 판단 따로·프로필 따로 검색
 
 ### 작업 내용

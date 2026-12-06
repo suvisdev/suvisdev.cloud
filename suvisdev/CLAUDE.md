@@ -32,7 +32,7 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
 
 | 앱 | 역할 | 토폴로지 | 참조 |
 |----|------|----------|------|
-| `ontology/` | **Hub** — 공통 이벤트 버스·RAG·비전/NLP 리소스 어댑터·하네스 평가 엔진 | ⭐ Hub | — |
+| `ontology/` | **Hub** — 공통 이벤트 버스·RAG·NLP 리소스 어댑터·하네스 평가 엔진·홈 AI 채팅 | ⭐ Hub | — |
 | `mova/` | 영화·채팅·랭킹·리뷰 등 도메인 API | Spoke | `mova/_docs/CLAUDE.md` |
 | `viewer/` | 인증 데이터(`groups`, `admins`, `users`)·OAuth·프로필·아바타 | Spoke | `viewer/_docs/CLAUDE.md` |
 | `auth/` | 인증 게이트웨이 — **main.py 미등록**, k8s 별도 파드(`auth.suvisdev.cloud`)로 서빙 | 독립 서비스 | — |
@@ -44,8 +44,8 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
   viewer의 구 login/signup 라우터는 2026-09-11 언마운트(OAuth·프로필만 유지).
 - **DB:** PostgreSQL(노트북 k3s 외부 도커). Mova·Viewer(Secom)는 동일 DB URL을 공유하는 경우가 많음 (`DATABASE_URL` / `MOVA_DATABASE_URL` / `SECOM_DATABASE_URL`).
 - **진입점:** `main.py` — lifespan에서 `verify_connection()` → `create_tables()` → `seed_viewer_if_empty()`.
-- **현재 main.py 등록 앱(2026-12-06):** mova(주), news(부, `/api/v1/news`), viewer, ontology(vision·nlp 포함), analytics.
-  길들·덜미는 비공개 저장소(ADR-0031), titanic·dispatch·execsuite·contents·media·sample은 `suvisdev/suvisdev-labs`(ADR-0032)로 옮겼다.
+- **현재 main.py 등록 앱(2026-12-06):** mova(주), news(부, `/api/v1/news`), viewer, ontology(nlp·수집기·홈 AI 채팅), analytics.
+  길들·덜미는 비공개 저장소(ADR-0031), titanic·dispatch·execsuite·contents·media·sample과 허브의 비전(얼굴·포스터 장르·이상 탐지)·스팸 모듈은 `suvisdev/suvisdev-labs`(ADR-0032)로 옮겼다.
 - **테스트:** `apps/<app>/tests/` 또는 `test/` (앱별 기존 이름 유지). `suvisdev/tests/` 루트 폴더는 **사용하지 않음**.
 
 ---
