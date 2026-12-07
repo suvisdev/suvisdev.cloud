@@ -14,6 +14,11 @@ class ClassifierUnavailableError(Exception):
     풀이에서 나면 남은 풀이를 건너뛰고 보낸다."""
 
 
+class ModelMemoryLowError(ClassifierUnavailableError):
+    """호스트 여유 메모리가 모자라 모델을 올리지 않았다(2026-12-07). 풀이에서 나도 메일을 다음 주기로 미룬다 —
+    서버 장애와 달리 곧 풀리므로 풀이 빠진 메일을 보내고 그날을 끝내지 않는다."""
+
+
 @dataclass(frozen=True)
 class ArticleJudgement:
     label: str  # tech·industry·other
@@ -58,6 +63,14 @@ class DigestLedgerPort(ABC):
     @abstractmethod
     def record_failure(self, day: date) -> None:
         """메일 발송 실패 한 번."""
+
+    @abstractmethod
+    def keep(self, day: date) -> bool:
+        """기사마다 — 아직 내 진행 중 표시면 연장하고 True. 만료돼 다른 실행이 잡았으면 False(보내지 않는다)."""
+
+    @abstractmethod
+    def release(self, day: date) -> None:
+        """모델을 못 써 물러남 — 진행 중 표시만 풀어 다음 주기가 바로 다시 할 수 있게 한다(실패로 세지 않음)."""
 
     @abstractmethod
     def finish(self, day: date) -> None: ...

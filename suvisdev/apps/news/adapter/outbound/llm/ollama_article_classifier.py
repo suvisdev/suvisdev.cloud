@@ -11,12 +11,14 @@ import os
 
 import httpx
 
+from news.adapter.outbound.llm.host_memory import NUM_CTX, room_for_model
 from news.adapter.outbound.llm.ollama_ko_summarizer import _base_url
 from news.app.dtos.news_dtos import ArticleDto
 from news.app.ports.output.news_digest_ports import (
     ArticleClassifierPort,
     ArticleJudgement,
     ClassifierUnavailableError,
+    ModelMemoryLowError,
 )
 
 DEFAULT_MODEL = "exaone3.5:7.8b"
@@ -68,7 +70,7 @@ class OllamaArticleClassifier(ArticleClassifierPort):
             "stream": False,
             "format": "json",
             "keep_alive": "2m",
-            "options": {"temperature": 0, "num_predict": 40, "num_ctx": 4096},
+            "options": {"temperature": 0, "num_predict": 40, "num_ctx": NUM_CTX},
             "messages": [
                 {"role": "system", "content": SYSTEM_PROMPT},
                 {"role": "user", "content": build_user_prompt(article)},
@@ -78,6 +80,8 @@ class OllamaArticleClassifier(ArticleClassifierPort):
             async with httpx.AsyncClient(
                 timeout=self._timeout, transport=self._transport
             ) as client:
+                if not await room_for_model(client, self._base_url, self._model, wait=False):
+                    raise ModelMemoryLowError("호스트 여유 메모리 부족 — 다음 주기에 다시")
                 res = await client.post(f"{self._base_url}/api/chat", json=body)
         except httpx.HTTPError as e:
             raise ClassifierUnavailableError(f"{type(e).__name__}: {e}") from e

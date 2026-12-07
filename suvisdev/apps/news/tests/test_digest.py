@@ -8,7 +8,11 @@ import httpx
 import pytest
 from news_fakes import FakeRepo
 
-from news.adapter.outbound.kvstore.redis_digest_ledger import MAX_TRIES, RedisDigestLedger
+from news.adapter.outbound.kvstore.redis_digest_ledger import (
+    _KEEP_IF_MINE,
+    MAX_TRIES,
+    RedisDigestLedger,
+)
 from news.adapter.outbound.llm.ollama_article_classifier import OllamaArticleClassifier
 from news.adapter.outbound.mail import smtp_digest_mailer
 from news.adapter.outbound.mail.smtp_digest_mailer import SmtpDigestMailer
@@ -82,9 +86,10 @@ class _Mailer(DigestMailerPort):
 
 
 class _Ledger(DigestLedgerPort):
-    def __init__(self, allow: bool = True) -> None:
-        self.allow = allow
+    def __init__(self, allow: bool = True, holding: bool = True) -> None:
+        self.allow, self.holding = allow, holding
         self.finished: list[date] = []
+        self.released: list[date] = []
         self.failures = 0
 
     def begin(self, day: date) -> bool:
@@ -92,6 +97,12 @@ class _Ledger(DigestLedgerPort):
 
     def record_failure(self, day: date) -> None:
         self.failures += 1
+
+    def keep(self, day: date) -> bool:
+        return self.holding
+
+    def release(self, day: date) -> None:
+        self.released.append(day)
 
     def finish(self, day: date) -> None:
         self.finished.append(day)
@@ -223,6 +234,53 @@ async def test_model_down_sends_nothing_and_stays_retryable():
     use_case, mailer, ledger = _interactor([_article(1)], _Classifier(down=True))
     assert (await use_case.send_if_due(NOW)).status == "model_unavailable"
     assert mailer.sent == [] and ledger.finished == [] and ledger.failures == 0
+    assert len(ledger.released) == 1  # 진행 중 표시를 풀어 다음 주기가 바로 다시 한다
+
+
+@pytest.mark.asyncio
+async def test_lost_lock_before_sending_sends_nothing():
+    # 분류·풀이 도중 잠금이 만료되고 다른 실행이 잡았으면 보내지 않는다(같은 메일 두 번 방지)
+    use_case, mailer, ledger = _interactor([_article(1)], ledger=_Ledger(holding=False))
+    assert (await use_case.send_if_due(NOW)).status == "skipped"
+    assert mailer.sent == [] and ledger.finished == []
+
+
+@pytest.mark.asyncio
+async def test_lost_lock_with_no_items_does_not_mark_day_done():
+    # 잠금을 잃었으면 '보낼 기사 없음'으로 그날을 끝내지 않는다 — 넘겨받은 실행이 물러나도 다음 주기가 다시 한다
+    ledger = _Ledger()
+    calls = iter([True, False])  # 분류 전엔 내 잠금, 끝낼 때는 잃음
+    ledger.keep = lambda day: next(calls)
+    use_case, mailer, _ = _interactor([_article(1)], _Classifier({1: "other"}), ledger=ledger)
+    assert (await use_case.send_if_due(NOW)).status == "skipped"
+    assert mailer.sent == [] and ledger.finished == []
+
+
+@pytest.mark.asyncio
+async def test_lock_is_kept_for_each_article():
+    # 후보가 많아 분류가 15분을 넘겨도 잠금이 만료되지 않게 기사마다 연장한다
+    ledger = _Ledger()
+    ledger.kept = 0
+    original = ledger.keep
+
+    def counting_keep(day):
+        ledger.kept += 1
+        return original(day)
+
+    ledger.keep = counting_keep
+    use_case, _, _ = _interactor([_article(n) for n in range(1, 6)], ledger=ledger)
+    assert (await use_case.send_if_due(NOW)).status == "sent"
+    assert ledger.kept >= 5
+
+
+def test_ledger_keep_only_while_holding():
+    day = date(2026, 11, 8)
+    client = _Redis()
+    slow, other = RedisDigestLedger(client), RedisDigestLedger(client)
+    assert slow.begin(day) is True and slow.keep(day) is True
+    del client.data[f"news:digest:{day}:lock"]  # 15분이 지나 만료
+    assert other.begin(day) is True
+    assert slow.keep(day) is False and other.keep(day) is True
 
 
 @pytest.mark.asyncio
@@ -230,6 +288,7 @@ async def test_mail_failure_stays_retryable():
     use_case, _, ledger = _interactor([_article(1)], mailer=_Mailer(fail=True))
     assert (await use_case.send_if_due(NOW)).status == "mail_failed"
     assert ledger.finished == [] and ledger.failures == 1
+    assert len(ledger.released) == 1  # 잠금을 풀어 다음 주기가 바로 다시 한다
 
 
 @pytest.mark.asyncio
@@ -252,6 +311,24 @@ class _Redis:
         self.data[key] = value
         return True
 
+    def eval(
+        self, script, numkeys, *args
+    ):  # 장부의 두 스크립트(_BEGIN·_RELEASE_IF_MINE)를 흉내 낸다
+        if numkeys == 3:
+            sent, failures, lock, limit, token, _ttl = args
+            if sent in self.data or int(self.data.get(failures, 0)) >= limit or lock in self.data:
+                return 0
+            self.data[lock] = token
+            return 1
+        if script == _KEEP_IF_MINE:
+            key, token, _ttl = args
+            return int(self.data.get(key) == token)
+        key, token = args
+        if self.data.get(key) == token:
+            del self.data[key]
+            return 1
+        return 0
+
     def incr(self, key):
         self.data[key] = int(self.data.get(key, 0)) + 1
         return self.data[key]
@@ -269,6 +346,27 @@ def test_ledger_blocks_concurrent_and_after_send():
     del client.data[f"news:digest:{day}:lock"]
     ledger.finish(day)
     assert ledger.begin(day) is False  # 이미 보냄
+
+
+def test_ledger_release_lets_next_cycle_retry_at_once():
+    # 모델을 못 써 물러나면 잠금(15분)을 기다리지 않고 다음 주기가 바로 다시 한다(실패로 세지 않음)
+    day = date(2026, 11, 8)
+    ledger = RedisDigestLedger(_Redis())
+    assert ledger.begin(day) is True
+    ledger.release(day)
+    assert ledger.begin(day) is True
+
+
+def test_ledger_release_does_not_drop_someone_elses_lock():
+    # 내 잠금이 만료된 뒤 다른 실행이 잡았으면, 늦게 물러나는 내가 그 잠금을 지우지 않는다(중복 발송 방지)
+    day = date(2026, 11, 8)
+    client = _Redis()
+    slow, other = RedisDigestLedger(client), RedisDigestLedger(client)
+    assert slow.begin(day) is True
+    del client.data[f"news:digest:{day}:lock"]  # 15분이 지나 만료
+    assert other.begin(day) is True
+    slow.release(day)
+    assert RedisDigestLedger(client).begin(day) is False  # other 가 아직 진행 중
 
 
 def test_ledger_stops_only_after_mail_failures_not_model_outage():

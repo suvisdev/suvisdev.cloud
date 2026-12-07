@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import date, datetime
 
 from news.app.dtos.news_dtos import ArticleDto
 from news.app.ports.output.news_digest_ports import (
@@ -16,6 +16,7 @@ from news.app.ports.output.news_digest_ports import (
     ClassifierUnavailableError,
     DigestLedgerPort,
     DigestMailerPort,
+    ModelMemoryLowError,
 )
 from news.app.ports.output.news_repository import NewsRepositoryPort
 from news.domain.digest import (
@@ -29,6 +30,10 @@ from news.domain.digest import (
 from news.domain.glossary import find_terms
 
 logger = logging.getLogger(__name__)
+
+
+class _LockLostError(Exception):
+    """분류·풀이 도중 발송 잠금을 잃음(만료돼 다른 실행이 잡음) — 이 실행은 보내지 않는다."""
 
 
 @dataclass(frozen=True)
@@ -90,41 +95,72 @@ class NewsDigestInteractor:
         tech: list[DigestItem] = []
         try:
             for article in candidates:
+                await self._hold(day)
                 judgement = await self._classifier.classify(article)
                 if judgement is not None and (
                     judgement.label == "tech" or judgement.focus in _ALWAYS_SEND_FOCUS
                 ):
                     tech.append(_item(article, judgement))
+        except _LockLostError:
+            return DigestReport("skipped", len(candidates))
         except ClassifierUnavailableError as e:
             logger.warning("[news] 메일 분류 모델 응답 없음 — 다음 주기에 다시: %s", e)
+            await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("model_unavailable", len(candidates))
 
         items = select_items(tech)
         if not items:
+            # 잃은 잠금으로 '끝냄'을 남기면 넘겨받은 실행이 물러날 때 그날 메일이 빠진다
+            try:
+                await self._hold(day)
+            except _LockLostError:
+                return DigestReport("skipped", len(candidates))
             await asyncio.to_thread(self._ledger.finish, day)
             return DigestReport("no_items", len(candidates))
 
-        items, trend = await self._explain(items)
+        try:
+            items, trend = await self._explain(day, items)
+            await self._hold(day)
+        except _LockLostError:
+            return DigestReport("skipped", len(candidates), len(tech))
+        except ModelMemoryLowError as e:
+            logger.warning("[news] 풀이 모델을 올릴 메모리가 없음 — 메일을 다음 주기에: %s", e)
+            await asyncio.to_thread(self._ledger.release, day)
+            return DigestReport("model_unavailable", len(candidates), len(tech))
         subject, text, html = render_digest(day, items, trend)
         try:
             await asyncio.to_thread(self._mailer.send, subject=subject, text=text, html=html)
         except OSError as e:  # smtplib 예외는 OSError 계열
             logger.warning("[news] 메일 발송 실패 — 다음 주기에 다시: %s", type(e).__name__)
             await asyncio.to_thread(self._ledger.record_failure, day)
+            await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("mail_failed", len(candidates), len(tech))
         await asyncio.to_thread(self._ledger.finish, day)
         return DigestReport("sent", len(candidates), len(tech), len(items))
 
-    async def _explain(self, items: list[DigestItem]) -> tuple[list[DigestItem], list[str]]:
+    async def _hold(self, day: date) -> None:
+        """기사마다 발송 잠금(15분)을 연장한다 — 후보가 많아 분류·풀이가 길어도 만료되지 않게, 잃었으면 멈춘다."""
+        if not await asyncio.to_thread(self._ledger.keep, day):
+            logger.warning(
+                "[news] 발송 잠금을 잃음(만료돼 다른 실행이 잡음) — 이 실행은 보내지 않음"
+            )
+            raise _LockLostError
+
+    async def _explain(
+        self, day: date, items: list[DigestItem]
+    ) -> tuple[list[DigestItem], list[str]]:
         """기사별 풀이·분석과 오늘의 흐름(11-16). 풀이가 없어도 메일은 보낸다 — 모델이 멈추면 남은 것만 건너뛴다."""
         if self._explainer is None:
             return items, []
         out = list(items)
         try:
             for i, item in enumerate(items):
+                await self._hold(day)
                 page = await self._page_reader.read(item.url) if self._page_reader else ""
                 out[i] = replace(item, explanation=await self._explainer.explain(item, page))
             return out, await self._explainer.trend(out)
+        except ModelMemoryLowError:
+            raise  # 곧 풀리는 메모리 부족 — 풀이 빠진 메일로 그날을 끝내지 않는다
         except ClassifierUnavailableError as e:
             logger.warning("[news] 풀이 모델 응답 없음 — 풀이 없이 보냄: %s", e)
             return out, []
