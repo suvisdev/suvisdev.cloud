@@ -261,6 +261,16 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   쿠모니지는 `postgres:16-alpine`으로 된다. 11-28 리허설: 두 DB 모두 error 0, 주요 테이블 행 수 운영과 일치.
 - 한계: 백업이 같은 노트북 디스크에 있다 — 디스크가 죽으면 같이 잃는다. 다른 곳 사본은 아직 없다.
 
+## 야간 백필 (2026-12-07)
+
+- mova 백필 3종(영화 임베딩 `--limit 950` → 리뷰 임베딩 → 취향 벡터)을 `k8s/backfill/nightly_backfill.sh`가 차례로 돈다. 로그는 `~/backfill_embeddings.log`·`~/backfill_review_embeddings.log`·`~/backfill_taste_vectors.log`.
+- systemd 사용자 타이머 03:00, `Persistent=true` — 그 시각에 노트북이 꺼져 있었으면 다음에 켜질 때 한 번 돈다(옛 crontab은 그날을 건너뛰었다). 켜진 직후엔 백엔드가 `available`이 될 때까지 최대 30분 기다린다.
+- 설치(백업과 같은 방식, 저장소 판이 바뀌면 다시):
+  `install -Dm700 k8s/backfill/nightly_backfill.sh ~/.local/bin/suvisdev-nightly-backfill.sh && install -Dm644 -t ~/.config/systemd/user k8s/backfill/nightly-backfill.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now nightly-backfill.timer`.
+  옛 crontab 백필 줄이 남아 있으면 지운다(같이 돌면 잠금을 안 거쳐 같은 영화를 두 번 처리하고 Gemini 한도를 나눠 쓴다):
+  `crontab -l | grep -vE 'backfill_(movie_embeddings|review_embeddings|taste_vectors)_cli\.py' | crontab -`(옮긴 세 개만).
+  확인 `systemctl --user list-timers | grep backfill`, 손 실행 `systemctl --user start nightly-backfill.service`, 기록 `journalctl --user -u nightly-backfill`.
+
 ## Redis 비밀번호 (2026-11-28)
 
 - 도커 Redis(`suvisdev-redis-1`)는 ACL 파일로 `app` 사용자만 켜고 기본 사용자는 끈다 — 비밀번호 없이 붙으면 `NOAUTH`.
