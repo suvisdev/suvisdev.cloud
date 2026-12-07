@@ -28,6 +28,16 @@
 
 ---
 
+## 2026-12-07 — 노트북 멈춤 원인 조사
+
+- 사용자 "또 멈췄어, 팬 엄청 돌아가는 거 때문인 듯" → 조사만(코드 변경 없음).
+- 증상: 부하 평균 106, 스왑 4GB 꽉 참, 메모리 압박(PSI full) 1분 평균 37%. CPU는 87% 유휴 — 팬은 CPU 과부하가 아니라 스왑 주고받기 때문.
+- 원인: 08:53 커널 OOM 표에서 pytest 한 프로세스가 RSS 7.2GB. 쿠모니지 세션(`kumoniji-wt-pm`)이 00:41에 돌린
+  `pytest -q tests/multi/test_pandoru_table.py tests/accounts/test_wallet.py -k pandoru tests/accounts/test_ws.py`가 끝나지 않고 커짐.
+  커널은 엉뚱하게 백엔드 파드 uvicorn(500MB)을 죽여 풀리지 않았고, 10:11 그 pytest가 죽으며 회복(파드 4개 재생성, 지금 정상).
+- 진단법: `journalctl -k`의 OOM 프로세스 표(rss·swapents 열)를 이름별로 합산, Claude 세션 기록(jsonl)에서 그 시각 앞의 pytest 실행을 찾음.
+- 남은 일: 쿠모니지 저장소에서 판도루 테스트 무한 반복 수정(그 세션에서), 테스트 메모리 상한은 제안만 함.
+
 ## 2026-12-06 — Dependabot PR 묶어 반영
 
 - #344·#345·#347·#348·#351~#354를 한 PR로: next 16.2.6→16.4.6(next가 postcss 8.5.23·sharp 0.35.6을 고정), nanoid 3.3.20·js-yaml 4.3.2·source-map-js 1.3.0·baseline-browser-mapping 2.11.42, PyJWT 2.15.0. 하위 의존성은 pnpm 임시 overrides로 올리고 overrides는 지움(잠금 파일만 남김). `package-lock.json`도 npm으로 맞춤.
