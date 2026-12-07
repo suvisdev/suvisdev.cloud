@@ -588,12 +588,11 @@ class GateTest(unittest.TestCase):
         self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
         self.assertIn("STATE.md", self.pinned_merge("gh pr merge 7"))
 
-    def test_state_and_spec_edits_need_review_like_code(self):
+    def test_spec_edit_needs_review_but_state_does_not(self):
+        # STATE 는 상태 기록이라 리뷰받지 않는다(ADR-0034). 목표를 정하는 SPEC 은 코드처럼 리뷰받는다
         self.write("_docs/STATE.md", "지금 상태\n")
         self.git("add", ".")
-        self.assertNotEqual(self.try_git("commit", "-qm", "state").returncode, 0)
-        self.review()
-        self.git("commit", "-qm", "state")
+        self.assertEqual(self.try_git("commit", "-qm", "state").returncode, 0)
         self.write("_docs/SPEC.md", "새 목표\n")
         self.git("add", ".")
         self.assertNotEqual(self.try_git("commit", "-qm", "spec").returncode, 0)
@@ -603,12 +602,21 @@ class GateTest(unittest.TestCase):
         self.git("add", ".")
         self.assertNotEqual(self.try_git("commit", "-qm", "sql").returncode, 0)
 
-    def test_review_input_keeps_state_diff_separate(self):
+    def test_review_input_keeps_spec_diff_separate_and_skips_state(self):
         log = self.root / "diff.log"
+        self.write("_docs/SPEC.md", "새 목표\n")
         self.write("_docs/STATE.md", "지금 상태\n")
         self.stage_change("2\n")
         self.review(FAKE_DIFF_LOG=str(log))
-        self.assertIn("\ndiff --git a/_docs/STATE.md", log.read_text())
+        self.assertIn("\ndiff --git a/_docs/SPEC.md", log.read_text())
+        self.assertNotIn("_docs/STATE.md", log.read_text())
+
+    def test_state_edit_after_review_keeps_approval(self):
+        self.stage_change("2\n")
+        self.review()
+        self.write("_docs/STATE.md", "리뷰 뒤 고친 상태\n")
+        self.git("add", ".")
+        self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 0)
 
     def test_review_input_is_a_valid_patch(self):
         log = self.root / "diff.log"
@@ -617,7 +625,7 @@ class GateTest(unittest.TestCase):
         self.git("commit", "-qm", "b", env={"CLAUDECODE": ""})
         self.git("push", "-q", "--no-verify", "origin", "HEAD:main")
         self.write("b.py", "0\n1\n\n2\n")
-        self.write("_docs/STATE.md", "지금 상태\n")
+        self.write("_docs/SPEC.md", "새 목표\n")
         self.git("add", ".")
         self.review(FAKE_DIFF_LOG=str(log))
         check = subprocess.run(["git", "apply", "--stat", str(log)], cwd=self.repo, capture_output=True, text=True)

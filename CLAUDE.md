@@ -123,7 +123,8 @@ cloud.suvisdev/
 | `_docs/WORK_LOG_<앱>.md` | 완료 이력 | 읽지 않음(필요할 때만) | 세션이 끝날 때 맨 위에 추가 |
 
 **코드를 바꾼 PR은 `_docs/STATE.md`도 같은 PR에서 고쳐야 머지된다** — `codex_gate.py`가 `gh pr merge`를 막는다(`.md`만 바뀐 PR은 예외).
-두 파일은 매 세션 읽히는 지시이므로 다른 `_docs` 문서와 달리 **Codex 리뷰 대상**이다 — 리뷰 전에 STATE를 먼저 고쳐 함께 리뷰받는다.
+**Codex 리뷰는 코드와 지시 문서만 받는다(2026-12-07 사용자, ADR-0034)** — `CLAUDE.md`·`.claude/` 규칙·`_docs/SPEC.md`처럼 행동을 바꾸는 문서는 리뷰 대상이고,
+STATE·워크로그·LESSONS 같은 기록 문서(`_docs/` 아래 `.md`)는 리뷰받지 않는다(리뷰 뒤에 고쳐도 승인이 유지된다).
 자동으로 읽히는 판은 메인 폴더의 파일이라 main이 앞서 있으면 옛 판일 수 있다. 그때는 드리프트 훅의 안내대로 `origin/main` 판을 따른다.
 
 @_docs/SPEC.md
