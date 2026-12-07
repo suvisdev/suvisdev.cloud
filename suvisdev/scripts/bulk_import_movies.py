@@ -80,15 +80,6 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _hub_content(overview: str, genres: list[str], cast: list[str]) -> str:
-    lines = [overview]
-    if genres:
-        lines.append(f"장르: {', '.join(genres)}")
-    if cast:
-        lines.append(f"출연: {', '.join(cast)}")
-    return "\n".join(line for line in lines if line)
-
-
 async def _ingest_tmdb_movie(
     snap, movies_repo, hub_rag, credits_interactor, session
 ) -> tuple[str, int, int]:
@@ -148,6 +139,7 @@ async def _ingest_tmdb_movie(
         await session.rollback()
     await asyncio.sleep(_TMDB_SLEEP_SECONDS)
 
+    from mova.domain.services.movie_rag_document import movie_rag_content
     from ontology.app.dtos.hub_knowledge_dto import HubKnowledgeUpsertCommand
 
     try:
@@ -159,7 +151,12 @@ async def _ingest_tmdb_movie(
                 # 조용히 실패해 추천이 전부 드롭된다.
                 source_ref=str(movie_id),
                 title=snap.title,
-                content=_hub_content(snap.overview, snap.genres, snap.cast),
+                content=movie_rag_content(
+                    synopsis=snap.overview,
+                    genres=snap.genres,
+                    cast=snap.cast,
+                    release_year=snap.release_year,
+                ),
             )
         )
         await session.commit()
@@ -240,15 +237,13 @@ async def _ingest_kofic_movie(row: dict, movies_repo, hub_rag, session) -> str:
         await session.rollback()
         return "failed"
 
+    from mova.domain.services.movie_rag_document import movie_rag_content
     from ontology.app.dtos.hub_knowledge_dto import HubKnowledgeUpsertCommand
 
-    content_lines = []
-    if genres:
-        content_lines.append(f"장르: {', '.join(genres)}")
-    if directors:
-        content_lines.append(f"감독: {', '.join(directors)}")
+    # prdtYear는 제작연도라 `개봉:` 대신 예전 표기 그대로 붙인다.
+    content = movie_rag_content(synopsis=None, genres=genres, cast=[], directors=directors)
     if release_year:
-        content_lines.append(f"제작연도: {release_year}")
+        content = "\n".join(filter(None, [content, f"제작연도: {release_year}"]))
 
     try:
         await hub_rag.ingest_movie(
@@ -256,7 +251,7 @@ async def _ingest_kofic_movie(row: dict, movies_repo, hub_rag, session) -> str:
                 source="mova_movie",
                 source_ref=str(movie_id),  # movie.id 고정 — 위 TMDB 경로와 같은 이유
                 title=title,
-                content="\n".join(content_lines),
+                content=content,
             )
         )
         await session.commit()

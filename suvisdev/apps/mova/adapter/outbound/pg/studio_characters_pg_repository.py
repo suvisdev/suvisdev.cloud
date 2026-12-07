@@ -28,7 +28,7 @@ class CharactersPgRepository(CharactersRepositoryPort):
             select(MovaCharacter, MovaActor)
             .join(MovaActor, MovaCharacter.actor_id == MovaActor.id)
             .where(MovaCharacter.movie_id == movie_id)
-            .order_by(MovaActor.role_type, MovaActor.name)
+            .order_by(MovaCharacter.billing_order.nulls_last(), MovaActor.name)
         )
         pairs = rows.all()
 

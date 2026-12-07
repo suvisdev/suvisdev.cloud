@@ -30,14 +30,14 @@ _DATASET = _APPS / "mova" / "_docs" / "mova_movie_dataset.jsonl"
 
 
 def _content(row: dict) -> str:
-    lines = [str(row.get("overview") or "")]
-    genres = row.get("genres") or []
-    if genres:
-        lines.append(f"장르: {', '.join(genres)}")
-    cast = [c.get("actor_name", "") for c in (row.get("cast") or []) if c.get("actor_name")]
-    if cast:
-        lines.append(f"출연: {', '.join(cast[:5])}")
-    return "\n".join(line for line in lines if line)
+    from mova.domain.services.movie_rag_document import movie_rag_content
+
+    return movie_rag_content(
+        synopsis=row.get("overview"),
+        genres=row.get("genres") or [],
+        cast=[c["actor_name"] for c in row.get("cast") or [] if c.get("actor_name")],
+        release_year=row.get("release_year"),
+    )
 
 
 async def main() -> None:

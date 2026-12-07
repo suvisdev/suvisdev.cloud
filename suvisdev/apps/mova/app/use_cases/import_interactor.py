@@ -17,6 +17,7 @@ from mova.app.ports.output.box_office_port import BoxOfficePort
 from mova.app.ports.output.market_rankings_repository import RankingsRepositoryPort
 from mova.app.ports.output.movies_repository import MoviesRepositoryPort
 from mova.app.ports.output.tmdb_catalog_port import TmdbCatalogPort
+from mova.domain.services.movie_rag_document import movie_rag_content
 from ontology.app.dtos.hub_knowledge_dto import HubKnowledgeUpsertCommand
 from ontology.app.ports.input.hub_rag_use_case import HubRagUseCase
 
@@ -175,12 +176,13 @@ class ImportInteractor(ImportUseCase):
         후보 집합을 만든다(chat_reply.enrich_from_db). slug를 넣으면 파싱이 조용히
         실패해 추천이 전부 드롭된다.
         """
-        content_lines = [snap.overview]
-        if snap.genres:
-            content_lines.append(f"장르: {', '.join(snap.genres)}")
-        if snap.cast:
-            content_lines.append(f"출연: {', '.join(snap.cast)}")
-        content = "\n".join(line for line in content_lines if line)
+        # TMDB 스냅샷에는 감독이 없다 — 감독 줄은 전체 재색인(ingest_hub_knowledge)이 채운다.
+        content = movie_rag_content(
+            synopsis=snap.overview,
+            genres=snap.genres,
+            cast=snap.cast,
+            release_year=snap.release_year,
+        )
         try:
             await self._hub_rag.ingest_movie(
                 HubKnowledgeUpsertCommand(
