@@ -22,6 +22,9 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 
 - 공통 12-06: Dependabot 9개를 한 PR로(이 PR) — next 16.4.6(postcss 8.5.23·sharp 0.35.6 동반)·nanoid·js-yaml·source-map-js·baseline-browser-mapping·PyJWT 2.15.0, `mcp`는 쓰는 곳이 없어져(#379) 삭제. transformers 5(#346)는 감성 어댑터 API가 깨져(mypy 7건) 4.47.1 유지·닫음.
 
+- 공통 12-07: Codex 리뷰는 코드와 지시 문서만(이 PR, ADR-0034) — STATE·워크로그 등 `_docs` 기록 문서는 리뷰 안 받음, SPEC·CLAUDE.md·`.claude/`는 받음.
+- news 12-07: 7.8B 적재 전 호스트 메모리 확인 — worktree `suvisdev-wt-memguard`에서 Codex 리뷰 대기(사용량 한도).
+
 ## 사용자 답·작업 대기
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
 - 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.

@@ -19,12 +19,13 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 승인 범위 밖 경로(_docs 아래 .md). 워크로그 등 문서는 리뷰 뒤에 고쳐도 승인이 유지된다.
-# 단 매 세션 자동으로 읽히는 LOADED_FILES(SPEC·STATE)는 CLAUDE.md처럼 승인 범위에 넣는다(change_diff).
+# 승인 범위 밖 경로(_docs 아래 .md). 워크로그·STATE 등 기록 문서는 리뷰받지 않고, 리뷰 뒤에 고쳐도 승인이 유지된다.
+# 단 목표를 정하는 SPEC은 CLAUDE.md처럼 승인 범위에 넣는다(REVIEWED_DOCS, change_diff). STATE는 상태 기록이라 뺐다(ADR-0034).
 CODE_PATHS = [".", ":(exclude,glob)**/_docs/**/*.md"]
 # 코드를 바꾼 PR은 지금 상태 파일도 함께 고친다(CLAUDE.md "상태 파일", ADR-0021). 둘 다 CLAUDE.md가 @로 불러온다.
 STATE_FILE = "_docs/STATE.md"
-LOADED_FILES = ["_docs/SPEC.md", STATE_FILE]
+LOADED_FILES = ["_docs/SPEC.md", STATE_FILE]  # 매 세션 불러오는 파일 — 지우기·비우기는 막는다
+REVIEWED_DOCS = ["_docs/SPEC.md"]
 # 머지되면 바로 운영에 배포되므로 사용자 작업이 먼저 필요한 변경.
 PREREQ = re.compile(r"(^|/)alembic/versions/|(^|/)\.env\.example$")
 # .github/workflows 경로 필터와 맞춘다. 걸리는 변경이 있으면 그 워크플로가 등록되고 끝나야 한다.
@@ -76,7 +77,7 @@ def change_diff(repo, treeish: str, *heads: str) -> str:
     # 잘못된 UTF-8이 있어도 멈추지 않게 바이트로 받아 대체 문자로 푼다. 끝 줄바꿈을 지우지 않아야 이어 붙여도 올바른 패치다.
     return "".join(subprocess.run(["git", "-C", str(repo), "diff", "--binary", base, treeish, "--", *paths],
                                   capture_output=True, check=True).stdout.decode(errors="replace")
-                   for paths in (CODE_PATHS, LOADED_FILES))
+                   for paths in (CODE_PATHS, REVIEWED_DOCS))
 
 
 def names(repo, *args: str) -> list[str]:
