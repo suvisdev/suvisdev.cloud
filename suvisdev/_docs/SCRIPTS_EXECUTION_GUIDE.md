@@ -24,14 +24,17 @@ docker compose exec -T backend \
 
 ## 현재 자동화된 것
 
-| 스크립트 | 크론 (EC2 `ec2-user` crontab) | 로그 |
-|---------|-------------------------------|------|
-| `backfill_movie_embeddings_cli.py --limit 950` | `0 3 * * *` (KST) | `~/backfill_embeddings.log` |
-| `backfill_review_embeddings_cli.py` | `30 3 * * *` (KST) | `~/backfill_review_embeddings.log` |
-| `backfill_taste_vectors_cli.py` | `45 3 * * *` (KST) | `~/backfill_taste_vectors.log` |
+노트북 systemd 사용자 타이머 `nightly-backfill.timer`(03:00, `Persistent=true` — 꺼져 있던 날은 켜질 때)가
+`k8s/backfill/nightly_backfill.sh`로 아래 세 개를 차례로 돈다(2026-12-07, 그전 crontab은 노트북이 꺼진 날 건너뜀). 설치는 `k8s/README.md` "야간 백필".
 
-- movies와 reviews 백필은 **30분 시차**로 배치 — 같은 Gemini 무료 티어
-  쿼터(임베딩 하루 1000건, 프로젝트 단위)를 공유하니 순차 진행.
+| 스크립트 | 순서 | 로그 |
+|---------|------|------|
+| `backfill_movie_embeddings_cli.py --limit 950` | 1 | `~/backfill_embeddings.log` |
+| `backfill_review_embeddings_cli.py` | 2 | `~/backfill_review_embeddings.log` |
+| `backfill_taste_vectors_cli.py` | 3 | `~/backfill_taste_vectors.log` |
+
+- movies와 reviews 백필은 **차례로** 돈다 — 같은 Gemini 무료 티어
+  쿼터(임베딩 하루 1000건, 프로젝트 단위)를 공유하기 때문.
 - **백필 쿼터는 실시간 채팅과 분리(2026-08-28)**: 백필이 일일 쿼터를 소진해
   오후마다 채팅 RAG가 429로 죽던 실사고 대응으로, 임베딩 백필 3종
   (movies·reviews·ingest_hub_knowledge)은 `.env`의 `GEMINI_BACKFILL_API_KEY`
@@ -40,13 +43,13 @@ docker compose exec -T backend \
   반드시 설정할 것.
 - reviews는 신규 저장 시 BackgroundTasks가 이미 잡음 → 크론은 **안전망**
   (BG 실패·서버 재시작 유실 잡기)이라 `--limit` 없이 잔여 전량 시도.
-- taste_vectors는 순수 SQL 가중 평균이라 Gemini 쿼터와 무관 — reviews(03:30)
-  뒤 15분 시차만 둔 이유는 그 크론이 채운 신규 embedding을 곧바로 반영하기
+- taste_vectors는 순수 SQL 가중 평균이라 Gemini 쿼터와 무관 — reviews
+  뒤에 도는 이유는 그 단계가 채운 신규 embedding을 곧바로 반영하기
   위함(순서 종속, 쿼터 경합 아님). 이것도 BG 체이닝의 안전망이라 `--limit`
   없이 잔여 전량.
 
-`ssh aws crontab -l` 로 확인. 자동화 라인을 편집할 때도 위 표준 형태를
-유지할 것(로그 리다이렉트 빼면 조용한 실패가 감지 안 됨).
+`systemctl --user list-timers | grep backfill`로 확인. 스크립트에 단계를 더할 때도 로그를 파일로
+남길 것(리다이렉트 빼면 조용한 실패가 감지 안 됨).
 
 ## 수동 실행이 정상인 것 (참고)
 

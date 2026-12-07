@@ -1,0 +1,9 @@
+[Unit]
+Description=mova 야간 백필(영화·리뷰 임베딩, 취향 벡터)
+
+[Service]
+Type=oneshot
+# 어디서 멈춰도 다음 날 타이머가 막히지 않게 끊는다. 평소 1분 안팎, 최악은 대기 30분 + 단계 3개 × 바깥 제한 50분 + 휴식 1분 ≈ 3시간 1분
+TimeoutStartSec=4h
+# 저장소 경로가 아니라 설치한 사본을 돌린다(README "야간 백필" — 저장소 판이 바뀌면 다시 설치)
+ExecStart=%h/.local/bin/suvisdev-nightly-backfill.sh
