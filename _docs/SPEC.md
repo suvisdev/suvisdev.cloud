@@ -11,8 +11,8 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **목표나 완료 기준이 바뀔
 - 비공개 저장소 `suvisdev/kumoniji`로 옮김(11-28, ADR-0030) — 목표·완료 기준은 그 저장소 `_docs/SPEC.md`.
 
 ## mova (영화 추천 채팅, 웹 전용·비상업)
-- 목표: 새 기능보다 채팅 품질(오답·오분류·무관 추천 감소).
-- 완료 기준: 회귀 하네스 `scripts/eval_chat_queries.py`(단일턴)·`scripts/eval_chat_multiturn.py`(멀티턴)가 나빠지지 않을 것.
+- 목표: 포트폴리오 주제는 RAG — 검색(색인·검색·증강)만 고도화하고 그 밖(오케스트레이터·lora 추천 등)은 크게 신경 쓰지 않는다(12-07 사용자, ADR-0033). 구조는 `suvisdev/apps/mova/_docs/MOVA_RAG_ARCHITECTURE.md`.
+- 완료 기준: 검색 평가셋(`scripts/eval_movie_retrieval.py` — 줄거리 MRR@8·분위기 P@8)이 오르고, 채팅 회귀 하네스 `scripts/eval_chat_queries.py`·`scripts/eval_chat_multiturn.py`가 나빠지지 않을 것.
 - 모델 판단 실수는 코드 규칙이 아니라 학습 데이터로 고친다(CLAUDE.md §5).
 
 ## 길들·덜미
