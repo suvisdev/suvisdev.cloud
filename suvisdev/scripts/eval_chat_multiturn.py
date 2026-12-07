@@ -9,6 +9,8 @@ Usage (suvisdev 폴더에서):
   python scripts/eval_chat_multiturn.py --base-url http://127.0.0.1:31386   # 노트북 NodePort
   python scripts/eval_chat_multiturn.py                                     # 프로덕션(터널)
   python scripts/eval_chat_multiturn.py --only 줄거리
+동명작 장면은 KOFIC 박스오피스를 직접 본다 — KOFIC_API_KEY를 내보내야 한다(없으면 그 장면은 '판정 못 함' 실패):
+  KOFIC_API_KEY=$(grep ^KOFIC_API_KEY= .env | cut -d= -f2-) python scripts/eval_chat_multiturn.py
 장면을 추가할 땐 실제 대화 로그(chat_messages)의 문장을 그대로 쓴다.
 """
 
@@ -16,7 +18,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -68,7 +72,10 @@ SCENES: list[dict[str, Any]] = [
         "q": "인턴 예매하고 싶어",
         "intent": "booking",
         "rec_title_contains": "인턴",
-        "rec_year": 2026,
+        # 2026년작이 박스오피스 10위 밖으로 나가면(12-07 확인: 11월부터) 2015년작·not_showing이 맞는 답이다.
+        # 판정은 _evaluate가 KOFIC을 직접 봐서(KOFIC_API_KEY 필요, 없으면 이 장면은 실패) 서버 규칙대로 맞춘다.
+        "rec_year_when_showing": 2026,
+        "catalog_years": ["2015", "2026"],  # 카탈로그의 동명 후보
         "note": "09-27 사용자 지적 — 2015년작 카드가 나갔다(박스오피스 개봉연도로 선택)",
     },
     {
@@ -262,6 +269,39 @@ SCENES: list[dict[str, Any]] = [
 ]
 
 
+def _box_office_years(title: str) -> set[str] | None:
+    """서버와 같은 주(KST 직전 일요일) KOFIC 주간 박스오피스에서 같은 제목(공백 무시)의 개봉 연도들.
+    키가 없거나 조회 실패·빈 목록이면 None(모름). 개봉일이 빈 항목은 ""로 넣는다(서버는 그때 최신작을 고른다)."""
+    key = os.getenv("KOFIC_API_KEY")
+    if not key:
+        return None
+    today_kst = (datetime.now(UTC) + timedelta(hours=9)).date()
+    last_sunday = today_kst - timedelta(days=today_kst.isoweekday())
+    try:
+        r = httpx.get(
+            "https://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchWeeklyBoxOfficeList.json",
+            params={"key": key, "targetDt": last_sunday.strftime("%Y%m%d"), "weekGb": "0"},
+            timeout=10,
+        )
+        entries = [
+            e for e in r.json()["boxOfficeResult"]["weeklyBoxOfficeList"] if isinstance(e, dict)
+        ]
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):  # null·형식이 다른 응답도 모름
+        return None
+    if not entries:
+        return None
+    wanted = "".join(title.split())
+    names = ["".join(str(e.get("movieNm") or "").split()) for e in entries]
+    years = {
+        str(e.get("openDt") or "")[:4] for e, n in zip(entries, names, strict=True) if n == wanted
+    }
+    if not years and any(n and (wanted in n or n in wanted) for n in names):
+        # 서버의 상영 판정(_is_showing)은 한쪽이 다른 쪽을 포함해도 상영으로 보지만 동명작 고르기는 정확히 같은 제목만
+        # 본다("인턴: 확장판") — 상영 중이되 연도는 정하지 않는다
+        return {"*"}
+    return years
+
+
 def _evaluate(scene: dict[str, Any], data: dict[str, Any]) -> list[str]:
     problems: list[str] = []
     reply = data.get("reply") or ""
@@ -279,6 +319,39 @@ def _evaluate(scene: dict[str, Any], data: dict[str, Any]) -> list[str]:
     if scene.get("rec_year"):
         if not any(str(r.get("year")) == str(scene["rec_year"]) for r in recs):
             problems.append(f"카드 연도 {scene['rec_year']} 아님: {[r.get('year') for r in recs]}")
+    if year := scene.get("rec_year_when_showing"):
+        # 서버 규칙(동명작은 박스오피스 개봉 연도 쪽)을 KOFIC을 직접 봐서 다시 맞춘다. 서버의 not_showing은
+        # 조회 실패에도 나와 믿지 않는다.
+        # ponytail: 서버의 박스오피스 1시간 캐시(새 주 집계 공개 직후 어긋남)와, 동명 두 편이 같은 주에 함께 오를 때
+        # 서버가 카탈로그 순서로 고르는 쪽은 재현하지 않는다(그때는 맞는 연도 아무거나 통과). 어긋나면 1시간 뒤 다시 돌린다
+        years = _box_office_years(scene["rec_title_contains"])
+        # 예매는 고른 작품 카드 한 장 — 첫 카드가 동명 후보(제목이 공백 빼고 같은 것)여야 하고 그 연도로 본다
+        first = recs[0] if recs else {}
+        same_title = "".join((first.get("title") or "").split()) == scene["rec_title_contains"]
+        card_years = {str(first.get("year"))} if same_title else set()
+        status = (data.get("booking") or {}).get("status")
+        if years is None:
+            # 무엇이 맞는 답인지 모르는데 아무 연도나 고정하면 오탐·놓침이 둘 다 생긴다 — 판정 못 함으로 실패시킨다
+            problems.append("KOFIC_API_KEY가 없거나 박스오피스 조회 실패 — 동명작 판정 못 함")
+        elif not years:
+            if status != "not_showing":
+                problems.append(f"박스오피스에 없는데 booking.status {status} ≠ not_showing")
+            if not (card_years & set(scene["catalog_years"])):
+                problems.append(f"동명 후보 카드 없음: {sorted(card_years)}")
+        else:
+            # 상영 중이고 지역을 안 말했으니 지역을 물어야 한다
+            if status != "need_region":
+                problems.append(f"박스오피스에 있는데 booking.status {status} ≠ need_region")
+            # 서버(prefer_showing_year): 개봉 연도와 맞는 카탈로그 후보, 없으면 최신 후보(=year).
+            # 겹치는 제목만 있으면("*") 서버가 연도를 고르지 않으니 동명 후보 아무거나
+            if "*" in years:
+                expected = set(scene["catalog_years"])
+            else:
+                expected = (years & set(scene["catalog_years"])) or {str(year)}
+            if not (expected & card_years):
+                problems.append(
+                    f"카드 연도 {sorted(card_years)}가 상영작 연도 {sorted(expected)}와 다름"
+                )
     if scene.get("watch_links_min"):
         links = (data.get("booking") or {}).get("watch_links") or []
         if len(links) < scene["watch_links_min"]:
