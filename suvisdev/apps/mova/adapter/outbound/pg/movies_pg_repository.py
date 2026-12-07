@@ -56,7 +56,7 @@ class MoviesPgRepository(MoviesRepositoryPort):
             select(MovaCharacter, MovaActor)
             .join(MovaActor, MovaCharacter.actor_id == MovaActor.id)
             .where(MovaCharacter.movie_id == movie.id)
-            .order_by(MovaActor.role_type, MovaActor.name)
+            .order_by(MovaCharacter.billing_order.nulls_last(), MovaActor.name)
         )
         char_actors = char_actor_q.all()
 
@@ -200,9 +200,9 @@ class MoviesPgRepository(MoviesRepositoryPort):
         if movies:
             movie_ids = [m.id for m in movies]
             genre_tags_r = await self._session.execute(
-                select(MovaTag.movie_id, MovaTag.label).where(
-                    MovaTag.movie_id.in_(movie_ids), MovaTag.tag_kind == TAG_KIND_GENRE
-                )
+                select(MovaTag.movie_id, MovaTag.label)
+                .where(MovaTag.movie_id.in_(movie_ids), MovaTag.tag_kind == TAG_KIND_GENRE)
+                .order_by(MovaTag.id)
             )
             for movie_id, label in genre_tags_r.all():
                 genres_by_movie.setdefault(movie_id, []).append(label)
@@ -399,9 +399,9 @@ class MoviesPgRepository(MoviesRepositoryPort):
         if rows:
             movie_ids = [m.id for m in rows]
             genre_tags_r = await self._session.execute(
-                select(MovaTag.movie_id, MovaTag.label).where(
-                    MovaTag.movie_id.in_(movie_ids), MovaTag.tag_kind == TAG_KIND_GENRE
-                )
+                select(MovaTag.movie_id, MovaTag.label)
+                .where(MovaTag.movie_id.in_(movie_ids), MovaTag.tag_kind == TAG_KIND_GENRE)
+                .order_by(MovaTag.id)
             )
             for movie_id, label in genre_tags_r.all():
                 genres_by_movie.setdefault(movie_id, []).append(label)

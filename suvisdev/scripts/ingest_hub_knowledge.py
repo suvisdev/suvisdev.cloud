@@ -46,6 +46,7 @@ from mova.adapter.outbound.pg.studio_characters_pg_repository import (  # noqa: 
     CharactersPgRepository,
 )
 from mova.app.dtos.studio_movies_dto import MovieFilterQuery  # noqa: E402
+from mova.domain.services.movie_rag_document import movie_rag_content  # noqa: E402
 from ontology.adapter.outbound.llm.gemini_embedding_adapter import (  # noqa: E402
     GeminiEmbeddingAdapter,
 )
@@ -84,6 +85,7 @@ async def _director_names(session, movie_id: int) -> list[str]:
         select(MovaActor.name)
         .join(MovaMovieDirector, MovaMovieDirector.actor_id == MovaActor.id)
         .where(MovaMovieDirector.movie_id == movie_id)
+        .order_by(MovaMovieDirector.id)
     )
     return [name for (name,) in rows.all()]
 
@@ -173,27 +175,17 @@ async def main(args: argparse.Namespace) -> None:
             if str(movie.id) in existing_refs:
                 skipped += 1
                 continue
-            cast = await chars_repo.get_cast_by_movie(movie.id)
-            cast_names = ", ".join(c.actor_name for c in cast.cast[:5])
-            director_names = ", ".join(await _director_names(session, movie.id))
-
-            content_lines = [f"개봉: {movie.release_year}"]
-            if movie.genres:
-                content_lines.append(f"장르: {', '.join(movie.genres)}")
-            if cast_names:
-                content_lines.append(f"출연: {cast_names}")
-            if director_names:
-                content_lines.append(f"감독: {director_names}")
-            # 줄거리가 문서의 본문이다 — 이게 없으면 임베딩이 제목·장르·배우
-            # 이름에만 기반해 "심리전 두뇌 싸움"에 제목이 '싸움'인 영화가 1위로
-            # 오는 표면 어휘 매칭이 된다(2026-09-22 실측: 무관 히트 0.591 >
-            # 파이트 클럽 0.488로 임계값으로도 분리 불가). movies.synopsis는
-            # 3,393/3,418편에 평균 264자로 이미 채워져 있었는데 색인에서만 빠져
-            # 있었다. 내용 기반 검색의 전제 조건이다.
-            synopsis = synopses.get(movie.id)
-            if synopsis:
-                content_lines.append(f"줄거리: {synopsis}")
-            content = "\n".join(content_lines)
+            cast = await chars_repo.get_cast_by_movie(movie.id)  # 크레딧 순서
+            # 줄거리가 문서의 본문이다 — 이게 없으면 임베딩이 제목·장르·배우 이름에만 기반해
+            # "심리전 두뇌 싸움"에 제목이 '싸움'인 영화가 1위로 오는 표면 어휘 매칭이 된다
+            # (2026-09-22 실측: 무관 히트 0.591 > 파이트 클럽 0.488).
+            content = movie_rag_content(
+                synopsis=synopses.get(movie.id),
+                genres=movie.genres,
+                cast=[c.actor_name for c in cast.cast],
+                directors=await _director_names(session, movie.id),
+                release_year=movie.release_year,
+            )
 
             command = HubKnowledgeUpsertCommand(
                 source="mova_movie",
