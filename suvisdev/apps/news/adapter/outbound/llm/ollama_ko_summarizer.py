@@ -14,6 +14,7 @@ import os
 
 import httpx
 
+from news.adapter.outbound.llm.host_memory import NUM_CTX, room_for_model
 from news.app.dtos.news_dtos import SummaryTarget
 from news.app.ports.output.news_summarizer_port import (
     ArticleSummarizerPort,
@@ -105,7 +106,7 @@ class OllamaKoSummarizer(ArticleSummarizerPort):
             "stream": False,
             "format": "json",
             "keep_alive": "2m",
-            "options": {"temperature": 0.2, "num_predict": num_predict, "num_ctx": 4096},
+            "options": {"temperature": 0.2, "num_predict": num_predict, "num_ctx": NUM_CTX},
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -115,6 +116,8 @@ class OllamaKoSummarizer(ArticleSummarizerPort):
             async with httpx.AsyncClient(
                 timeout=self._timeout, transport=self._transport
             ) as client:
+                if not await room_for_model(client, self._base_url, self._model):
+                    raise SummarizerUnavailableError("호스트 여유 메모리 부족 — 다음 주기에 다시")
                 res = await client.post(f"{self._base_url}/api/chat", json=body)
         except httpx.HTTPError as e:  # 연결 실패·시간 초과
             raise SummarizerUnavailableError(f"{type(e).__name__}: {e}") from e

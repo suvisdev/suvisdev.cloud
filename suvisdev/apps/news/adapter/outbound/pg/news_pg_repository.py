@@ -370,7 +370,7 @@ class NewsPgRepository(NewsRepositoryPort):
             key=lambda r: (r.hot_source is None, r.section != "ai", -r.sort_at.timestamp(), -r.id)
         )
         rows = rows[:limit]
-        return [
+        targets = [
             SummaryTarget(
                 id=r.id,
                 title=r.title,
@@ -381,6 +381,10 @@ class NewsPgRepository(NewsRepositoryPort):
             )
             for r in rows
         ]
+        # 읽기 트랜잭션을 닫는다 — 첫 요약이 모델 적재·여유 메모리 대기(최대 9분)로 길어져도 테이블 읽기 잠금을
+        # 쥔 채 있지 않게(마이그레이션 DDL 이 막히지 않게, 2026-12-07)
+        await self._session.commit()
+        return targets
 
     async def save_summary(self, article_id: int, summary: KoSummary, model: str) -> None:
         await self._session.execute(

@@ -24,6 +24,7 @@ from news.app.ports.output.news_digest_ports import (
     ArticleExplainerPort,
     ArticlePageReaderPort,
     ClassifierUnavailableError,
+    ModelMemoryLowError,
 )
 from news.app.use_cases.news_digest_interactor import NewsDigestInteractor
 from news.domain.digest import DigestItem, Explanation, render_digest
@@ -44,12 +45,12 @@ class _Reader(ArticlePageReaderPort):
 
 
 class _Explainer(ArticleExplainerPort):
-    def __init__(self, down_after: int | None = None) -> None:
-        self.down_after, self.calls = down_after, 0
+    def __init__(self, down_after: int | None = None, error=ClassifierUnavailableError) -> None:
+        self.down_after, self.calls, self.error = down_after, 0, error
 
     async def explain(self, item: DigestItem, page_text: str) -> Explanation | None:
         if self.down_after is not None and self.calls >= self.down_after:
-            raise ClassifierUnavailableError("꺼짐")
+            raise self.error("꺼짐")
         self.calls += 1
         # 받은 원문을 풀이에 넣어 메일에서 확인한다
         return Explanation(f"{item.title} 풀이 [{page_text}]", "중요", ("이점",), ("단점",), True)
@@ -105,6 +106,20 @@ async def test_mail_has_explanation_from_page_terms_and_trend():
     assert "RAG 새 기법 풀이 [본문:https://a.example/1]" in text
     assert "다른 글 풀이 [본문:https://a.example/2]" in text
     assert "오늘은 강수 예측" in text and "용어 RAG (검색 증강 생성)" in text
+
+
+@pytest.mark.asyncio
+async def test_explainer_memory_low_defers_mail_to_next_cycle():
+    # 메모리가 모자라 풀이 모델을 못 올리면 풀이 빠진 메일로 그날을 끝내지 않고 다음 주기에 다시 한다
+    repo, mailer, ledger = FakeRepo(), _Mailer(), _Ledger()
+    repo.digest_candidates = [_article(n, t) for n, t in enumerate(["첫 글", "둘째 글"], 1)]
+    explainer = _Explainer(down_after=1, error=ModelMemoryLowError)
+    use_case = NewsDigestInteractor(
+        repo, _Classifier(), mailer, ledger, page_reader=_Reader(), explainer=explainer
+    )
+    report = await use_case.send_if_due(NOW)
+    assert report.status == "model_unavailable" and mailer.sent == [] and ledger.finished == []
+    assert len(ledger.released) == 1
 
 
 @pytest.mark.asyncio

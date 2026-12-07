@@ -16,6 +16,7 @@ from news.dependencies.news_provider import (
     run_digest_once,
     run_hot_once,
     run_summarize_once,
+    start_llm_cycle,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,10 @@ async def run_news_collect_scheduler(
     '썼는지' 판정은 시간 초과·후보 0건 같은 경우마다 빗나갔다(Codex 2·3차).
     우선순위: mova 이해 모델은 상주가 원칙이고(OLLAMA_KEEP_ALIVE=-1m, CLAUDE.md VRAM 절), 홈 AI 채팅의 7.8B 는
     요청 때 올렸다 5분 뒤 내리는 모델이라 올라올 때마다 어차피 2.4B 를 밀어낸다. 둘이 겹치면 상주 모델을 지킨다."""
+    loop = asyncio.get_running_loop()
     while True:
+        started = loop.time()
+        start_llm_cycle()  # 요약·메일의 여유 메모리 대기 예산(주기당 9분)을 새로 연다
         try:
             report = await run_collect_once()
             logger.info(
@@ -104,4 +108,8 @@ async def run_news_collect_scheduler(
                 raise
             except Exception as e:
                 logger.warning("[news] 주기 뒤 작업 실패: %s", e)
-        await asyncio.sleep(NEWS_COLLECT_INTERVAL_SECONDS)
+        # 주기 시작 기준으로 잔다 — 요약이 여유 메모리를 기다려도(llm/host_memory.py, 한 주기 최대 9분) 기본 30분
+        # 주기에서는 다음 수집 시각이 밀리지 않는다(예전엔 주기 실행 시간 + 30분이었다). 수집·요약·메일을 한 루프에서
+        # 차례로 돌려야 메일이 요약까지 끝난 기사를 본다 — 루프를 나누면 그 순서를 잠금으로 다시 맞춰야 한다(12-07 시도·철회).
+        # 주기가 간격보다 길어져도(짧은 간격 설정 + 메모리 대기) 최소 1분은 쉰다
+        await asyncio.sleep(max(60.0, NEWS_COLLECT_INTERVAL_SECONDS - (loop.time() - started)))

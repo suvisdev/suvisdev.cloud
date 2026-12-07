@@ -15,6 +15,7 @@ from news.adapter.outbound.http.hot_sources import HackerNewsSource, HuggingFace
 from news.adapter.outbound.http.naver_news_search import NaverNewsSearchClient
 from news.adapter.outbound.http.rss_feed_reader import RssFeedReader, load_latest_feeds
 from news.adapter.outbound.kvstore.redis_digest_ledger import RedisDigestLedger
+from news.adapter.outbound.llm import host_memory
 from news.adapter.outbound.llm.ollama_article_classifier import OllamaArticleClassifier
 from news.adapter.outbound.llm.ollama_article_explainer import OllamaArticleExplainer
 from news.adapter.outbound.llm.ollama_ko_summarizer import OllamaKoSummarizer
@@ -55,6 +56,11 @@ def get_news_topic_admin_use_case(db: AsyncSession = Depends(get_db)) -> NewsTop
 
 def get_news_collect_use_case(db: AsyncSession = Depends(get_db)) -> NewsCollectUseCase:
     return build_collect_use_case(db)
+
+
+def start_llm_cycle() -> None:
+    """스케줄러가 주기를 시작할 때 — 7.8B 적재 전 여유 메모리 대기 예산(주기당 9분)을 새로 연다."""
+    host_memory.new_cycle()
 
 
 async def run_collect_once() -> CollectReport:
