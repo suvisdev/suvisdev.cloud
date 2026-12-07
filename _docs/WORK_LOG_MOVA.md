@@ -42,6 +42,9 @@
   지금 색인(A)·새 색인(B)을 두 번씩 잼(운영 DB·Redis 안 건드림). 재색인 전(A)·후(B) 두 번씩 모두 단일턴 28/28 · 멀티턴 17/20으로 같음(실패 3문항도 같음 — 인턴 동명작 연도·OTT 링크·비로그인 평가, 모두 예매·평가 경로라 색인과 무관한 기존 실패). 임시 DB 재색인 3,489편 실패 0, 옛 `줄거리:` 형식 0개.
   첫 시도는 노트북이 잠들어 DB 타임아웃, 두 번째는 다른 저장소 pytest가 7GB까지 커져 노트북이 멈춰 중단 — 세 번째에 끝까지 돎.
 
+- #383 머지·배포 후 운영 전체 재색인(사용자 확인): `kubectl exec deploy/backend -- python scripts/ingest_hub_knowledge.py`, 3,490편 성공·실패 0,
+  옛 `줄거리:` 형식 2,829 → 0. 운영 단일턴 하네스 28/28. 로그 `~/reindex_mova_20261207.log`.
+
 ### 수정/구현
 - `mova/domain/services/movie_rag_document.py` 신설 — `movie_rag_content()` 하나로 색인 문서를 만든다(줄거리 → 장르 → 출연 5명 → 감독 → 개봉).
   매일 임포트(`import_interactor`)·대량 임포트(TMDB·KOFIC)·일회 백필·전체 재색인이 모두 이 함수를 쓴다. 테스트 `test_movie_rag_document.py`.
