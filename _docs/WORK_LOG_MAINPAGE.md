@@ -28,6 +28,14 @@
 
 ---
 
+## 2026-12-08 — 길들·덜미 키 정리(.env.example·운영 .env), 끝난 worktree 치우기
+
+- `.env.example`에서 `GILDLE_APP_*` 3개·`DEOLMI_*` 3개와 설명 주석 삭제, `KAKAO_API_KEY` 주석의 길들 지오코딩 언급도 mova 영화관 검색만 남김(두 앱은 비공개 저장소, ADR-0031). 읽는 코드 없음(git grep).
+- 운영 `suvisdev/.env`에서도 같은 키 + `GILDLE_ORCHESTRATOR_MODEL` 삭제(백업 `~/backups/suvisdev_env_before_gildle_deolmi_20261208.bak`). Secret은 다음 배포(deploy.sh) 때 새 .env로 바뀐다.
+- #380(12-06, 같은 내용)은 main에서 많이 뒤처져 STATE·LESSONS가 충돌해 새 브랜치로 다시 만들고 닫음.
+- 머지 끝난 worktree 5개 삭제. docker로 돌린 테스트가 남긴 root 소유 캐시(.mypy_cache 등) 때문에 `git worktree remove`가 Permission denied → alpine 컨테이너로 캐시를 지우고 마저 지움.
+- 검증: `check_env_drift.py --env <운영 .env> --example .env.example` 새 누락 없음, `--code` "새 누락 없음".
+
 ## 2026-12-07 — 뉴스 요약 전 호스트 메모리 확인(18:34 노트북 멈춤)
 
 ### 작업 내용
