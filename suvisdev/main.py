@@ -42,11 +42,8 @@ from mova.adapter.inbound.api import mova_router
 from mova.adapter.outbound.llm.gemini_client import gemini_reply
 from mova.app.ports.output.llm_errors import LLMError
 from news.adapter.inbound.api import news_router_root
-from ontology.adapter.inbound.api import (
-    nlp_router,
-    ontology_router,
-    portfolio_router,
-)
+from ontology.adapter.inbound.api import nlp_router, ontology_router
+from portfolio.adapter.inbound.api import portfolio_router
 from viewer.adapter.inbound.api import viewer_router
 from viewer.adapter.outbound.orm.user_orm import seed_viewer_if_empty
 from viewer.adapter.outbound.pg.maintenance_pg_repository import (

@@ -17,18 +17,18 @@ if str(APPS) not in sys.path:
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
-from ontology.adapter.inbound.api.v1.portfolio_chat_router import (  # noqa: E402
+from ontology.app.ports.output.hub_rag_errors import HubRagError  # noqa: E402
+from portfolio.adapter.inbound.api.v1.portfolio_chat_router import (  # noqa: E402
     GENERIC_ERROR_DETAIL,
     chat_rate_limit,
     portfolio_chat_router,
 )
-from ontology.app.dtos.portfolio_chat_dto import (  # noqa: E402
+from portfolio.app.dtos.portfolio_chat_dto import (  # noqa: E402
     PortfolioChatAnswerDto,
     PortfolioChatCommand,
 )
-from ontology.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase  # noqa: E402
-from ontology.app.ports.output.hub_rag_errors import HubRagError  # noqa: E402
-from ontology.dependencies.portfolio_chat_provider import (  # noqa: E402
+from portfolio.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase  # noqa: E402
+from portfolio.dependencies.portfolio_chat_provider import (  # noqa: E402
     get_portfolio_chat_use_case,
 )
 

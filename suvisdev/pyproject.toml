@@ -39,7 +39,7 @@ ignore = [
 known-first-party = [
     "ontology",
     "mova", "viewer",
-    "analytics",
+    "analytics", "portfolio",
     "core",
 ]
 

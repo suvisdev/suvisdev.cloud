@@ -32,7 +32,8 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
 
 | 앱 | 역할 | 토폴로지 | 참조 |
 |----|------|----------|------|
-| `ontology/` | **Hub** — 공통 이벤트 버스·RAG·NLP 리소스 어댑터·하네스 평가 엔진·홈 AI 채팅 | ⭐ Hub | — |
+| `ontology/` | **Hub** — 여러 앱이 같이 쓰는 기능: 공용 지식 저장소·검색(RAG, `hub_knowledge`)·임베딩·LLM 포트, 에이전트 실행 기반(루프·의도 분류·판단 포트), 수집기 | ⭐ Hub | §O.2 |
+| `portfolio/` | 메인페이지 홈 AI 채팅(`/portfolio/chat`) — 허브의 지식 저장소를 쓰는 스포크(12-08 허브에서 분리, ADR-0036) | Spoke | — |
 | `mova/` | 영화·채팅·랭킹·리뷰 등 도메인 API | Spoke | `mova/_docs/CLAUDE.md` |
 | `viewer/` | 인증 데이터(`groups`, `admins`, `users`)·OAuth·프로필·아바타 | Spoke | `viewer/_docs/CLAUDE.md` |
 | `auth/` | 인증 게이트웨이 — **main.py 미등록**, k8s 별도 파드(`auth.suvisdev.cloud`)로 서빙 | 독립 서비스 | — |
@@ -44,7 +45,7 @@ Karpathy 네 원칙(묵시적 가정 금지·최소 diff)은 **항상** 유지�
   viewer의 구 login/signup 라우터는 2026-09-11 언마운트(OAuth·프로필만 유지).
 - **DB:** PostgreSQL(노트북 k3s 외부 도커). Mova·Viewer(Secom)는 동일 DB URL을 공유하는 경우가 많음 (`DATABASE_URL` / `MOVA_DATABASE_URL` / `SECOM_DATABASE_URL`).
 - **진입점:** `main.py` — lifespan에서 `verify_connection()` → `create_tables()` → `seed_viewer_if_empty()`.
-- **현재 main.py 등록 앱(2026-12-06):** mova(주), news(부, `/api/v1/news`), viewer, ontology(nlp·수집기·홈 AI 채팅), analytics.
+- **현재 main.py 등록 앱(2026-12-08):** mova(주), news(부, `/api/v1/news`), viewer, ontology(nlp·수집기), portfolio(홈 AI 채팅), analytics.
   길들·덜미는 비공개 저장소(ADR-0031), titanic·dispatch·execsuite·contents·media·sample과 허브의 비전(얼굴·포스터 장르·이상 탐지)·스팸 모듈은 `suvisdev/suvisdev-labs`(ADR-0032)로 옮겼다.
 - **테스트:** `apps/<app>/tests/` 또는 `test/` (앱별 기존 이름 유지). `suvisdev/tests/` 루트 폴더는 **사용하지 않음**.
 
@@ -358,16 +359,17 @@ python scripts/verify_db_tables.py
 앱 간 통신 토폴로지는 **스타-토폴로지(Star Topology / Hub-and-Spoke)** 로 강제된다.
 
 ```text
-          mova    viewer    news
-             \       |       /
-              ★  ontology (Hub)  ★
-                     |
-                 analytics
+     mova    portfolio    news    viewer    analytics      ← 스포크(서로 import 금지)
+       \         |
+        ★   ontology (Hub)   ★                              ← 공용 지식 저장소·검색(RAG)·LLM·에이전트 기반
 ```
 
 ### O.2 Hub 규칙 (`ontology`)
 
-- 공통 이벤트 정의, 온톨로지, 하네스 평가 로직이 위치한다.
+- **여러 앱이 같이 쓰는 기능만 둔다**(12-08 재정의, ADR-0036): 공용 지식 저장소·검색(RAG), 임베딩·LLM 포트,
+  에이전트 실행 기반, 앱 사이에 오가는 자료의 형식(약속). 특정 화면·제품의 기능은 스포크로 둔다 — 홈 AI 채팅을
+  `portfolio`로 뺀 이유다. 한 앱만 쓰는 부품도 다른 앱이 쓸 일이 분명하지 않으면 그 앱에 둔다.
+- 이벤트 버스·사이트 전체 오케스트레이터는 **아직 없다** — 한 요청이 여러 앱을 엮어야 하는 기능이 생길 때 만든다.
 - **Spoke를 절대 import하지 않는다.** Hub → Spoke 의존은 아키텍처 위반.
 - `core.*` 및 외부 라이브러리만 import 가능.
 
@@ -375,7 +377,7 @@ python scripts/verify_db_tables.py
 
 - Hub(`ontology`)는 import 가능하다.
 - **다른 Spoke를 직접 import하는 것은 엄격히 금지된다.**
-- Spoke 간 데이터 교환이 필요하면 반드시 Hub의 이벤트 버스를 경유한다.
+- Spoke 간 데이터 교환이 필요하면 Hub를 거친다 — 보통 허브 저장소에 약속된 형식으로 넣고 다른 쪽이 꺼내 간다(예: 프로젝트 문서 → 홈 AI 채팅). 직접 import 예외는 `users` 외래 키 하나뿐이다(`.importlinter`).
 
 ### O.4 의존 방향 요약
 

@@ -28,6 +28,15 @@
 
 ---
 
+## 2026-12-08 — 허브 역할 재정의, 홈 AI 채팅을 portfolio 스포크로
+
+- 계기: 사용자와 구조 점검(메인·mova 연결, 허브의 일반적 역할, 스타 토폴로지 필요성). 허브에 이벤트 버스는 실제로 없고(크롤 로그 발행 하나) 허브를 쓰는 앱은 mova뿐, 홈 AI 채팅이 허브에 들어 있었다.
+- 결정(ADR-0036): 허브 = 여러 앱이 같이 쓰는 기능(RAG 저장소·검색, LLM·임베딩 포트, 에이전트 기반, 자료 형식). 제품 기능은 스포크. 다음 방향: 각 프로젝트 자료를 허브에 넣고 홈 채팅이 꺼냄, news가 영화 기사를 모아 mova 리뷰가 꺼냄.
+- 구현: `apps/ontology`의 홈 채팅 라우터·스키마·DTO·입력 포트·인터랙터·DI·테스트 4개를 `apps/portfolio`로 `git mv`, import 경로만 바꿈. `main.py`는 `portfolio.adapter.inbound.api.portfolio_router`를 등록. `.importlinter` 다섯 계약에 portfolio 추가, `pytest.ini` testpaths, ruff known-first-party. `suvisdev/CLAUDE.md` §B·§O 허브 설명을 실제에 맞게.
+- 바탕화면: `suvisdev_아키텍처_메인과_mova_20261208.{md,html}`(메인·mova 연결, 초기 아키텍처, 변천) — 사용자 요청.
+- 검증: pytest 1016 passed(마커 제외), portfolio 테스트 37 passed, lint-imports 7 kept, mypy 0, ruff 통과, `main.app`에 `/portfolio/chat` 등록.
+- 막힌 점: Codex 사용 한도(12-10 16:52까지)로 리뷰 대기 — 커밋·PR은 그 뒤. 확인 중 worktree에서 `git -C .. stash`를 잘못 실행해 변경이 stash로 들어갔다가 바로 `stash pop`으로 복구(추적 안 하는 새 파일은 원래 안 들어감).
+
 ## 2026-12-08 — 길들·덜미 키 정리(.env.example·운영 .env), 끝난 worktree 치우기
 
 - `.env.example`에서 `GILDLE_APP_*` 3개·`DEOLMI_*` 3개와 설명 주석 삭제, `KAKAO_API_KEY` 주석의 길들 지오코딩 언급도 mova 영화관 검색만 남김(두 앱은 비공개 저장소, ADR-0031). 읽는 코드 없음(git grep).

@@ -6,6 +6,7 @@ root_packages =
     viewer
     analytics
     news
+    portfolio
     core
     auth
     shared
@@ -21,6 +22,7 @@ forbidden_modules =
     viewer
     analytics
     news
+    portfolio
 # 아래 예외 (a)(Rule 2 주석 참고)와 동일: ontology가 DB 세션을 위해 core를
 # 임포트하고, core.grid_oracle이 테이블 등록을 위해 spoke ORM을 임포트하는
 # 간접 사슬. 직접 hub→spoke 임포트가 아니므로 허용.
@@ -39,6 +41,7 @@ modules =
     viewer
     analytics
     news
+    portfolio
     auth
 # Allowed exceptions (known, documented). Two intentional cross-spoke couplings:
 #
@@ -126,6 +129,7 @@ source_modules =
     viewer
     analytics
     news
+    portfolio
 forbidden_modules =
     auth
 
@@ -143,3 +147,4 @@ forbidden_modules =
     analytics
     auth
     news
+    portfolio
