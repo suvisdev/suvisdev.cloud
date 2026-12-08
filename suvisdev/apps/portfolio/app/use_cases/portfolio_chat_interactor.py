@@ -11,15 +11,15 @@ import re
 from collections.abc import Sequence
 
 from ontology.app.dtos.hub_knowledge_dto import HubKnowledgeHitDto
-from ontology.app.dtos.portfolio_chat_dto import (
+from ontology.app.ports.output.hub_knowledge_port import HubKnowledgePort
+from ontology.app.ports.output.hub_llm_port import HubLlmPort
+from ontology.app.ports.output.knowledge_embedding_port import EmbeddingPort
+from portfolio.app.dtos.portfolio_chat_dto import (
     PortfolioChatAnswerDto,
     PortfolioChatCommand,
     PortfolioChatTurn,
 )
-from ontology.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
-from ontology.app.ports.output.hub_knowledge_port import HubKnowledgePort
-from ontology.app.ports.output.hub_llm_port import HubLlmPort
-from ontology.app.ports.output.knowledge_embedding_port import EmbeddingPort
+from portfolio.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
 
 logger = logging.getLogger(__name__)
 

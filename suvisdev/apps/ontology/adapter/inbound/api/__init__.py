@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import APIRouter
 
-__all__ = ["nlp_router", "ontology_router", "portfolio_router"]
+__all__ = ["nlp_router", "ontology_router"]
 
 
 def _build_ontology_router() -> APIRouter:
@@ -41,20 +41,9 @@ def _build_nlp_router() -> APIRouter:
     return router
 
 
-def _build_portfolio_router() -> APIRouter:
-    from fastapi import APIRouter
-
-    from ontology.adapter.inbound.api.v1.portfolio_chat_router import portfolio_chat_router
-
-    router = APIRouter(prefix="/portfolio", tags=["portfolio"])
-    router.include_router(portfolio_chat_router)
-    return router
-
-
 _BUILDERS = {
     "ontology_router": _build_ontology_router,
     "nlp_router": _build_nlp_router,
-    "portfolio_router": _build_portfolio_router,
 }
 
 

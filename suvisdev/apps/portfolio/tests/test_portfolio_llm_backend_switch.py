@@ -17,7 +17,7 @@ from ontology.adapter.outbound.llm.fallback_hub_llm_adapter import (  # noqa: E4
     FallbackHubLlmAdapter,
 )
 from ontology.adapter.outbound.llm.retry_hub_llm_adapter import RetryHubLlmAdapter  # noqa: E402
-from ontology.dependencies.portfolio_chat_provider import (  # noqa: E402
+from portfolio.dependencies.portfolio_chat_provider import (  # noqa: E402
     get_portfolio_llm_port,
     get_portfolio_scope_llm_port,
 )

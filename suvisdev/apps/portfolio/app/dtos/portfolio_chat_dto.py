@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ontology.adapter.inbound.api.schemas.portfolio_chat_schema import (
+    from portfolio.adapter.inbound.api.schemas.portfolio_chat_schema import (
         PortfolioChatRequest,
         PortfolioChatResponseSchema,
     )
@@ -39,7 +39,7 @@ class PortfolioChatAnswerDto:
     sources: tuple[str, ...]
 
     def to_schema(self) -> PortfolioChatResponseSchema:
-        from ontology.adapter.inbound.api.schemas.portfolio_chat_schema import (
+        from portfolio.adapter.inbound.api.schemas.portfolio_chat_schema import (
             PortfolioChatResponseSchema,
         )
 

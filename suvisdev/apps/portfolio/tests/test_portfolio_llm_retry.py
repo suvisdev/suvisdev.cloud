@@ -25,7 +25,7 @@ from ontology.adapter.outbound.llm.fallback_hub_llm_adapter import (  # noqa: E4
 from ontology.adapter.outbound.llm.retry_hub_llm_adapter import RetryHubLlmAdapter  # noqa: E402
 from ontology.app.ports.output.hub_llm_port import HubLlmPort  # noqa: E402
 from ontology.app.ports.output.hub_rag_errors import HubRagError  # noqa: E402
-from ontology.dependencies.portfolio_chat_provider import get_portfolio_llm_port  # noqa: E402
+from portfolio.dependencies.portfolio_chat_provider import get_portfolio_llm_port  # noqa: E402
 
 
 class _Flaky(HubLlmPort):

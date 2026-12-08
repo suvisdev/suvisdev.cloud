@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 
-from ontology.app.dtos.portfolio_chat_dto import PortfolioChatAnswerDto, PortfolioChatCommand
+from portfolio.app.dtos.portfolio_chat_dto import PortfolioChatAnswerDto, PortfolioChatCommand
 
 
 class PortfolioChatUseCase(ABC):

@@ -16,7 +16,7 @@ paths:
 | 계약 | 규칙 | 근거 |
 |---|---|---|
 | `hub-independence` | 허브 `ontology`는 어떤 스포크도 import하지 않는다 | §O.2 |
-| `spoke-independence` | 스포크끼리 직접 import하지 않는다(교환은 허브 경유) | §O.3 |
+| `spoke-independence` | 스포크끼리 직접 import하지 않는다(교환은 허브 저장소 경유) | §O.3 |
 | `domain-purity` | 모든 앱의 `domain`은 어느 앱의 `app`·`adapter`도 import하지 않는다 | §C.1·§P |
 | `app-no-outbound` | `app`(유스케이스)은 `adapter.outbound`(DB·LLM·HTTP 구현)를 직접 import하지 않고 출력 포트를 거친다. `adapter.inbound.api.schemas`는 허용("Schema in", §C.2) | §C.3 |
 | `core-no-frameworks` | `domain`·`app`은 `fastapi`·`starlette`·`sqlalchemy`를 import하지 않는다(타입 힌트 포함). 세션은 `Callable[[], AbstractAsyncContextManager[Any]]`로 받는다 | §C.1·§C.3 |

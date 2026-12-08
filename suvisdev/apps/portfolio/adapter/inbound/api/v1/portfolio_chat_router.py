@@ -8,14 +8,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from shared.security.concurrency_limit import ConcurrencyLimit
 from shared.security.rate_limit import RateLimit
 
-from ontology.adapter.inbound.api.schemas.portfolio_chat_schema import (
+from ontology.app.ports.output.hub_rag_errors import HubRagError
+from portfolio.adapter.inbound.api.schemas.portfolio_chat_schema import (
     PortfolioChatRequest,
     PortfolioChatResponseSchema,
 )
-from ontology.app.dtos.portfolio_chat_dto import PortfolioChatCommand
-from ontology.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
-from ontology.app.ports.output.hub_rag_errors import HubRagError
-from ontology.dependencies.portfolio_chat_provider import get_portfolio_chat_use_case
+from portfolio.app.dtos.portfolio_chat_dto import PortfolioChatCommand
+from portfolio.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
+from portfolio.dependencies.portfolio_chat_provider import get_portfolio_chat_use_case
 
 logger = logging.getLogger(__name__)
 

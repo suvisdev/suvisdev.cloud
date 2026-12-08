@@ -10,15 +10,15 @@ from ontology.adapter.outbound.llm.exaone_llm_adapter import ExaoneLlmAdapter
 from ontology.adapter.outbound.llm.fallback_hub_llm_adapter import FallbackHubLlmAdapter
 from ontology.adapter.outbound.llm.gemini_llm_adapter import GeminiLlmAdapter
 from ontology.adapter.outbound.llm.retry_hub_llm_adapter import RetryHubLlmAdapter
-from ontology.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
 from ontology.app.ports.output.hub_knowledge_port import HubKnowledgePort
 from ontology.app.ports.output.hub_llm_port import HubLlmPort
 from ontology.app.ports.output.knowledge_embedding_port import EmbeddingPort
-from ontology.app.use_cases.portfolio_chat_interactor import PortfolioChatInteractor
 from ontology.dependencies.hub_rag_provider import (
     get_hub_embedding_port,
     get_hub_knowledge_repository,
 )
+from portfolio.app.ports.input.portfolio_chat_use_case import PortfolioChatUseCase
+from portfolio.app.use_cases.portfolio_chat_interactor import PortfolioChatInteractor
 
 
 def get_portfolio_llm_port() -> HubLlmPort:

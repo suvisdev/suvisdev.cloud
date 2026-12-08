@@ -13,12 +13,12 @@ if str(APPS) not in sys.path:
     sys.path.insert(0, str(APPS))
 
 from ontology.app.dtos.hub_knowledge_dto import HubKnowledgeHitDto  # noqa: E402
-from ontology.app.dtos.portfolio_chat_dto import (  # noqa: E402
+from ontology.app.ports.output.hub_llm_port import HubLlmPort  # noqa: E402
+from portfolio.app.dtos.portfolio_chat_dto import (  # noqa: E402
     PortfolioChatCommand,
     PortfolioChatTurn,
 )
-from ontology.app.ports.output.hub_llm_port import HubLlmPort  # noqa: E402
-from ontology.app.use_cases.portfolio_chat_interactor import (  # noqa: E402
+from portfolio.app.use_cases.portfolio_chat_interactor import (  # noqa: E402
     NO_CONTEXT_REPLY,
     OUT_OF_SCOPE_REPLY,
     SCOPE_SYSTEM_PROMPT,
