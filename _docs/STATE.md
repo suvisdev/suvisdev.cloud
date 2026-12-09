@@ -7,7 +7,8 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 마지막 갱신: 2026-12-09
 
 ## 진행 중
-- 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
+ mova 12-09: 영화 검색 리랭커(이 PR, 머지 보류) — 벡터 30편 → bge-reranker-v2-m3(GGUF Q8, llama-server `:8220`, GPU 약 0.7GB) → 8편. 줄거리 MRR@8 0.863→0.983, 분위기 P@8 0.613→0.656, 사람 말투 50문항 0.640→0.718, 질문당 0.46초. `RERANKER_URL` 비면 꺼짐·실패하면 벡터 순서. 사용자 작업: 모델 변환·`mova-reranker` 서비스 설치·`.env` 두 키(`k8s/README.md` "검색 리랭커"). 기사 덧붙이기 A(원문)·B(별도 청크) 모두 이득 없어 접음. 다음: 요즘 말투(MZ) 측정.
+- 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(#394 머지, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
 - **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
   이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.
 - 공통 11-28 보안 체크리스트(충식님 자료): 백업 타이머·머리글·CORS·dispatch 제한 #358 배포·타이머 설치 완료. Redis 비밀번호 #359 배포 완료 — 파드는 app 사용자로 붙고 무인증은 NOAUTH(11-29 확인).

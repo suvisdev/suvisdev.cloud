@@ -1,0 +1,16 @@
+# mova 영화 검색 리랭커 — llama.cpp llama-server --reranking (BAAI/bge-reranker-v2-m3, GGUF Q8, GPU 약 0.7GB).
+# 설치·모델 변환은 k8s/README.md "검색 리랭커". 백엔드는 RERANKER_URL=http://host.docker.internal:8220 으로 부른다.
+# 포트 8210은 다른 프로세스가 쓰고 있어 8220(12-09 확인). API 키는 ~/.config/mova-reranker.keys(한 줄, 0600).
+[Unit]
+Description=mova search reranker (llama-server --reranking)
+After=network-online.target
+
+[Service]
+# 키 파일이 비면 llama-server 가 인증 없이 뜬다(모든 주소에서 받음) — 키가 한 줄도 없으면 시작하지 않는다
+ExecStartPre=/bin/sh -c 'grep -qE "^[[:space:]]*[^#[:space:]]" %h/.config/mova-reranker.keys'
+ExecStart=%h/llama.cpp/build/bin/llama-server -m %h/models/bge-reranker-v2-m3-q8_0.gguf --reranking --host 0.0.0.0 --port 8220 -ngl 99 -c 8192 -b 8192 -ub 8192 --parallel 1 --api-key-file %h/.config/mova-reranker.keys
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

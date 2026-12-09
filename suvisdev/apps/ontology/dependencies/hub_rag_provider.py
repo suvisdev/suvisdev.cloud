@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from core.matrix.grid_oracle_database_manager import get_db
 from ontology.adapter.outbound.llm.gemini_embedding_adapter import GeminiEmbeddingAdapter
+from ontology.adapter.outbound.llm.llama_rerank_adapter import LlamaRerankAdapter
 from ontology.adapter.outbound.llm.ollama_embedding_adapter import OllamaEmbeddingAdapter
 from ontology.adapter.outbound.repositories.hub_knowledge_repository import (
     HubKnowledgeRepository,
@@ -16,6 +17,7 @@ from ontology.adapter.outbound.repositories.hub_knowledge_repository import (
 from ontology.app.ports.input.hub_rag_use_case import HubRagUseCase
 from ontology.app.ports.output.hub_knowledge_port import HubKnowledgePort
 from ontology.app.ports.output.knowledge_embedding_port import EmbeddingPort
+from ontology.app.ports.output.rerank_port import RerankPort
 from ontology.app.use_cases.hub_rag_interactor import HubRagInteractor
 
 
@@ -38,8 +40,17 @@ def get_hub_embedding_port() -> EmbeddingPort:
     return OllamaEmbeddingAdapter()
 
 
+def get_hub_rerank_port() -> RerankPort | None:
+    """`RERANKER_URL`(llama-server --reranking)이 있으면 영화 검색을 다시 채점한다. 비우면 벡터 순서 그대로."""
+    url = os.getenv("RERANKER_URL", "").strip()
+    if not url:
+        return None
+    return LlamaRerankAdapter(base_url=url, api_key=os.getenv("RERANKER_API_KEY", "").strip())
+
+
 def get_hub_rag_use_case(
     repository: HubKnowledgePort = Depends(get_hub_knowledge_repository),
     embedding: EmbeddingPort = Depends(get_hub_embedding_port),
+    reranker: RerankPort | None = Depends(get_hub_rerank_port),
 ) -> HubRagUseCase:
-    return HubRagInteractor(repository=repository, embedding=embedding)
+    return HubRagInteractor(repository=repository, embedding=embedding, reranker=reranker)

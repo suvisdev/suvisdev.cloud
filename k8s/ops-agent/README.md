@@ -28,7 +28,7 @@ systemd 유저 서비스로 돈다. 1단계는 노트북(Arda 온프레미스 + 
 | 3 | 상태 파일 off, 터널·backend·auth 0 | lora-server·러너 켜기 |
 | 4 | Arda `compose stop` | 터널·backend·auth 1(k3s 가 받을 때까지 다시 시도) → Arda `compose up -d` |
 | 5 | DB·Redis `docker stop -t 60`(정상 종료) | 터널 Ready + 사이트 `/healthz`·JWKS 200 까지 대기(최대 5분) |
-| 6 | `laptop-server-switch off` — k3s(`k3s-killall.sh` 까지)·Ollama·도커·파일 캐시, lora-server 끄기 | |
+| 6 | `laptop-server-switch off` — k3s(`k3s-killall.sh` 까지)·Ollama·도커·파일 캐시, lora-server 끄기(설치돼 있으면 mova-reranker도) | |
 
 - 3번부터는 일부가 실패해도 끝까지 간다. 멈추면 절반만 꺼진 채 남기 때문이다. 같은 버튼이나 켜기로 다시 시도할 수 있다.
 - DB 는 앱이 내려간 뒤, 도커를 끄기 전에 사용자 권한으로 멈춘다. 그래서 루트 스크립트(`laptop-server-switch.sh`)는 바꿀 필요가 없었다.

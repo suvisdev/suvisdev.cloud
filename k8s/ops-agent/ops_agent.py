@@ -65,6 +65,8 @@ KUBECONFIG = os.environ.get("KUBECONFIG", "/etc/rancher/k3s/k3s.yaml")
 RUNNER = "actions-runner"
 # lora 는 GPU 를 쥐고 있어 같이 끄고 켠다
 USER_SERVICES = ("lora-server",)
+# 리랭커(12-09, k8s/reranker)도 GPU 를 쥔다. 설치 안 한 노트북에서도 끄기·켜기가 멈추지 않게 실패는 넘긴다
+OPTIONAL_USER_SERVICES = ("mova-reranker",)
 # 저장소 루트 docker-compose.yaml(프로젝트 suvisdev)의 DB·Redis. 도커 종료의 기본 15초에 맡기지 않고 DB 가 정상 종료할 시간을 준다
 DATA_CONTAINERS = ("suvisdev-db-1", "suvisdev-redis-1")
 APP_DEPLOYS = ("deploy/cloudflared", "deploy/backend", "deploy/auth")
@@ -449,6 +451,9 @@ def server_stop() -> None:
     # 3. DB 는 앱이 내려간 뒤에, 도커를 끄기 전에 정상 종료한다
     with contextlib.suppress(OpsError):
         _run(["docker", "stop", "-t", "60", *DATA_CONTAINERS], 120)
+    # 리랭커는 뒤 단계가 실패해도 GPU 를 놓도록 먼저 끈다
+    with contextlib.suppress(OpsError):
+        _user_services("disable", *OPTIONAL_USER_SERVICES)
     _run(["sudo", "-n", SERVER_SWITCH, "off"], 300)
     _user_services("disable", RUNNER, *USER_SERVICES)
 
@@ -494,6 +499,8 @@ def server_start() -> None:
     # docker stop 한 컨테이너는 unless-stopped 여도 저절로 뜨지 않는다. 앱 파드는 wait-db 로 DB 를 기다린다
     _run(["docker", "start", *DATA_CONTAINERS], 120)
     _user_services("enable", *USER_SERVICES, RUNNER)
+    with contextlib.suppress(OpsError):
+        _user_services("enable", *OPTIONAL_USER_SERVICES)
     write_server_state("on")
     # k3s 가 막 켜지면 API 가 잠깐 안 받는다 — 받을 때까지 다시 시도한다
     if not _wait("앱 켜기", _apps_up, SERVE_TIMEOUT):
