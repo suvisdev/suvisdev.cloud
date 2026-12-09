@@ -25,6 +25,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - 공통 12-06: Dependabot 9개를 한 PR로(이 PR) — next 16.4.6(postcss 8.5.23·sharp 0.35.6 동반)·nanoid·js-yaml·source-map-js·baseline-browser-mapping·PyJWT 2.15.0, `mcp`는 쓰는 곳이 없어져(#379) 삭제. transformers 5(#346)는 감성 어댑터 API가 깨져(mypy 7건) 4.47.1 유지·닫음.
 
 - 메인 12-08: 허브는 여러 앱이 같이 쓰는 기능만(ADR-0036) — 홈 AI 채팅을 `apps/portfolio` 스포크로 옮김(이 PR, URL·DB 그대로). 다음: 프로젝트별 자료를 각 앱이 허브에 넣고 홈 채팅이 꺼냄(쿠모니지·arda는 공개 문서만), news → mova 영화 기사. Codex 한도로 리뷰는 12-10 이후.
+- 공통 12-09: 쓰지 않는 의존성 삭제(이 PR, ADR-0042) — xgboost·catboost·sklearn·pandas·matplotlib·langchain 등 13개 + 프론트 2개·npm 잠금 파일, 이미지 5.07GB → 2.36GB.
 - 공통 12-07: Codex 리뷰는 코드와 지시 문서만(ADR-0034). 12-08: 리뷰 통계(지적 1,367건 중 실제 버그 4%·과한 방어 68%, 10회차 이후 실제 버그 2%) → 지시문에 운영 전제, 10회차부터 보안·버그만 막음(이 PR, ADR-0040), 쿠모니지 관문도 같게.
 
 ## 사용자 답·작업 대기

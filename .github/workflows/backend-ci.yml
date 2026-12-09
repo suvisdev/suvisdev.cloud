@@ -45,16 +45,15 @@ jobs:
           cache: pip
           cache-dependency-path: suvisdev/requirements.txt
 
-      # OpenCV·LightGBM 런타임 라이브러리 — Dockerfile 2-1과 같은 목록
+      # OpenMP 런타임 — Dockerfile 2-1과 같은 목록
       - name: 시스템 라이브러리
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgomp1 libgl1 libglib2.0-0
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgomp1
 
-      # torch 3종은 CPU 휠로 — Dockerfile 4와 같은 치환(requirements.txt는 cu126 핀 유지).
-      # shapely는 gildle 지리 스크립트 테스트 3파일용(이미지엔 없어 skip되던 것을 CI에선 돌린다).
+      # torch는 CPU 휠로 — Dockerfile 4와 같은 치환(requirements.txt는 cu126 핀 유지).
       - name: 의존성
         run: |
           sed -e 's#whl/cu126#whl/cpu#' -e 's/+cu126/+cpu/' requirements.txt > /tmp/requirements-cpu.txt
-          pip install -r /tmp/requirements-cpu.txt pytest mypy==2.3.1 import-linter==2.15 ruff==0.16.9 shapely==2.1.2
+          pip install -r /tmp/requirements-cpu.txt pytest mypy==2.3.1 import-linter==2.15 ruff==0.16.9
 
       # .ipynb(코랩 노트북)·.md(문서 코드블록)는 커밋 훅과 같은 이유로 제외
       - name: ruff
