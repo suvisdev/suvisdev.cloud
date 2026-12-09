@@ -28,6 +28,15 @@
 
 ---
 
+## 2026-12-09 — 쓰지 않는 의존성 삭제(ADR-0042)
+**작업 내용**: 사용자 요청 "랭체인·랭그래프처럼 필요 없는 건 다 확인해서 용량 확보, 지운 것과 이유는 ADR로". 운영 이미지 5.07GB.
+**확인 방법**: `requirements.txt` 패키지마다 import 이름으로 `git grep`(줄 앞 공백 포함 — 함수 안 import도), importlib·Dockerfile·CI·설정 확인,
+FastAPI 업로드(python-multipart)·BitsAndBytesConfig(bitsandbytes)처럼 간접으로 쓰는 것은 남김. 이미지 안 `du`로 패키지별 크기.
+**수정·구현**: 백엔드 13개 삭제(xgboost·catboost·scikit-learn·pandas·matplotlib·seaborn·lightgbm·neo4j-graphrag·langchain 2·ollama·torchvision·torchaudio),
+Dockerfile GUI 라이브러리 6개·폰트 캐시 단계 삭제, CI의 같은 목록과 shapely 삭제, 프론트 `@google/generative-ai`·`@types/navermaps`·`package-lock.json` 삭제.
+**검증**: 새 이미지 2.36GB, pytest 1,016 통과, `pip check` 이상 없음, `main` 로드, 프론트 type-check·lint.
+**발견**: xgboost가 nvidia-nccl-cu12(417MB)를 끌고 와 CPU 이미지에 GPU 라이브러리가 들어 있었다. LangGraph는 원래 설치돼 있지 않았다.
+
 ## 2026-12-09 — 실험·측정 큐(exp_queue)
 **작업 내용**: mova 리랭커·기사 보강 실험에서 CPU 임베딩과 리랭커 측정을 같이 돌려 둘 다 느려지고 지연 수치가 흐려졌다(16→24초).
 사용자 지시: 테스트는 자원이 겹치면 하나씩, 안 겹치면 같이, 다음 작업은 예약해 바로 이어서.
