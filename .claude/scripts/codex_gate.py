@@ -55,15 +55,24 @@ SCHEMA = {
             "items": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["file", "line", "summary"],
-                "properties": {"file": {"type": "string"}, "line": {"type": "integer"}, "summary": {"type": "string"}},
+                "required": ["file", "line", "summary", "kind"],
+                "properties": {"file": {"type": "string"}, "line": {"type": "integer"}, "summary": {"type": "string"},
+                               "kind": {"type": "string", "enum": ["security", "bug", "rare"]}},
             },
         },
     },
 }
 PROMPT = """저장소의 변경을 코드 리뷰한다. 대상 diff는 파일 {diff}에 있다. 필요하면 저장소 코드를 읽어 확인한다. 파일은 고치지 않는다.
 실제 동작을 깨는 버그·보안 문제·회귀만 지적한다. 취향과 사소한 스타일은 지적하지 않는다.
+운영 전제: 개인 노트북 한 대에서 백엔드 파드 하나·DB 하나로 돌고, 운영자는 개발자 한 명, 방문자는 적다.
+이 전제에서 일어나지 않는 것(파드 여러 개, 악의적인 운영자·관리자 설정 실수, 인위적으로 맞춘 타이밍, 시계 되감기처럼
+현실적인 계기가 없는 경우, 이미 막혀 있는 경로를 한 겹 더 막기)은 지적하지 않는다. 보안은 이 전제로 거르지 않는다 —
+외부 사용자가 닿을 수 있는 인증·권한·비밀값·입력 검증 문제는 드물어 보여도 지적한다.
+각 지적의 kind: security = 보안 문제, bug = 위 전제에서 평소 사용·운영 중 실제로 일어나는 오동작·데이터 손실·배포/CI 깨짐,
+rare = 드물지만 현실적인 장애 대비(재시작·중간 종료·디스크 가득·타임아웃·실제 사용자가 만들 수 있는 동시 요청).
 문제가 없으면 verdict를 OK, 있으면 ISSUES로 하고 findings에 적는다."""
+# 같은 변경 줄기(작업 폴더)에서 이 회차부터는 security·bug만 막고 rare는 기록만 하고 통과시킨다(12-08 사용자, ADR-0040).
+LENIENT_FROM_ROUND = 10
 
 
 def git(repo, *args) -> str:
@@ -361,9 +370,24 @@ def review() -> int:
         print(f"Codex 실행 실패(종료 코드 {run.returncode}): {run.stderr[-500:]}")
         return 2
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    rounds = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-dir"), "codex-rounds")  # 작업 폴더마다 따로
+    this_round = (len(rounds.read_text().split()) if rounds.exists() else 0) + 1  # 회차마다 한 줄 덧붙여 센다
     if result["verdict"] != "OK":
-        return 1
+        # kind가 빠지거나 지적 없이 ISSUES면 막는 쪽으로
+        blocking = [f for f in result["findings"] if f.get("kind") != "rare"] or not result["findings"]
+        if this_round < LENIENT_FROM_ROUND or blocking:
+            try:
+                with rounds.open("a") as file:  # 덮어쓰지 않아 쓰기가 실패해도 지난 회차가 남는다
+                    file.write("x\n")
+            except OSError as error:
+                print(f"회차 기록 실패: {error}")
+                return 2
+            print(f"[{this_round}회차] " + (f"{LENIENT_FROM_ROUND}회차부터는 security·bug만 막는다."
+                                           if this_round < LENIENT_FROM_ROUND else "security·bug 지적이 있어 막는다."))
+            return 1
+        print(f"[{this_round}회차] rare 지적만 남아 통과(기록만, 고치지 않아도 됨).")
     record(repo, "codex-approved", diff_key(reviewed))
+    rounds.unlink(missing_ok=True)  # 승인 기록에 실패하면 회차를 남긴다
     return 0
 
 

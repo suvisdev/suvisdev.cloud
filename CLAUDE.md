@@ -265,7 +265,7 @@ kubectl -n suvisdev get pods   # 상태 확인. 상세: k8s/README.md
   사용자가 커밋을 원하지 않은 작업은 제외한다.
   1. `verification-before-completion`으로 실제 검증한다. 실패하면 고친다.
   2. 워크로그와 결정이 있으면 ADR을 갱신하고 `git add` 후 `python3 .claude/scripts/codex_gate.py review`를 실행한다(오래 걸리므로 백그라운드).
-  3. 지적은 코드로 확인해 고치고 다시 리뷰받는다. 사용자에게 묻지 않고 OK까지 반복한다(11-06 사용자 지시). **보고는 Codex가 답이 없을 때와 변경 완료 때만 한다.**
+  3. 지적은 코드로 확인해 고치고 다시 리뷰받는다. 사용자에게 묻지 않고 관문이 승인할 때까지(review 종료 코드 0) 반복한다(11-06 사용자 지시). 10회차부터는 관문이 보안·버그(`kind` security·bug)만 막고 드문 경우(rare)만 남으면 승인한다 — 넘어간 지적은 워크로그에 적는다(ADR-0040). **보고는 Codex가 답이 없을 때와 변경 완료 때만 한다.**
   4. 커밋·푸시·`gh pr create` 후 `gh pr checks <번호> --watch`. CI 실패도 고쳐서 2번부터 다시 한다.
   5. `gh pr merge <번호> --merge --match-head-commit <SHA>`로 머지하고(다른 명령과 잇지 않는다) 끝에 결과만 짧게 보고한다.
 - **머지 보류.** main 머지 = 운영 자동 배포(backend-deploy)이므로 **사용자 작업이 먼저 필요한 PR은 머지하지 않고 알린다** — 새 환경 변수(`.env`·Secret),
