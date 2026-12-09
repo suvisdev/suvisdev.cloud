@@ -2,7 +2,8 @@
 
 Usage (suvisdev 폴더에서):
   # 파드 안(datasets/는 hostPath). 지킬 사본은 datasets/{suvisjk,arda}_jekyll(gitignore)에 복사해 둔다.
-  python scripts/ingest_portfolio_docs.py datasets/portfolio_corpus datasets/suvisjk_jekyll --reset
+  # 프로필 원본은 git의 datasets/portfolio_corpus, 운영 색인은 배포가 맞춘 사본 datasets/portfolio_profile을 읽는다.
+  python scripts/ingest_portfolio_docs.py datasets/portfolio_profile datasets/suvisjk_jekyll --sync
   python scripts/ingest_portfolio_docs.py datasets/arda_jekyll --ref-prefix arda
   --reset                   시작 전 기존 source='portfolio_doc' 로우 전부 삭제(재색인 시 권장 — 청크 수가
                             줄어든 파일의 잔여 청크가 남지 않게).
@@ -57,6 +58,9 @@ _H1 = re.compile(r"^#\s+(.+)$", re.M)
 _FENCE_LINE = re.compile(r"^[^\S\n]*(?:(?:>|[*+-]|\d+[.)])[^\S\n]*)*(`{3,}|~{3,})")
 
 
+_QUOTE_PREFIX = re.compile(r"[ \t>]*")
+
+
 class UnclosedCommentError(ValueError):
     """닫지 않은 `<!--` — 어디까지 비공개인지 모르니 문서를 고칠 때까지 그 문서의 색인을 내린다."""
 
@@ -98,10 +102,19 @@ def _drop_private(text: str) -> str:
             raise UnclosedCommentError(f"{line}번째 줄의 <!-- 를 닫는 --> 가 없다")
         pos = close + 3
         cuts.append((start, pos))
-    comment_spans = list(cuts)
+    # 파서에는 주석을 지운 글을 준다 — 주석 안 펜스 표시가 코드 경계를 흔들지 않게. 줄바꿈과 각 줄 앞 인용 표식·들여쓰기는
+    # 남겨 줄 번호와 블록 구조(인용문·목록 안 코드 블록)를 그대로 둔다
+    masked, last = [], 0
+    for start, end in cuts:
+        rest = text[start:end].split("\n")[1:]
+        masked.append(
+            text[last:start] + "".join("\n" + _QUOTE_PREFIX.match(x).group(0) for x in rest)
+        )
+        last = end
+    plain = "".join(masked) + text[last:]
     code_lines: set[int] = set()
     html_blocks: list[tuple[int, int]] = []
-    for token in MarkdownIt("commonmark").parse(text):
+    for token in MarkdownIt("commonmark").parse(plain):
         if token.type in ("fence", "code_block", "html_block") and token.map:
             first, end = token.map
             cuts.append((offsets[first], offsets[end]))
@@ -109,13 +122,27 @@ def _drop_private(text: str) -> str:
                 html_blocks.append((first, end))
             else:
                 code_lines.update(range(first, end))
-    # 주석 밖에서 펜스처럼 보이는 줄을 파서가 코드로 읽지 않았으면 어디까지가 코드인지 파서와 눈이 다르다 — 경계를
+    # 원문으로 읽어도 코드 줄이 같아야 한다 — 다르면(주석이 펜스 줄에 붙은 경우 등) 주석을 지운 쪽이 맞는지 알 수 없다
+    raw_code = {
+        n
+        for token in MarkdownIt("commonmark").parse(text)
+        if token.type in ("fence", "code_block") and token.map
+        for n in range(*token.map)
+    }
+    # 주석을 빼면 아무것도 안 남는 줄(공백·인용 표식뿐)은 색인될 내용이 없어 경계가 달라도 상관없다
+    plain_lines = plain.split("\n")
+    differ = [n for n in raw_code ^ code_lines if plain_lines[n].strip(" \t>")]
+    if differ:
+        raise AmbiguousCodeError(
+            f"{min(differ) + 1}번째 줄 근처: 주석을 빼면 코드 블록 경계가 달라진다"
+        )
+    # 펜스처럼 보이는 줄을 파서가 코드로 읽지 않았으면 어디까지가 코드인지 파서와 눈이 다르다 — 경계를
     # 추측하지 않고 그 문서를 멈춘다(닫지 않은 주석과 같게). 예외: HTML 블록(<details> 등) 안에서 같은 모양으로 열고
     # 닫혀 짝이 다 맞는 펜스 — 블록째 빠진다
     fences: dict[int, tuple[str, str, int, bool]] = {}  # 줄 → (앞부분, 문자, 길이, 뒤가 비었나)
-    for i, line in enumerate(text.split("\n")):
+    for i, line in enumerate(plain.split("\n")):
         m = _FENCE_LINE.match(line)
-        if i in code_lines or not m or any(a <= offsets[i] < b for a, b in comment_spans):
+        if i in code_lines or not m:
             continue
         run = m.group(1)
         fences[i] = (line[: m.start(1)], run[0], len(run), not line[m.end() :].strip())
@@ -237,6 +264,7 @@ PROJECT_PREFIX = "project"
 # `portfolio:project/<이름>#<번호>`가 hub_knowledge.source_ref(128자)에 들어가게 — 앞 18자, 뒤 #번호 여유 10자
 MAX_PROJECT_NAME = 100
 INBOX = _BACKEND / "datasets" / "portfolio_docs"
+INDEX_LOCK = _BACKEND / "datasets" / ".portfolio_index.lock"  # 색인을 고치는 실행끼리 잠금(main)
 COMPLETE_MARK = ".complete"  # 야간 백필이 모든 문서를 문제없이 모았을 때만 남기는 표시
 
 
@@ -282,6 +310,11 @@ async def _embedding_changed(session, embedding, keep: set[str], wanted: dict) -
 
 
 async def main(args: argparse.Namespace) -> None:
+    if not args.dry_run:
+        # 배포와 야간 백필의 색인이 겹치면 먼저 읽은 쪽이 옛 본문을 늦게 써서 남긴다 — 색인을 고치는 실행은 하나씩.
+        # 잠금은 프로세스가 끝날 때 풀린다
+        lock_fd = os.open(INDEX_LOCK, os.O_RDWR | os.O_CREAT, 0o644)
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
     if args.discover:
         # 수집 완료 표시가 없으면(마운트 누락·복사 실패) 지우지 않는다. 표시가 있는데 문서가 0개면 정말로 모두 내린
         # 것이라 프로젝트 청크를 전부 지운다 — 공개를 철회한 문서가 답변 근거로 남지 않게.
@@ -395,17 +428,22 @@ async def main(args: argparse.Namespace) -> None:
                 keep.add(ref)
             else:
                 stale.append(ref)
-        # 임베딩 모델이 바뀌었나(None: 확인 실패)
-        changed = await _embedding_changed(session, embedding, keep, wanted) if keep else False
-        if changed:
-            print("[sync] 임베딩 모델이 바뀌어 모든 청크를 다시 넣음")
-            stale += keep
-            keep.clear()
+        # 내리거나 고친 청크는 임베딩 서버를 기다리기 전에 지우고 커밋한다 — 확인 중 끊겨도 철회한 내용이 남지 않게
         if stale:
             await session.execute(
                 delete(HubKnowledgeOrm).where(HubKnowledgeOrm.source_ref.in_(stale))
             )
-        await session.commit()
+            await session.commit()
+        # 임베딩 모델이 바뀌었나(None: 확인 실패)
+        changed = await _embedding_changed(session, embedding, keep, wanted) if keep else False
+        if changed:
+            print("[sync] 임베딩 모델이 바뀌어 모든 청크를 다시 넣음")
+            await session.execute(
+                delete(HubKnowledgeOrm).where(HubKnowledgeOrm.source_ref.in_(keep))
+            )
+            await session.commit()
+            stale += keep
+            keep.clear()
         total = len(wanted) - len(keep)
         # 임베딩 서버를 못 쓰면 지우기만 반영하고 넣지 않는다 — 다른 모델 벡터가 섞이지 않게
         if changed is None:

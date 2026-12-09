@@ -192,3 +192,48 @@ def test_discover_refuses_name_longer_than_source_ref(
     with pytest.raises(SystemExit):
         ingest.discover_project_docs()
     assert len(f"portfolio:project/{'a' * 100}#9999999") <= 128
+
+
+def test_fence_marker_in_trailing_comment_stops_instead_of_guessing() -> None:
+    doc = (
+        "# 문서\n## 소개\n"
+        + "설명 " * 60
+        + "끝 <!-- 메모\n```\n-->\n\n```\nSECRET_AD=1\n```\n\n## 다음\n공개 설명 "
+        + "본문 " * 60
+    )
+    # 주석을 빼고 읽은 코드 경계가 원문과 다르다 — 어느 쪽이 맞는지 추측하지 않고 문서를 멈춘다
+    with pytest.raises(ingest.AmbiguousCodeError):
+        chunk_markdown(doc, fallback_title="x")
+
+
+def test_comment_inside_quoted_code_keeps_the_quote() -> None:
+    doc = (
+        "# 문서\n## 소개\n"
+        + "설명 " * 60
+        + "\n\n> ```\n> a <!-- 메모\n> 계속 -->\n> SECRET_AE=1\n> ```\n\n## 다음\n공개 설명 "
+        + "본문 " * 60
+    )
+    text = "\n".join(f"{t}\n{b}" for t, b in chunk_markdown(doc, fallback_title="x"))
+    assert "SECRET" not in text and "공개 설명" in text
+
+
+def test_comment_on_fence_line_stops_instead_of_guessing() -> None:
+    doc = (
+        "# 문서\n## 소개\n"
+        + "설명 " * 60
+        + "\n\n```\n``` <!-- 메모 -->\nSECRET_AF=1\n```\n\n## 다음\n공개 설명 "
+        + "본문 " * 60
+    )
+    with pytest.raises(ingest.AmbiguousCodeError):
+        chunk_markdown(doc, fallback_title="x")
+
+
+def test_indented_comment_line_alone_does_not_stop() -> None:
+    doc = (
+        "# 문서\n## 소개\n공개 설명 "
+        + "설명 " * 60
+        + "\n\n    <!-- 편집 메모 -->\n\n"
+        + "본문 " * 60
+    )
+    text = "\n".join(f"{t}\n{b}" for t, b in chunk_markdown(doc, fallback_title="x"))
+    assert "편집 메모" not in text and "공개 설명" in text

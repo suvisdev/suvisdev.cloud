@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from collections import defaultdict
 from pathlib import Path
 
@@ -31,9 +32,19 @@ from portfolio.app.use_cases.portfolio_chat_interactor import (
     TOP_K,
     rewrite_query,
 )
+from portfolio.app.use_cases.portfolio_chat_interactor import logger as interactor_logger
 from portfolio.dependencies.portfolio_chat_provider import get_portfolio_scope_llm_port
 
 _SET = Path(__file__).resolve().parents[1] / "apps" / "portfolio" / "_docs" / "retrieval_eval.jsonl"
+
+
+class _CountWarnings(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.count = 0
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.count += 1
 
 
 def _doc(source_ref: str) -> str:
@@ -45,6 +56,21 @@ async def main() -> None:
     embedding = get_hub_embedding_port()
     # 운영과 같은 다시 쓰기 모델(로컬 7.8B). PORTFOLIO_LLM_BACKEND=gemini면 None → 표식 방식(예전 결과)
     llm = get_portfolio_scope_llm_port()
+    if any(c.get("history") for c in cases):
+        # 다시 쓰기 실패는 운영처럼 조용히 예전 표식 방식으로 넘어간다 — 평가는 그 경로를 재지 않게 먼저 확인하고 멈춘다
+        if llm is None:
+            raise SystemExit(
+                "다시 쓰기 모델 없음(PORTFOLIO_LLM_BACKEND) — 멀티턴을 운영과 같은 경로로 잴 수 없다"
+            )
+        try:
+            await llm.generate("확인", system="한 단어로 답한다.")
+        except Exception as e:  # noqa: BLE001 — 어떤 실패든 멈춘다
+            raise SystemExit(
+                f"다시 쓰기 모델에 못 닿음({e}) — 올라마 주소(.env가 덮어쓰는지)를 확인"
+            ) from e
+    # 문항 도중의 다시 쓰기 실패도 예전 방식으로 조용히 넘어간다 — 경고 로그를 세어 섞인 결과는 내지 않는다
+    failures = _CountWarnings()
+    interactor_logger.addHandler(failures)
     by_kind: dict[str, list[tuple[bool, float]]] = defaultdict(list)
     async with get_session_factory()() as db:
         repo = HubKnowledgeRepository(session=db)
@@ -61,6 +87,8 @@ async def main() -> None:
             print(
                 f"{'O' if rank else 'X'} {rank or '-'} [{c['kind']}] {' → '.join([*c.get('history', []), c['q']])}{'' if query == c['q'] else f' ⇒ 검색어 {query!r}'}\n     정답 {c['relevant'][0]}… | 상위: {shown}"
             )
+    if failures.count:
+        raise SystemExit(f"다시 쓰기 실패 {failures.count}건 — 예전 방식이 섞인 결과라 내지 않는다")
     print()
     allr = [r for rs in by_kind.values() for r in rs]
     for kind, rs in [*by_kind.items(), ("전체", allr)]:

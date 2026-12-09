@@ -46,7 +46,11 @@ run backfill_taste_vectors.log scripts/backfill_taste_vectors_cli.py || rc=1
 
 # 홈 AI 채팅 프로필·개발일지·ARDA 문서(datasets 사본, 원본에서 손으로 복사): 바뀐 청크만 다시 임베딩한다.
 # 색인 거르기(주석·코드 블록)가 바뀌면 여기서 원문부터 다시 잘라 옛 청크가 바뀌고, 지우거나 이름을 바꾼 글은 빠진다(--sync)
-run ingest_portfolio_corpus.log scripts/ingest_portfolio_docs.py datasets/portfolio_corpus datasets/suvisjk_jekyll --sync || rc=1
+# 프로필은 배포(backend-deploy)가 머지된 판을 datasets/portfolio_profile(무시 대상 사본)로 맞춘다 — 없으면 이 줄은 지우지 않고 멈춘다.
+# 배포의 폴더 교체가 옮긴 직후 끊겼으면 옛 폴더를 되돌린다
+profile="$HOME/projects/suvisdev/suvisdev/datasets/portfolio_profile"
+[ -e "$profile" ] || [ ! -d "$profile.old" ] || mv -T "$profile.old" "$profile" || rc=1
+run ingest_portfolio_corpus.log scripts/ingest_portfolio_docs.py datasets/portfolio_profile datasets/suvisjk_jekyll --sync || rc=1
 run ingest_portfolio_arda.log scripts/ingest_portfolio_docs.py datasets/arda_jekyll --ref-prefix arda --sync || rc=1
 
 # 홈 AI 채팅 프로젝트 문서(2026-12-08): 각 프로젝트의 PORTFOLIO.md를 파드에 마운트된 datasets/portfolio_docs/<이름>.md로

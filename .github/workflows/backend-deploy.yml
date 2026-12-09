@@ -26,7 +26,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: [self-hosted, prod]
-    timeout-minutes: 40
+    timeout-minutes: 75  # 빌드·롤아웃(~10분) + 문서 색인 두 건(각 최대 30분) + 여유
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,7 +48,29 @@ jobs:
           dest="$HOME/.local/bin/suvisdev-nightly-backfill.sh"
           install -Dm700 k8s/backfill/nightly_backfill.sh "$dest.new" && mv -f "$dest.new" "$dest"
 
+      # 파드의 datasets는 이 체크아웃이 아니라 운영 폴더(SUVISDEV_DATA_ROOT)다 — git이 추적하는 프로필 폴더를 머지된 판과
+      # 똑같이 맞춰야(지운 파일도 지운다) 색인과 야간 백필이 읽는다(운영 폴더를 pull하기 전에도). 폴더째 없어졌으면 비운다.
+      # 운영 폴더의 git 추적 폴더(portfolio_corpus)는 건드리지 않고 무시 대상 사본 portfolio_profile에 맞춘다(pull 충돌 방지).
+      # 옆 폴더에 다 복사한 뒤 통째로 바꿔 끼운다 — 도중에 끊기면 옛 폴더가 그대로거나 폴더가 없어(야간 --sync는 없는
+      # 경로에서 지우지 않고 멈춘다) 반쯤 바뀐 사본으로 지우는 일이 없다. 실패는 잡 실패로 드러낸다(조용히 옛 판이 남지 않게
+      # — 디스크 정리 뒤 배포를 다시 돌린다). 실패하면 아래 프로필 묶음 색인도 건너뛴다
+      - name: 홈 AI 채팅 프로필 사본 맞추기
+        id: profile
+        run: |
+          src=suvisdev/datasets/portfolio_corpus
+          [ -d "$src" ] || src=$(mktemp -d)
+          dst="$SUVISDEV_DATA_ROOT/suvisdev/datasets/portfolio_profile"
+          # 지난번 교체가 옮긴 직후 끊겼으면 옛 폴더부터 되돌린다(야간 백필도 같은 일을 한다)
+          [ -e "$dst" ] || [ ! -d "$dst.old" ] || mv -T "$dst.old" "$dst"
+          rm -rf "$dst.new" "$dst.old"
+          rsync -a "$src/" "$dst.new/"
+          [ ! -e "$dst" ] || mv -T "$dst" "$dst.old"
+          mv -T "$dst.new" "$dst"
+          rm -rf "$dst.old"
+
       - name: 외부 응답 확인
+        id: external
+        if: ${{ success() || steps.profile.outcome == 'failure' }}
         run: |
           curl -fsS -o /dev/null -w 'api %{http_code}\n' --retry 10 --retry-delay 6 --retry-all-errors \
             'https://api.suvisdev.cloud/healthz'
@@ -58,16 +80,19 @@ jobs:
       # 색인 거르기(주석·코드 블록)가 바뀐 배포가 다음 야간 백필까지 옛 청크를 남기지 않게 바로 맞춘다.
       # 바뀐 청크만 다시 임베딩하므로 평소엔 확인 한 번으로 끝난다. 실패해도 배포는 끝난 것 — 야간 백필이 다시 한다
       - name: 홈 AI 채팅 문서 색인 맞추기
+        # 앞 단계 중 프로필 사본만 실패했을 때도 돈다(외부 응답 확인이 실패하면 건너뛴다 — 사본은 이미 맞춰져 야간 백필이 읽는다)
+        if: ${{ success() || (steps.profile.outcome == 'failure' && steps.external.outcome == 'success') }}
         continue-on-error: true
+        env:
+          PROFILE_OK: ${{ steps.profile.outcome == 'success' }}
         run: |  # 하나가 실패해도 다른 하나는 돈다. KUBECONFIG는 deploy.sh 안에서만 잡혀 여기로 이어지지 않는다
           export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
-          # 파드의 datasets는 이 체크아웃이 아니라 운영 폴더(SUVISDEV_DATA_ROOT)다 — git이 추적하는 프로필 폴더를 머지된 판과
-          # 똑같이 맞춰야(지운 파일도 지운다) 이 색인과 야간 백필이 읽는다(운영 폴더를 pull하기 전에도). 폴더째 없어졌으면 비운다
           rc=0
-          src=suvisdev/datasets/portfolio_corpus
-          [ -d "$src" ] || src=$(mktemp -d)
-          rsync -a --delete "$src/" "$SUVISDEV_DATA_ROOT/suvisdev/datasets/portfolio_corpus/" || rc=1
-          kubectl -n suvisdev exec deploy/backend -c backend -- timeout 1800 python scripts/ingest_portfolio_docs.py datasets/portfolio_corpus datasets/suvisjk_jekyll --sync || rc=1
+          if [ "$PROFILE_OK" = true ]; then
+            kubectl -n suvisdev exec deploy/backend -c backend -- timeout 1800 python scripts/ingest_portfolio_docs.py datasets/portfolio_profile datasets/suvisjk_jekyll --sync || rc=1
+          else
+            echo "프로필 사본 맞추기 실패 — 프로필 묶음 색인은 건너뜀"; rc=1
+          fi
           kubectl -n suvisdev exec deploy/backend -c backend -- timeout 1800 python scripts/ingest_portfolio_docs.py datasets/arda_jekyll --ref-prefix arda --sync || rc=1
           exit $rc
 
