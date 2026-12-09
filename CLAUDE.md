@@ -278,6 +278,8 @@ kubectl -n suvisdev get pods   # 상태 확인. 상세: k8s/README.md
 
 ## 주의사항
 
+- **실험·측정은 큐로 돌린다(12-09 사용자)**: 몇 분 넘는 평가·임베딩·리랭커·수집은 `python3 .claude/scripts/exp_queue.py add --res <자원> -- <명령>`으로 예약한다.
+  같은 자원은 하나씩, 겹치지 않으면 같이 돈다. 자원 이름·절차는 `.claude/rules/experiment-queue.md`.
 - **VRAM**: 노트북 RTX 4060(8GB)에 Ollama `exaone3.5:7.8b`·`2.4b`와 `lora-server`(EXAONE-3.5-2.4B, llama.cpp GGUF
   Q5_K_M, `~/llama.cpp` sm_89 빌드, 모델 경로 `~/lora_adapters/LATEST_GGUF`)가 함께 올라가 거의 꽉 찬다(11-08 실측 약 7.9/8.2GB).
   임베딩은 그래서 CPU 변형 `bge-m3-cpu`(`num_gpu 0`, `OLLAMA_EMBED_MODEL`)다. 모델 학습 전 `systemctl --user stop lora-server`,
@@ -307,6 +309,7 @@ kubectl -n suvisdev get pods   # 상태 확인. 상세: k8s/README.md
 │   ├── backend-architecture.md # suvisdev/apps·core·shared — 헥사고날·스타 토폴로지 중 import-linter로 강제되는 것
 │   ├── mova-chat.md       #   mova 채팅 인터랙터·LLM 어댑터
 │   ├── orm-columns.md     #   ORM·alembic 마이그레이션
+│   ├── experiment-queue.md #  실험·측정 큐(scripts/exp_queue.py) — 자원 겹치면 하나씩, 안 겹치면 같이
 │   ├── security/auth.md   #   라우터·프록시·세션 — require_admin, 토큰 3계층 전달
 │   └── security/pci.md    #   결제 코드가 생기면 발동 (현재 대상 파일 없음)
 └── projects/-home-a-projects-suvis/memory/   # 주제별 메모 — 자동 로드 아님
