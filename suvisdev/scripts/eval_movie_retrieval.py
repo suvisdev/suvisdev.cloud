@@ -13,6 +13,12 @@
   bm25    kiwi 형태소(명사·동사·형용사·외국어·숫자) BM25
   hybrid  두 순위를 RRF(k=60)로 합침, 각 상위 50
 
+리랭커(`--rerank 모델`, vector 방식만, 12-09): 벡터 상위 `--pool`편을 크로스 인코더(sentence-transformers,
+CPU 8스레드 또는 `--device cuda` fp16)가 질문과 "제목\n문서" 한 쌍씩 다시 채점해 순서를 바꾼다. 질문당 지연도 찍는다.
+  uv run --no-project --with numpy --with sentence-transformers --with torch \\
+    --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match \\
+    python scripts/eval_movie_retrieval.py --corpus corpus.jsonl --set mood --rerank BAAI/bge-reranker-v2-m3
+
 평가셋(`--set`):
   plot  기본. 줄거리·배우 문항(정답 영화 단위) — Hit@1·Hit@8·MRR@8
   mood  `retrieval_eval_mood.jsonl`(12-06): 운영 대화 기록의 분위기·장르 질문. 정답이 여러 편이라 세 방식(vector·
@@ -29,6 +35,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
@@ -42,6 +49,8 @@ _DOCS = Path(__file__).resolve().parents[1] / "apps" / "mova" / "_docs"
 _SETS = {
     "plot": _DOCS / "retrieval_eval_questions.jsonl",
     "mood": _DOCS / "retrieval_eval_mood.jsonl",
+    "holdout": _DOCS / "retrieval_eval_holdout.jsonl",
+    "holdout_mood": _DOCS / "retrieval_eval_holdout_mood.jsonl",  # 판정 전 — --dump로 후보 뽑기용
 }
 _K = 8
 _POOL = 50
@@ -87,7 +96,24 @@ def main() -> None:
     ap.add_argument("--embed-model", default="bge-m3-cpu")
     ap.add_argument("--set", choices=tuple(_SETS), default="plot")
     ap.add_argument("--misses", action="store_true", help="1위가 틀린 문항을 찍는다")
+    ap.add_argument(
+        "--rerank",
+        help="벡터 상위 --pool편을 다시 채점할 크로스 인코더(Hugging Face 이름) 또는 llama-server 주소"
+        "(http..., 키는 RERANKER_API_KEY)",
+    )
+    ap.add_argument(
+        "--pool",
+        type=int,
+        default=30,  # 운영 HubRagInteractor._RERANK_POOL과 같게
+        help="리랭커에 넘길 벡터 후보 수",
+    )
+    ap.add_argument("--device", default="cpu", help="리랭커 장치(cpu·cuda) — cuda면 fp16")
+    ap.add_argument(
+        "--dump", help="문항별 상위 8편(ref)을 이 jsonl에 쓴다 — 새로 올라온 영화 판정용"
+    )
     args = ap.parse_args()
+    if args.rerank and args.mode != "vector":
+        ap.error("--rerank는 --mode vector에서만 쓴다")
 
     # 운영 검색처럼 임베딩이 없는 문서는 뺀다(`embedding IS NOT NULL`).
     docs = [d for line in open(args.corpus, encoding="utf-8") if (d := json.loads(line))["emb"]]
@@ -123,12 +149,26 @@ def main() -> None:
         if "actor" in q:
             q["answers"] = by_actor[q["actor"]]
     # 코퍼스를 다시 내보냈는데 정답 영화가 빠졌으면 검색 탓이 아니다 — 재지 않고 멈춘다.
-    if empty := [q["id"] for q in questions if not q["answers"]]:
+    # 판정 전 셋(relevant가 빈 분위기 문항)은 --dump로 판정할 후보를 뽑는 데 쓴다 — 멈추지 않는다
+    unjudged_ids = {
+        q["id"] for q in questions if "relevant" in q and not q["relevant"] and not q.get("judged")
+    }
+    if unjudged := [
+        q["id"] for q in questions if "relevant" in q and not q["relevant"] and not q.get("judged")
+    ]:
+        if not args.dump:  # 판정 전 문항의 0점은 검색 실패가 아니다 — 점수표를 내지 않는다
+            sys.exit(
+                f"판정 전 문항 {len(unjudged)}개({unjudged[:5]}) — 후보를 뽑으려면 --dump 를 붙인다."
+            )
+    if empty := [q["id"] for q in questions if not q["answers"] and "relevant" not in q]:
         sys.exit(f"정답이 없는 문항: {empty[:10]} — 코퍼스에서 그 배우의 출연 표기가 사라졌다.")
     if gone := sorted({a for q in questions for a in q["answers"]} - set(refs)):
         sys.exit(f"정답 영화 {len(gone)}편이 코퍼스에 없다(삭제됐거나 임베딩 없음): {gone[:10]}")
 
     rankings: list[list[list[str]]] = [[] for _ in questions]  # 질문마다 방식별 문서 ref 순위
+    best_chunk: list[dict[str, int]] = [
+        {} for _ in questions
+    ]  # 질문마다 영화 ref → 가장 가까운 청크 번호
     runs = {args.mode: rankings}
     if args.mode == "db":
         # 대조와 검색을 한 스냅샷(REPEATABLE READ)에서 한다 — 재는 도중 들어온 행은 결과에 안 보인다.
@@ -176,13 +216,73 @@ def main() -> None:
             runs[label][i % per_run - 1].append(
                 [r[0] for r in block if 1 - float(r[1]) >= _MIN_SCORE]
             )
+    pool = max(_POOL, args.pool)  # 리랭커에 넘길 후보보다 적게 자르지 않는다
     if args.mode in ("vector", "hybrid"):
         emb = np.array([json.loads(d["emb"]) for d in docs], dtype=np.float32)
         emb /= np.linalg.norm(emb, axis=1, keepdims=True)
         q_emb = _embed([q["q"] for q in questions], args.embed_model)
         q_emb /= np.linalg.norm(q_emb, axis=1, keepdims=True)
         for i, row in enumerate(q_emb @ emb.T):
-            rankings[i].append([refs[j] for j in np.argsort(-row)[:_POOL] if row[j] >= _MIN_SCORE])
+            # 한 영화에 청크가 여럿이면(기사 청크 실험) 가장 높은 청크 하나로 친다
+            for j in np.argsort(-row):  # 영화 수가 찰 때까지(청크가 많은 영화가 자리를 먹지 않게)
+                if row[j] < _MIN_SCORE or len(best_chunk[i]) >= pool:
+                    break
+                best_chunk[i].setdefault(refs[j], j)  # 리랭커에도 그 청크를 읽힌다
+            rankings[i].append(list(best_chunk[i])[:pool])
+    if args.rerank:
+        import time
+
+        def text(i: int, ref: str) -> str:
+            d = (
+                docs[best_chunk[i][ref]]
+                if ref in best_chunk[i]
+                else next(d for d in docs if d["ref"] == ref)
+            )
+            return f"{d['title']}\n{d['content']}"
+
+        if args.rerank.startswith("http"):  # 운영처럼 llama-server(--reranking)의 /v1/rerank로
+
+            def score(query: str, texts: list[str]) -> np.ndarray:
+                req = urllib.request.Request(
+                    f"{args.rerank.rstrip('/')}/v1/rerank",
+                    data=json.dumps({"query": query, "documents": texts}).encode(),
+                    headers={"Content-Type": "application/json"}
+                    | (
+                        {"Authorization": f"Bearer {key}"}
+                        if (key := os.getenv("RERANKER_API_KEY"))
+                        else {}
+                    ),
+                )
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    out = np.zeros(len(texts))
+                    for item in json.loads(r.read())["results"]:
+                        out[item["index"]] = item["relevance_score"]
+                    return out
+        else:
+            import torch
+            from sentence_transformers import CrossEncoder
+
+            torch.set_num_threads(8)  # 운영 파드와 CPU를 나눠 쓴다(16코어)
+            model = CrossEncoder(args.rerank, max_length=512, device=args.device)
+            if args.device == "cuda":
+                model.model.half()
+
+            def score(query: str, texts: list[str]) -> np.ndarray:
+                return model.predict([(query, t) for t in texts], batch_size=16)
+
+        took = []
+        for i, q in enumerate(questions):
+            cand = rankings[i][0][: args.pool]
+            if not cand:  # 하한을 넘는 후보가 없으면 빈 결과 그대로(서버는 빈 목록에 400)
+                continue
+            start = time.perf_counter()
+            scores = score(q["q"], [text(i, r) for r in cand])
+            took.append(time.perf_counter() - start)
+            rankings[i][0] = [cand[j] for j in np.argsort(-scores)]
+        if took:
+            print(
+                f"rerank {args.rerank} pool {args.pool}: 질문당 중앙 {np.median(took):.2f}초, 최대 {max(took):.2f}초"
+            )
     if args.mode in ("bm25", "hybrid"):
         from kiwipiepy import Kiwi
         from rank_bm25 import BM25Okapi
@@ -195,10 +295,12 @@ def main() -> None:
         bm25 = BM25Okapi([words(f"{d['title']}\n{d['content']}") for d in docs])
         for i, q in enumerate(questions):
             scores = bm25.get_scores(words(q["q"]))
-            rankings[i].append([refs[j] for j in np.argsort(-scores)[:_POOL] if scores[j] > 0])
+            hits = (refs[j] for j in np.argsort(-scores) if scores[j] > 0)
+            rankings[i].append(list(dict.fromkeys(hits))[:_POOL])  # 청크 여럿인 영화는 한 번만
 
+    dumped: list[dict] = []
     for label, ranked in runs.items():
-        stats: dict[str, list[tuple[float, float, float, float]]] = defaultdict(list)
+        stats: dict[str, list[tuple[float, ...]]] = defaultdict(list)
         for q, ranks in zip(questions, ranked, strict=True):
             top = (ranks[0] if len(ranks) == 1 else _rrf(ranks))[:_K]
             answers = set(q["answers"])
@@ -209,6 +311,17 @@ def main() -> None:
                 0.0 if first is None else 1 / (first + 1),
                 sum(ref in answers for ref in top) / _K,  # P@8 — 정답이 여러 편인 mood 셋에서 본다
             )
+            # judged: 판정한 영화 전부(관련·무관) — 판정 비율과, 판정 안 된 영화를 빼고 본 P@8
+            if "judged" in q:
+                judged = [ref for ref in top if ref in set(q["judged"]) | answers]
+                row += (
+                    len(judged) / _K,
+                    sum(ref in answers for ref in judged) / max(1, len(judged)),
+                )
+            if args.dump:
+                dumped.append({"id": q["id"], "top": top})
+            if q["id"] in unjudged_ids:  # 판정 전 문항은 후보만 뽑고 점수에 넣지 않는다
+                continue
             stats[q["type"]].append(row)
             stats["전체"].append(row)
             if args.misses and first != 0:
@@ -218,10 +331,20 @@ def main() -> None:
                 )
 
         print(f"mode={label} 문서 {len(docs)}편")
-        print(f"{'유형':10} {'문항':>4} {'Hit@1':>7} {'Hit@8':>7} {'MRR@8':>7} {'P@8':>7}")
+        print(
+            f"{'유형':10} {'문항':>4} {'Hit@1':>7} {'Hit@8':>7} {'MRR@8':>7} {'P@8':>7}"
+            f" {'판정@8':>7} {'판정P@8':>7}"
+        )
+        if unjudged_ids:
+            print(f"판정 전 {len(unjudged_ids)}문항은 점수에서 뺐다(--dump에만 들어감)")
         for name, rows in stats.items():
-            h1, h8, mrr, p8 = (sum(col) / len(rows) for col in zip(*rows, strict=True))
-            print(f"{name:10} {len(rows):>4} {h1:>7.3f} {h8:>7.3f} {mrr:>7.3f} {p8:>7.3f}")
+            if len({len(r) for r in rows}) > 1:  # 판정 칸이 문항마다 다르면 앞 네 칸만
+                rows = [r[:4] for r in rows]
+            cols = [sum(col) / len(rows) for col in zip(*rows, strict=True)]
+            print(f"{name:10} {len(rows):>4} " + " ".join(f"{c:>7.3f}" for c in cols))
+    if args.dump:
+        with open(args.dump, "w", encoding="utf-8") as f:
+            f.writelines(json.dumps(d, ensure_ascii=False) + "\n" for d in dumped)
 
 
 if __name__ == "__main__":

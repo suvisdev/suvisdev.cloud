@@ -17,7 +17,8 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
         hub_knowledge (허브 ontology, pgvector)  source="mova_movie", source_ref=movie_id
 
 [검색]  사용자 발화 → 이해 단계 refined_query(없으면 원문) → 싫은 장르 제거
-          → 임베딩 → 코사인 정확 정렬 top 8 → 유사도 0.15 미만 버림
+          → 임베딩 → 코사인 정확 정렬 top 30 → 유사도 0.15 미만 버림
+          → 리랭커(bge-reranker-v2-m3)가 "제목\n문서"를 다시 채점 → top 8  (RERANKER_URL 없으면·실패하면 벡터 top 8)
 
 [증강]  벡터 결과에 DB 정보(연도·장르·줄거리·투표 수) 채움 → 연도 조건 재검증
           → 태그 실매칭과 합치기(태그 앞 최대 10 + 벡터 보충, 최대 16)
@@ -46,13 +47,14 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 
 | 항목 | 지금 | 근거 |
 |---|---|---|
-| 방식 | 순수 벡터 검색 하나(BM25·하이브리드·리랭커 없음) | 하이브리드 보류 — RUNLOG "결정 (2026-12-06)" |
+| 방식 | 벡터 검색 → 리랭커(크로스 인코더 BAAI/bge-reranker-v2-m3, GGUF Q8, llama-server `--reranking` 노트북 GPU `:8220`). BM25·하이브리드 없음 | 리랭커 RUNLOG "리랭커 실험 (2026-12-09)", 하이브리드 보류 "결정 (2026-12-06)" |
 | 정렬 | 코사인 **정확 정렬**: `ORDER BY distance + 0`으로 HNSW 색인을 일부러 안 탄다(약 16ms) | HNSW 기본 탐색 폭 40이 출처 필터 뒤 정답을 놓침(MRR@8 0.567 → 0.601, 12-03) |
-| k | 8 | `market_chat_interactor._reply_recommend` |
+| k | 벡터 30편(리랭커 있을 때) → 다시 채점 → 8 | `hub_rag_interactor._RERANK_POOL`, `market_chat_interactor._reply_recommend` |
+| 리랭커 장애 | 실패하면 벡터 순서로 계속(검색은 안 멈춤). `RERANKER_URL` 비면 끔 | `HubRagInteractor._rerank`, `ontology/dependencies/hub_rag_provider.py` |
 | 하한 | 유사도 0.15 미만 버림 — 임베딩 모델이 바뀌어 벡터 공간이 어긋나면 0건 → 태그 검색으로 폴백 | 08-07 사고(`hub_rag_interactor.py` 주석) |
 | 검색어 | 이해 단계의 `refined_query`(없으면 원문), 싫다고 한 장르는 지운다 | — |
 
-- 위치: `HubRagInteractor.search_movies` → `HubKnowledgeRepository.search`(`ontology/adapter/outbound/repositories/hub_knowledge_repository.py`).
+- 위치: `HubRagInteractor.search_movies` → `HubKnowledgeRepository.search` → `RerankPort`(`ontology/adapter/outbound/llm/llama_rerank_adapter.py`)(`ontology/adapter/outbound/repositories/hub_knowledge_repository.py`).
 - 순차 스캔이라 문서 수에 비례해 느려진다. 수만 편이 되면 색인 + 탐색 폭 조정으로 돌아간다.
 
 ## 4. 증강(후보 만들기)
@@ -72,10 +74,12 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 
 ## 6. 평가
 
-| 평가 | 무엇을 재나 | 지금 운영(12-07 v3 형식) |
+| 평가 | 무엇을 재나 | 벡터만 → 리랭커(12-09) |
 |---|---|---|
-| 줄거리 58문항 `retrieval_eval_questions.jsonl` | 제목을 기억 못 하는 질문 → 정답 1편, MRR@8 | 0.863 |
-| 분위기 31문항 `retrieval_eval_mood.jsonl` | 운영 대화 기록·합성 질문, 사람 판정, P@8 | 0.609 |
+| 줄거리 58문항 `retrieval_eval_questions.jsonl` | 제목을 기억 못 하는 질문(모델이 줄거리 보고 씀) → 정답 1편, MRR@8 | 0.863 → 0.983 |
+| 분위기 32문항 `retrieval_eval_mood.jsonl` | 운영 대화 기록·합성 질문, 판정(`judged`에 판정한 영화 전부), P@8 | 0.613 → 0.656 |
+| 나중 평가 50문항 `retrieval_eval_holdout.jsonl` | 사람 말투(오타·반말·디테일·잘못 기억) 제목 찾기, MRR@8 — 방식 고를 때 안 보고 마지막에만 | 0.640 → 0.718 |
+| 추상 질문 30문항 `retrieval_eval_holdout_mood.jsonl` | 감정·상황·분위기 질문(기준만, 판정 전) | — |
 | 배우 37문항 | 참고값(운영은 태그 경로가 맡음) | 0.135 |
 | 채팅 회귀 하네스 `eval_chat_queries.py`·`eval_chat_multiturn.py` | RAG 변경이 채팅 전체를 망치지 않았는지(안전망) | 단일턴 28/28, 멀티턴 18/20 |
 
@@ -88,13 +92,15 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 |---|---|---|
 | 하이브리드(BM25 + 벡터, RRF) | 줄거리 질문 MRR 0.60 → 0.81, 분위기는 0.529 대 0.510 | 보류(12-06) |
 | 포스터 이미지 검색(다국어 CLIP) | 영어 질문일 때 분위기 P@8 0.663, 한국어 그대로는 이득 없음 | 번역 단계 여부 사용자 결정 대기 |
-| 리랭커(cross-encoder) | 아직 안 잼 | 후보 |
-| 데이터 보강 | "인생이 몰카인 영화"(트루먼 쇼)는 줄거리에 설정이 없어 어떤 방식도 못 찾음 | 후보 |
+| 데이터 보강 | 디테일(팽이·배구공·대사)·설정(트루먼 쇼)이 문서에 없어 리랭커도 못 찾음. 기사 요약 원문 덧붙이기(A)는 줄거리 0.863→0.813·분위기 0.613→0.547로 나빠짐(RUNLOG 12-09) | 정리된 요약 칸·별도 청크 후보 |
+| 분위기 질문 | 리랭커로 소폭 개선(0.656), 문서에 '느낌' 말이 없음 | 방법 고민 중(사용자) |
+| 요즘 말투(MZ) | 아직 안 잼 | 다음 측정 |
 | 임베딩 문장에서 제목 빼기·뒤로 | 제목 낱말 편향(09-23) | 후보 |
 
 ## 변경 이력
 
 | 날짜 | 바뀐 것 | 근거 |
 |---|---|---|
+| 2026-12-09 | 리랭커 추가(벡터 30 → bge-reranker-v2-m3 → 8, `RERANKER_URL`), 평가셋에 나중 평가 50·추상 30·분위기 `judged` | RUNLOG 12-09 |
 | 2026-12-07 | 문서 시작. 문서 형식을 `movie_rag_content()` 하나로, 줄거리 맨 앞·출연 크레딧 순(#383, 운영 재색인 완료) | RUNLOG 12-07 |
 | 2026-12-03 | HNSW → 정확 정렬(`+ 0`) | RUNLOG r3 |

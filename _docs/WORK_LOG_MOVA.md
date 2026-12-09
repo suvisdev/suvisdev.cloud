@@ -28,6 +28,17 @@
 
 ---
 
+## 2026-12-09 — 영화 검색 리랭커, 평가셋 보강, 기사 덧붙이기 실험
+**작업 내용**: 임베딩 시각화 페이지, 리랭커 후보 4개 오프라인 측정(GPU fp16·GGUF), 나중 평가 50문항(말투·측면 변형)·추상 30문항(판정 전) 추가,
+분위기 평가셋에 판정 151건·`judged` 칸, 네이버 뉴스 요약을 문서에 덧붙이는 A판 측정(B판 별도 청크는 측정 중).
+**수정·구현**: `RerankPort`·`LlamaRerankAdapter`(llama-server /v1/rerank), `HubRagInteractor.search_movies`가 리랭커가 있으면 벡터 30편을 다시 채점해 8편,
+실패하면 벡터 순서. `RERANKER_URL`·`RERANKER_API_KEY`(`.env.example`), 유저 서비스 `k8s/reranker/mova-reranker.service`, k8s/README "검색 리랭커".
+`eval_movie_retrieval.py`에 `--rerank`·`--pool`·`--device`·`--dump`, holdout 세트, 판정@8.
+**결과**: bge-reranker-v2-m3 GGUF — 줄거리 0.863→0.983, 분위기 0.613→0.656, 나중 평가 0.640→0.718, 0.46초. CPU는 질문당 16~24초라 GPU 상주 전제. A판은 0.813·0.547로 나빠짐.
+**오류·막힌 점**: HF 캐시 잠금 파일이 root 소유 → HF_HOME 따로. torch 최신판이 드라이버(CUDA 12.6)보다 새로워 GPU 못 봄 → torch 2.6.0+cu124. 네이버 블로그 API 401(권한 없음) → 뉴스만.
+CPU 작업을 겹쳐 돌려 지연 수치가 흐려짐 → 실험 큐(ADR-0041, 별도 PR).
+**산출물**: 위 파일, `MOVA_RETRIEVAL_RUNLOG.md` "리랭커 실험 (2026-12-09)", `MOVA_RAG_ARCHITECTURE.md` 검색 절.
+
 ## 2026-12-07 — mova 주제를 RAG로 좁힘·RAG 아키텍처 문서
 
 ### 작업 내용

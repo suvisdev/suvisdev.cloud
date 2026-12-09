@@ -305,6 +305,9 @@ def test_stop_shuts_apps_before_db_and_db_before_docker(monkeypatch):
         lap.index("scale", "deploy/cloudflared", "deploy/backend", "--replicas=0"),
         lap.index("compose", "stop"),  # Arda
         lap.index("docker", "stop", "-t", "60", "suvisdev-db-1", "suvisdev-redis-1"),
+        lap.index(
+            "disable", "mova-reranker"
+        ),  # 리랭커는 뒤 단계가 실패해도 GPU 를 놓게 먼저
         lap.calls.index(["sudo", "-n", oa.SERVER_SWITCH, "off"]),  # k3s·Ollama·도커
         lap.index("disable", "lora-server"),
     ]
@@ -383,6 +386,7 @@ def test_start_brings_db_up_before_apps(monkeypatch):
         lap.calls.index(["sudo", "-n", oa.SERVER_SWITCH, "on"]),
         lap.index("docker", "start", "suvisdev-db-1", "suvisdev-redis-1"),
         lap.index("enable", "lora-server", "actions-runner"),
+        lap.index("enable", "mova-reranker"),
         lap.index("scale", "deploy/cloudflared", "--replicas=1"),
         lap.index("compose", "up"),
     ]
