@@ -131,6 +131,7 @@ cache/
 # ARDA(Seuk-Team/jekyll) 지킬 문서 사본 — 홈 AI 채팅 색인용. 원본은 GitHub 저장소(09-28)
 datasets/arda_jekyll/
 datasets/suvisjk_jekyll/
+datasets/portfolio_docs/
 # 에디터 리뷰 스케줄러 상태(실패 쿨다운·마지막 주기) — 파드가 hostPath로 씀(09-28)
 datasets/editor_reviews_state.json
 
@@ -139,3 +140,8 @@ apps/gildle/data/node_elevation.json
 
 # 월별 건물 그늘 표(2026-09-29, 배치 산출물 ~20MB×12) — 노트북 로컬·hostPath 전용
 apps/gildle/data/shade_scores_[0-1][0-9].json
+
+# 홈 AI 채팅 근거 문서(2026-12-08, 사용자) — 상세하게 쓰되 git에는 올리지 않는다. 노트북 메인 폴더에만 두고
+# 야간 백필이 datasets/portfolio_docs/로 복사해 허브에 넣는다(ADR-0037). 백업은 ~/backups(백필이 함께 복사).
+_docs/PORTFOLIO.md
+apps/*/_docs/PORTFOLIO.md

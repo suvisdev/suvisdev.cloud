@@ -41,10 +41,33 @@ jobs:
       - name: 배포
         run: ./k8s/deploy.sh --external-db --build
 
+      # 야간 백필 타이머는 저장소가 아니라 설치한 사본을 돌린다(k8s/README "야간 백필") — 머지된 판으로 바꿔 둔다.
+      # 러너가 운영 사용자(suteagy)로 돌아 같은 홈에 쓴다. 단위 파일(.service·.timer)이 바뀌면 손으로 다시 설치한다
+      - name: 야간 백필 스크립트 사본 갱신
+        run: |  # 임시 파일에 다 쓴 뒤 이름을 바꿔 끼운다 — 복사가 끊겨도 기존 사본이 남게
+          dest="$HOME/.local/bin/suvisdev-nightly-backfill.sh"
+          install -Dm700 k8s/backfill/nightly_backfill.sh "$dest.new" && mv -f "$dest.new" "$dest"
+
       - name: 외부 응답 확인
         run: |
           curl -fsS -o /dev/null -w 'api %{http_code}\n' --retry 10 --retry-delay 6 --retry-all-errors \
             'https://api.suvisdev.cloud/healthz'
           curl -fsS -o /dev/null -w 'auth %{http_code}\n' --retry 10 --retry-delay 6 --retry-all-errors \
             'https://auth.suvisdev.cloud/.well-known/jwks.json'
+
+      # 색인 거르기(주석·코드 블록)가 바뀐 배포가 다음 야간 백필까지 옛 청크를 남기지 않게 바로 맞춘다.
+      # 바뀐 청크만 다시 임베딩하므로 평소엔 확인 한 번으로 끝난다. 실패해도 배포는 끝난 것 — 야간 백필이 다시 한다
+      - name: 홈 AI 채팅 문서 색인 맞추기
+        continue-on-error: true
+        run: |  # 하나가 실패해도 다른 하나는 돈다. KUBECONFIG는 deploy.sh 안에서만 잡혀 여기로 이어지지 않는다
+          export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
+          # 파드의 datasets는 이 체크아웃이 아니라 운영 폴더(SUVISDEV_DATA_ROOT)다 — git이 추적하는 프로필 폴더를 머지된 판과
+          # 똑같이 맞춰야(지운 파일도 지운다) 이 색인과 야간 백필이 읽는다(운영 폴더를 pull하기 전에도). 폴더째 없어졌으면 비운다
+          rc=0
+          src=suvisdev/datasets/portfolio_corpus
+          [ -d "$src" ] || src=$(mktemp -d)
+          rsync -a --delete "$src/" "$SUVISDEV_DATA_ROOT/suvisdev/datasets/portfolio_corpus/" || rc=1
+          kubectl -n suvisdev exec deploy/backend -c backend -- timeout 1800 python scripts/ingest_portfolio_docs.py datasets/portfolio_corpus datasets/suvisjk_jekyll --sync || rc=1
+          kubectl -n suvisdev exec deploy/backend -c backend -- timeout 1800 python scripts/ingest_portfolio_docs.py datasets/arda_jekyll --ref-prefix arda --sync || rc=1
+          exit $rc
 

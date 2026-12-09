@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { PortfolioChatTurn } from "@/lib/portfolio-api"
@@ -43,7 +43,7 @@ export function PortfolioChatPanel({ messages, loading, error }: PortfolioChatPa
         {loading && (
           <div className="flex items-center gap-2 text-sm text-neutral-500">
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-            Suvisdev가 답변을 준비하고 있어요…
+            <LoadingStage />
           </div>
         )}
         {error && <p className="text-sm text-red-600 dark:text-red-400">{error}</p>}
@@ -51,4 +51,22 @@ export function PortfolioChatPanel({ messages, loading, error }: PortfolioChatPa
       </div>
     </section>
   )
+}
+
+// 답을 한 번에 받으므로(스트리밍 안 함) 실제 단계가 아니라 지난 시간으로 대략의 단계를 보여 준다.
+// 검색어 다시 쓰기·검색은 1~2초, 7.8B 답변이 그 뒤 몇 초 걸린다(운영 실측 기준으로 조정).
+const STAGES: [number, string][] = [
+  [0, "질문을 이해하는 중…"],
+  [1500, "관련 자료를 찾는 중…"],
+  [3500, "답변을 쓰는 중…"],
+  [9000, "조금만 더 기다려 주세요…"],
+]
+
+function LoadingStage() {
+  const [stage, setStage] = useState(0)
+  useEffect(() => {
+    const timers = STAGES.slice(1).map(([ms], i) => setTimeout(() => setStage(i + 1), ms))
+    return () => timers.forEach(clearTimeout)
+  }, [])
+  return <span>{STAGES[stage][1]}</span>
 }

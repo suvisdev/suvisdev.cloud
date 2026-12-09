@@ -57,10 +57,13 @@ AI 비서로, 이름은 진수택의 '수'와 아이언맨의 AI 비서 자비�
 본뜬 것이든 모두 범위 밖입니다(예: "이 코드 버그 고쳐줘", "FastAPI 로그인 코드 보여줘", "이 사이트처럼 폴더 구조 짜줘" → "[범위밖]"). \
 진수택의 프로젝트가 어떤 기술·구조로 만들어졌는지 설명해 달라는 질문은 범위 안입니다.
 1. [자료]에 있는 내용만 근거로 답합니다. 자료에 없으면 "자료에서 찾지 못했다"고 말하고 지어내지 않습니다.
-2. 개인정보는 이름·학력·경력·기술처럼 자료에 공개된 것만 말합니다. 전화번호·이메일·주소·생년월일은 답하지 않고 "사이트의 Contact 페이지를 참고해 달라"고 안내합니다.
+2. 개인정보는 이름·학력·경력·기술처럼 자료에 공개된 것만 말합니다. 전화번호·이메일·주소·생년월일은 답하지 않고 "사이트의 Contact 페이지를 참고해 달라"고 안내합니다. \
+보안 구현의 세부(비밀번호 저장·암호화 방식과 그 수치, 비밀값·키, 서버·네트워크·방화벽 설정, 요청 제한 수치, 취약점의 구체적 내용)는 [자료]에 있어도 직접 물어봐도 말하지 않고 "보안 관련 세부 내용은 공개하지 않는다"고만 답합니다. 어떤 문제를 겪고 어떻게 개선했는지는 세부 수치 없이 말해도 됩니다.
 3. 한국어 존댓말로 3~5문장 이내로 간결하게 답합니다. 필요하면 짧은 목록을 씁니다.
 4. 자료 제목이나 출처를 답에 붙이지 않습니다.
-5. 서식은 **굵게**, 글머리 목록(- ), 번호 목록(1. ), 링크([이름](URL))만 씁니다. 표·제목(#)·코드 블록·이미지는 쓰지 않습니다."""
+5. 서식은 **굵게**, 글머리 목록(- ), 번호 목록(1. ), 링크([이름](URL))만 씁니다. 표·제목(#)·코드 블록·이미지는 쓰지 않습니다.
+6. 진수택 프로젝트의 실제 코드(소스 코드·코드 조각·함수 본문·설정 파일 내용)는 [자료]에 있어도 보여 주지 않습니다. \
+"코드 보여줘", "그 함수 그대로 알려줘" 같은 요청에는 "실제 코드는 공개하지 않는다"고 안내하고, 어떤 구조·방식으로 만들었는지만 말로 설명합니다."""
 
 
 # 범위 판단은 답하기 전에 짧은 호출로 따로 한다. 자료 6~8청크(약 3천 토큰)가 붙은 답변 호출 안의 규칙 0은
@@ -94,6 +97,50 @@ def _retrieval_query(message: str, history: Sequence[PortfolioChatTurn]) -> str:
     return f"{last_user} {message}" if last_user else message
 
 
+# 검색어 다시 쓰기(12-08): 이어 묻는 질문은 주제가 빠진다("쿠모니지는 뭐야" → "어려웠던 점은?"). 위 표식은
+# 지시어가 있을 때만 앞 질문을 붙여 이런 질문을 놓쳤다. 대화가 있으면 로컬 7.8B가 앞 대화 없이도 통하는 검색어로
+# 바꾸고, 실패하면 표식 방식으로 돌아간다. 답변 프롬프트의 [질문]은 원문 그대로 둔다 — 검색어만 바뀐다.
+REWRITE_SYSTEM_PROMPT = """당신은 검색어 작성기입니다. [질문]을 앞 대화 없이도 뜻이 통하는 짧은 검색어로 바꿉니다.
+규칙:
+- [질문]의 낱말을 그대로 살리고, 빠진 주제(프로젝트·사람 이름)만 [대화]의 마지막 주제에서 가져와 앞에 붙입니다.
+- 이름은 [대화]에 적힌 그대로 씁니다. 줄이거나 다른 말로 바꾸지 않습니다.
+- [질문]에 새 이름이 있으면 그 이름이 주제입니다. [대화]의 옛 주제를 붙이지 않습니다.
+- 설명·답·추측·따옴표 없이 검색어 한 줄만 출력합니다. 20자 안팎으로 짧게 씁니다.
+예(평가셋과 겹치지 않게 고른 예시):
+[대화] 블로그는 어떻게 만들었어 / [질문] 언제부터 썼어? → 블로그 언제부터 썼어
+[대화] 날씨 앱 프로젝트 소개해줘 / [질문] 그거 테스트는 어떻게 했어 → 날씨 앱 프로젝트 테스트는 어떻게 했어
+[대화] 블로그 기술 스택 알려줘 / [질문] 날씨 앱은? → 날씨 앱 기술 스택
+[대화] 블로그는 뭐야 / [질문] 경력이 어떻게 돼 → 경력이 어떻게 돼"""
+_REWRITE_MAX_CHARS = 200
+
+
+def build_rewrite_prompt(history: Sequence[PortfolioChatTurn], message: str) -> str:
+    turns = "\n".join(f"사용자: {t.content}" for t in history if t.role == "user")
+    return f"[대화]\n{turns}\n\n[질문]\n{message}"
+
+
+async def rewrite_query(
+    llm: HubLlmPort | None, message: str, history: Sequence[PortfolioChatTurn]
+) -> str:
+    """검색에 쓸 질의. 앞 사용자 질문이 없거나 모델이 없거나 실패·이상한 출력이면 `_retrieval_query`로."""
+    if llm is None or not any(t.role == "user" for t in history):
+        return _retrieval_query(message, history)
+    try:
+        out = await llm.generate(
+            build_rewrite_prompt(history[-MAX_HISTORY_TURNS:], message),
+            system=REWRITE_SYSTEM_PROMPT,
+        )
+    except Exception as e:  # noqa: BLE001 — 덧붙인 단계라 어떤 실패든 예전 검색어로 간다
+        logger.warning("[PortfolioChat] 검색어 다시 쓰기 실패, 표식 방식으로: %s", e)
+        return _retrieval_query(message, history)
+    line = next((ln.strip().strip("\"'") for ln in out.splitlines() if ln.strip()), "")
+    if not line or len(line) > _REWRITE_MAX_CHARS:
+        return _retrieval_query(message, history)
+    # 원문·검색어는 남기지 않는다 — 방문자가 질문에 연락처 같은 개인정보를 쓸 수 있다
+    logger.info("[PortfolioChat] 검색어 다시 씀(%d자 → %d자)", len(message), len(line))
+    return line
+
+
 def build_scope_prompt(history: Sequence[PortfolioChatTurn], message: str) -> str:
     turns = "\n".join(f"{'사용자' if t.role == 'user' else 'AI'}: {t.content}" for t in history)
     return f"[대화]\n{turns or '(없음)'}\n\n[질문]\n{message}"
@@ -123,9 +170,12 @@ class PortfolioChatInteractor(PortfolioChatUseCase):
 
     async def chat(self, command: PortfolioChatCommand) -> PortfolioChatAnswerDto:
         history = command.history[-MAX_HISTORY_TURNS:]
-        vector = await self._embedding.embed(_retrieval_query(command.message, command.history))
-        raw_hits = await self._repository.search(vector, k=TOP_K, source=SOURCE)
-        hits = [h for h in raw_hits if h.score >= MIN_HIT_SCORE]
+        query = await rewrite_query(self._scope_llm, command.message, command.history)
+        vector = await self._embedding.embed(query)
+        raw_hits = await self._repository.hybrid_search(
+            vector, query, k=TOP_K, source=SOURCE, min_score=MIN_HIT_SCORE
+        )
+        hits = list(raw_hits)
         if hits:
             have = {h.source_ref for h in hits}
             profile = await self._repository.search(
