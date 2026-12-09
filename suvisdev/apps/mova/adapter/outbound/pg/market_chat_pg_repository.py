@@ -14,6 +14,7 @@ from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRecommen
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema
 from mova.adapter.outbound.orm.market_chat_orm import MovaChat
 from mova.adapter.outbound.orm.market_picks_orm import MovaPick
+from mova.adapter.outbound.orm.market_query_traces_orm import MovaQueryTrace
 from mova.adapter.outbound.orm.market_reviews_orm import MovaReview
 from mova.adapter.outbound.orm.market_user_actions_orm import (
     ACTION_WATCHED,
@@ -506,6 +507,39 @@ class ChatPgRepository(ChatRepositoryPort):
         await self._session.commit()
         logger.debug("[ChatPgRepository] saved chat_id=%d", chat_id)
         return chat_id
+
+    async def save_query_trace(
+        self,
+        *,
+        chat_id: int | None,
+        conversation_id: int | None,
+        user_id: int | None,
+        raw_message: str,
+        context: list[dict[str, str]],
+        final_query: str,
+        understander: str,
+        top_refs: list[str],
+        top_score: float | None,
+    ) -> None:
+        self._session.add(
+            MovaQueryTrace(
+                chat_id=chat_id,
+                conversation_id=conversation_id,
+                user_id=user_id,
+                raw_message=raw_message,
+                context=context,
+                final_query=final_query,
+                understander=understander,
+                top_refs=top_refs,
+                top_score=top_score,
+            )
+        )
+        try:
+            await self._session.commit()
+        except Exception:
+            # 호출부가 예외를 삼킨다 — 롤백 없이 두면 같은 세션의 대화 저장까지 도미노로 깨진다.
+            await self._session.rollback()
+            raise
 
     async def save_picks(
         self,

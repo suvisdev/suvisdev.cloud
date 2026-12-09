@@ -364,6 +364,19 @@ def pick_from_choice_list(
     return (matched[0], track) if len(matched) == 1 else None
 
 
+# 검색 기록(mova_query_traces)에 남길 최근 대화 — 이해 단계 어댑터의 입력 규칙(최근 4턴·턴당 160자)과 같게 둬서
+# 내보낸 학습 파일이 운영 입력과 같은 모양이 되게 한다(exaone_chat_understanding_adapter._HISTORY_*).
+_TRACE_HISTORY_TURNS = 4
+_TRACE_HISTORY_CHARS = 160
+
+
+def _trace_context(history: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [
+        {"role": m["role"], "content": m["content"][:_TRACE_HISTORY_CHARS]}
+        for m in history[-_TRACE_HISTORY_TURNS:]
+    ]
+
+
 def _cosine(a: list[float], b: list[float]) -> float:
     """0벡터·차원 불일치는 0.0 반환 — 재정렬에서 그 rec만 뒤로 밀려남."""
     if len(a) != len(b):
@@ -455,6 +468,7 @@ class ChatInteractor(ChatUseCase):
             request.conversation_id,
             request.send_source,
         )
+        request._original_message = request.message  # 아래 치환 뒤에도 검색 기록엔 원문을 남긴다
         # -2. 서수 지시어("두번째꺼")를 직전 추천 카드 제목으로 치환 — 이후 모든 경로가 제목을 본다.
         rewritten = resolve_ordinal_reference(request.message, request.history_dicts())
         if rewritten:
@@ -662,6 +676,21 @@ class ChatInteractor(ChatUseCase):
         else:
             hits = await catalog_task
             past_intents, nickname, preferred_genres = [], None, []
+        # 검색 기록(검색어 만들기 모델 학습 데이터) — chat.id를 알아야 해서 저장은 save_chat 뒤에 한다.
+        # 로그인 회원만 남긴다. 비로그인 기록은 회원·스레드와 연결이 안 돼 탈퇴·대화 삭제로 지울 수 없고
+        # (세션이 만료된 회원의 이전 대화가 본문에 실려 올 수 있다), 대화를 빼고 남기면 앞 턴을 가리키는
+        # 발화("두 번째 거랑 비슷한")가 맥락 없이 학습 데이터에 들어간다.
+        query_trace: dict[str, Any] | None = None
+        if request.user_id:
+            query_trace = {
+                "user_id": request.user_id,
+                "raw_message": request.original_message,  # 치환 전 사용자 원문(학습 입력)
+                "context": _trace_context(request.history_dicts()),
+                "final_query": rag_query,
+                "understander": "rule",  # 지금 검색어는 extract_intent(규칙)가 만든다
+                "top_refs": [h.source_ref for h in hits],
+                "top_score": hits[0].score if hits else None,
+            }
 
         search_wider = None  # RAG(semantic) 경로에는 풀 확장 재검색이 없다
         must = intent["search_filters"].get("must") or {}
@@ -840,6 +869,7 @@ class ChatInteractor(ChatUseCase):
             nickname=nickname,
             preferred_genres=preferred_genres,
             already_shown_slugs=already_shown_slugs,
+            query_trace=query_trace,
         )
 
     async def _finish_recommend(
@@ -853,6 +883,7 @@ class ChatInteractor(ChatUseCase):
         nickname: str | None,
         preferred_genres: list[str],
         already_shown_slugs: set[str],
+        query_trace: dict[str, Any] | None = None,
     ) -> ChatResponseDto:
         """후보 목록 → LLM 픽 → 취향 재정렬 → 저장 → 응답. 조건 추천(`_reply_recommend`)과
         취향·유사 추천(`_reply_personal_recommend`)이 공유한다(2026-09-29 분리)."""
@@ -894,7 +925,6 @@ class ChatInteractor(ChatUseCase):
             recommendations=recs,
             batch_at=batch_at,
         )
-
         logger.info(
             "[ChatInteractor] trace=%s chat_id=%d intent=%s reply_chars=%d recs=%d",
             trace_id,
@@ -961,6 +991,20 @@ class ChatInteractor(ChatUseCase):
                 ],
             },
         )
+        if query_trace is not None:
+            # 같은 DB 세션이라 위 저장들 뒤에 순차로 — 대화 스레드 번호를 알아야 해서 대화 턴 저장 다음에 한다.
+            # 기록은 부가 기능이라 실패해도 응답은 나간다(리포지토리가 롤백까지 하고 올린다).
+            # 예외 문자열은 남기지 않는다 — DB 오류 메시지에 원문·최근 대화(바인딩 값)가 들어 있을 수 있다.
+            try:
+                await self._repo.save_query_trace(
+                    chat_id=chat_id, conversation_id=conversation_id, **query_trace
+                )
+            except Exception as e:
+                logger.warning(
+                    "[ChatInteractor] trace=%s 검색 기록 저장 실패(응답은 계속) | %s",
+                    trace_id,
+                    type(e).__name__,
+                )
         return ChatResponseDto(
             chat_id=chat_id,
             reply=reply,
