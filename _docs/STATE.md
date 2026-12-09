@@ -4,9 +4,10 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 끝난 일은 한 줄로 줄이거나 지우고(상세는 `WORK_LOG_<앱>.md`), 긴 백로그는 `SUVIS_ADMIN_MULTIAGENT_PROGRESS.md`에 둔다.
 30줄 안팎으로 유지한다. 코드를 바꾼 PR은 이 파일도 고쳐야 머지된다(`codex_gate.py`).
 
-마지막 갱신: 2026-12-08
+마지막 갱신: 2026-12-09
 
 ## 진행 중
+- 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
 - **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
   이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.
 - 공통 11-28 보안 체크리스트(충식님 자료): 백업 타이머·머리글·CORS·dispatch 제한 #358 배포·타이머 설치 완료. Redis 비밀번호 #359 배포 완료 — 파드는 app 사용자로 붙고 무인증은 NOAUTH(11-29 확인).
