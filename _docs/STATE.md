@@ -4,7 +4,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 끝난 일은 한 줄로 줄이거나 지우고(상세는 `WORK_LOG_<앱>.md`), 긴 백로그는 `SUVIS_ADMIN_MULTIAGENT_PROGRESS.md`에 둔다.
 30줄 안팎으로 유지한다. 코드를 바꾼 PR은 이 파일도 고쳐야 머지된다(`codex_gate.py`).
 
-마지막 갱신: 2026-12-09(저녁)
+마지막 갱신: 2026-12-09(밤)
 
 ## 진행 중
 - 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
@@ -32,7 +32,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 
 ## 사용자 답·작업 대기
 - mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
-- mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).
+- mova 12-09 검색 기록 `mova_query_traces`(ADR-0043): Codex 11회차 승인, 마이그레이션이라 머지 보류 — 운영 `alembic upgrade head` → 머지 → 야간 백필 사본 재설치(사용자).
 - mova 12-09 색인 보강 시범(Haiku 99편, 근거 대조 + Sonnet 판정): 8문항 P@8 0.266 → 0.359(판정까지 거르면 0.328) — 모델(Haiku?)·판정 정책·48문항(약 500편)으로 넓히기 사용자 결정 대기. 말투 평가 282문항: 줄임말·장황이 원문보다 11~13% 낮음 → 이해 모델에 검색어 칸 시험(7.8B CPU라 느림, 시작 여부 대기).
 - 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
 - 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.
