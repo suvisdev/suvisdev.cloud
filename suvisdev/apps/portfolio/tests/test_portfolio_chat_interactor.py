@@ -21,9 +21,11 @@ from portfolio.app.dtos.portfolio_chat_dto import (  # noqa: E402
 from portfolio.app.use_cases.portfolio_chat_interactor import (  # noqa: E402
     NO_CONTEXT_REPLY,
     OUT_OF_SCOPE_REPLY,
+    REWRITE_SYSTEM_PROMPT,
     SCOPE_SYSTEM_PROMPT,
     SYSTEM_PROMPT,
     PortfolioChatInteractor,
+    rewrite_query,
 )
 
 
@@ -53,8 +55,15 @@ def _interactor(
         rows = [h for h in hits if ref_prefix is None or h.source_ref.startswith(ref_prefix)]
         return sorted(rows, key=lambda h: -h.score)[:k]
 
+    async def hybrid_search(
+        vector: list[float], query: str, *, k: int, source: str, min_score: float = 0.0
+    ) -> list[HubKnowledgeHitDto]:
+        rows = await search(vector, k=len(hits), source=source)
+        return [h for h in rows if h.score >= min_score][:k]
+
     repo = AsyncMock()
     repo.search.side_effect = search
+    repo.hybrid_search.side_effect = hybrid_search
     embedding = AsyncMock()
     embedding.embed.return_value = [0.1] * 1024
     interactor = PortfolioChatInteractor(
@@ -68,7 +77,7 @@ class RetrievalQueryTests(unittest.IsolatedAsyncioTestCase):
 
     async def _embedded_query(self, message: str, history: tuple[PortfolioChatTurn, ...]) -> str:
         repo = AsyncMock()
-        repo.search.return_value = []  # 히트 0 → LLM 미호출, embed 호출 인자만 검증
+        repo.hybrid_search.return_value = []  # 히트 0 → LLM 미호출, embed 호출 인자만 검증
         embedding = AsyncMock()
         embedding.embed.return_value = [0.1] * 1024
         interactor = PortfolioChatInteractor(repository=repo, embedding=embedding, llm=_FakeLlm())
@@ -96,6 +105,58 @@ class RetrievalQueryTests(unittest.IsolatedAsyncioTestCase):
     async def test_followup_without_history_uses_message_only(self) -> None:
         q = await self._embedded_query("그거 누가 만들었어?", ())
         self.assertEqual(q, "그거 누가 만들었어?")
+
+
+class _ScriptedLlm(HubLlmPort):
+    """시스템 프롬프트별로 정해 둔 답을 돌려준다(없으면 "범위안"·"답변")."""
+
+    def __init__(self, rewrite: str | Exception) -> None:
+        self.rewrite = rewrite
+        self.calls: list[tuple[str, str | None]] = []
+
+    async def generate(self, prompt: str, *, system: str | None = None) -> str:
+        self.calls.append((prompt, system))
+        if system == REWRITE_SYSTEM_PROMPT:
+            if isinstance(self.rewrite, Exception):
+                raise self.rewrite
+            return self.rewrite
+        return "범위안" if system == SCOPE_SYSTEM_PROMPT else "답변"
+
+
+_KUMO = (PortfolioChatTurn(role="user", content="쿠모니지는 뭐야"),)
+
+
+class RewriteQueryTests(unittest.IsolatedAsyncioTestCase):
+    """검색어 다시 쓰기 — 대화가 있으면 모델이 쓴 검색어로, 실패·이상한 출력이면 표식 방식으로."""
+
+    async def test_uses_model_rewrite_with_history(self) -> None:
+        llm = _ScriptedLlm("  쿠모니지 어려웠던 점\n덧붙인 설명")
+        self.assertEqual(await rewrite_query(llm, "어려웠던 점은?", _KUMO), "쿠모니지 어려웠던 점")
+        prompt, _ = llm.calls[0]
+        self.assertIn("사용자: 쿠모니지는 뭐야", prompt)
+
+    async def test_no_history_or_no_model_skips_call(self) -> None:
+        llm = _ScriptedLlm("바뀐 검색어")
+        self.assertEqual(await rewrite_query(llm, "어려웠던 점은?", ()), "어려웠던 점은?")
+        self.assertEqual(llm.calls, [])
+        self.assertEqual(await rewrite_query(None, "어려웠던 점은?", _KUMO), "어려웠던 점은?")
+
+    async def test_failure_or_bad_output_falls_back_to_marker_rule(self) -> None:
+        for out in (RuntimeError("timeout"), "   ", "가" * 201):
+            llm = _ScriptedLlm(out)
+            # 표식 방식: 지시어("그거")가 있으면 앞 질문을 붙인다
+            self.assertEqual(
+                await rewrite_query(llm, "그거 누가 만들었어?", _KUMO),
+                "쿠모니지는 뭐야 그거 누가 만들었어?",
+            )
+
+    async def test_chat_searches_rewrite_but_answers_original(self) -> None:
+        llm = _ScriptedLlm("쿠모니지 어려웠던 점")
+        interactor, repo = _interactor([_hit("쿠모니지", "타일 게임", 0.7)], llm)
+        await interactor.chat(PortfolioChatCommand(message="어려웠던 점은?", history=_KUMO))
+        self.assertEqual(repo.hybrid_search.await_args.args[1], "쿠모니지 어려웠던 점")
+        answer_prompt, _ = llm.calls[-1]
+        self.assertTrue(answer_prompt.endswith("[질문]\n어려웠던 점은?"))
 
 
 class PortfolioChatInteractorTests(unittest.IsolatedAsyncioTestCase):
@@ -221,8 +282,7 @@ class PortfolioChatInteractorTests(unittest.IsolatedAsyncioTestCase):
         interactor, _ = _interactor([_hit("Mova", "영화", 0.7)], llm)
         history = (PortfolioChatTurn(role="user", content="mova가 뭐야?"),)
         await interactor.chat(PortfolioChatCommand(message="그거 누가 만들었어?", history=history))
-        scope_prompt, system = llm.calls[0]
-        self.assertEqual(system, SCOPE_SYSTEM_PROMPT)
+        scope_prompt, system = next(c for c in llm.calls if c[1] == SCOPE_SYSTEM_PROMPT)
         self.assertIn("사용자: mova가 뭐야?", scope_prompt)
         self.assertTrue(scope_prompt.endswith("[질문]\n그거 누가 만들었어?"))
 
@@ -261,10 +321,12 @@ class PortfolioChatInteractorTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("풀스택", prompt)
         self.assertNotIn("FastAPI", prompt)  # 프로필은 2개까지
 
-    async def test_search_uses_portfolio_source(self) -> None:
+    async def test_search_is_hybrid_on_portfolio_source(self) -> None:
         interactor, repo = _interactor([], _FakeLlm())
         await interactor.chat(PortfolioChatCommand(message="q"))
-        repo.search.assert_awaited_once_with(ANY, k=6, source="portfolio_doc")
+        repo.hybrid_search.assert_awaited_once_with(
+            ANY, "q", k=6, source="portfolio_doc", min_score=0.15
+        )
 
     async def test_profile_search_is_filtered_by_prefix(self) -> None:
         interactor, repo = _interactor([_hit("Mova", "영화", 0.7)], _FakeLlm())

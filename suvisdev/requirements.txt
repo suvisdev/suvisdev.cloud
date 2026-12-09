@@ -11,6 +11,7 @@ redis==8.0.1
 beautifulsoup4==4.15.0
 typer==0.27.0
 rich==15.0.0
+markdown-it-py==4.3.0  # ingest_portfolio_docs.py 코드 블록 제거(rich도 쓴다)
 pyyaml==6.0.3
 feedparser==6.0.12
 mwparserfromhell==0.7.2
