@@ -19,7 +19,7 @@ FAKE_CODEX = """#!/bin/sh
 for last; do :; done
 [ -n "$FAKE_DIFF_LOG" ] && cat "$(echo "$last" | grep -o '/[^ ]*change.diff')" >> "$FAKE_DIFF_LOG"
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
-printf '{"verdict":"%s","findings":[]}' "${FAKE_VERDICT:-OK}" > "$out"
+printf '{"verdict":"%s","findings":%s}' "${FAKE_VERDICT:-OK}" "${FAKE_FINDINGS:-[]}" > "$out"
 """
 FAKE_GH = """#!/bin/sh
 case "$2" in
@@ -120,6 +120,21 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.review(FAKE_VERDICT="ISSUES"), 1)
         self.assertEqual(self.review(FAKE_CODEX_FAIL="1"), 2)
         self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 1)
+
+    def test_from_round_ten_only_security_and_bug_block(self):
+        def finding(kind):
+            return json.dumps([{"file": "a.py", "line": 1, "summary": "x", "kind": kind}])
+        self.stage_change()
+        for _ in range(9):  # 1~9회차는 rare도 막는다
+            self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding("rare")), 1)
+        for kind in ("security", "bug"):  # 10회차 이후에도 보안·버그는 막는다
+            self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding(kind)), 1)
+        self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS="[]"), 1)  # 지적 없는 ISSUES도 막는다
+        self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 1)
+        self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding("rare")), 0)
+        self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 0)
+        self.stage_change("3\n")  # 승인되면 회차를 처음부터 다시 센다
+        self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding("rare")), 1)
 
     def test_docs_only_change_is_exempt_and_keeps_approval(self):
         self.stage_change("문서\n", "_docs/log.md")
