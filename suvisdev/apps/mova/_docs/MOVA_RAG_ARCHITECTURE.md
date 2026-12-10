@@ -55,6 +55,10 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 - 위치: `HubRagInteractor.search_movies` → `HubKnowledgeRepository.search`(`ontology/adapter/outbound/repositories/hub_knowledge_repository.py`).
 - 순차 스캔이라 문서 수에 비례해 느려진다. 수만 편이 되면 색인 + 탐색 폭 조정으로 돌아간다.
 
+### 검색 기록(`mova_query_traces`, 2026-12-09)
+
+추천 트랙이 허브 검색을 할 때마다 "질문 → 검색어 → 검색 결과"를 한 줄 남긴다(로그인 회원만) — 원문·최근 대화(4턴·턴당 160자)·실제 검색어(`final_query`)·검색어를 만든 쪽(`understander`, 지금은 항상 `rule` = `extract_intent` 규칙)·허브 결과 영화 id(`top_refs`)·1위 점수(`top_score`). 같은 턴의 `chat.id`를 알아야 해서 저장은 `_finish_recommend`의 `save_chat`·`save_picks` 뒤에 같은 세션으로 순차로 한다. 기록 실패는 리포지토리가 롤백하고 인터랙터가 경고 로그만 남겨 응답은 그대로 나간다. 검색 동작은 바꾸지 않는다. 사람이 `review`(correct/wrong)·`corrected_query`를 달면 `scripts/export_query_training.py`가 `review='correct' AND trained_in IS NULL`인 줄을 검색어 만들기 학습 JSONL(`system`/`prompt`/`completion`)로 내보내고, `--version`이면 `trained_in`을 채워 같은 줄을 두 번 학습하지 않게 한다. 목적은 나중에 검색어 만들기(질문 변환) 모델을 파인튜닝할 데이터를 모으는 것. 원문을 복제하므로 `chat` 줄·대화 스레드(사이드바에서 삭제)·회원(탈퇴) 중 하나라도 지워지면 기록도 함께 지운다(CASCADE). 저장 실패 로그에는 예외 종류만 남긴다. 내보내기는 있는 파일에 덮어쓰지 않는다. 표 정의는 `MOVA_ERD.md`.
+
 ## 4. 증강(후보 만들기)
 
 `market_chat_interactor._reply_recommend`. 불변식(바꾸면 안 되는 이유)은 `.claude/rules/mova-chat.md` §2가 SSOT다.
@@ -96,5 +100,6 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 
 | 날짜 | 바뀐 것 | 근거 |
 |---|---|---|
+| 2026-12-09 | 검색 기록 `mova_query_traces` + 학습 파일 내보내기(§3) — 검색 동작은 그대로 | 이 PR |
 | 2026-12-07 | 문서 시작. 문서 형식을 `movie_rag_content()` 하나로, 줄거리 맨 앞·출연 크레딧 순(#383, 운영 재색인 완료) | RUNLOG 12-07 |
 | 2026-12-03 | HNSW → 정확 정렬(`+ 0`) | RUNLOG r3 |

@@ -119,6 +119,25 @@ class ChatRepositoryPort(ABC):
         """chat 저장 → chat.id 반환. `reply`는 LLM 응답 본문(학습 자료용)."""
 
     @abstractmethod
+    async def save_query_trace(
+        self,
+        *,
+        chat_id: int | None,
+        conversation_id: int | None,
+        user_id: int | None,
+        raw_message: str,
+        context: list[dict[str, str]],
+        final_query: str,
+        understander: str,
+        top_refs: list[str],
+        top_score: float | None,
+    ) -> None:
+        """추천 검색 기록 1줄(mova_query_traces) — 검색어 만들기 모델 학습 데이터.
+
+        실패하면 세션을 롤백하고 예외를 그대로 올린다(같은 세션을 쓰는 뒤 단계가 깨지지 않게).
+        """
+
+    @abstractmethod
     async def save_picks(
         self,
         *,
