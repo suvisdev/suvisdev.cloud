@@ -28,6 +28,25 @@
 
 ---
 
+## 2026-12-10(저녁) — 노트북 멈춤 원인: Ollama 프롬프트 캐시 8GB
+
+### 작업 내용
+- 사용자 "엑사원 항시 올리면 안 될 것 같다, 너무 멈춘다" → 원인부터 확인. 7.8B는 GPU 100%인데 RAM을 약 7.3GB(익명 RSS 5.5GB + 스왑 1.8GB) 잡고 있었다.
+- 원인: Ollama 0.32.5가 띄우는 llama-server의 프롬프트 캐시 기본 상한이 8192MiB(`--cache-ram`). 로그 `cache state: 91 prompts, 7293.736 MiB (limits: 8192.000 MiB)`가 RAM 수치와 일치. 14:37부터 3~6GB로 오르내렸고 그 전은 0~200MB. 18:36~19:05 로그가 30분 비고 스왑 93%.
+- 고침: `/etc/systemd/system/ollama.service.d/cache.conf`에 `Environment="LLAMA_ARG_CACHE_RAM=512"`(사용자가 sudo로 실행, 19:17 재시작). 임시 Ollama(포트 11999, CPU 2.4B, 상한 2.5GB)로 먼저 `size limit: 512 MiB`를 확인한 뒤 건넸다.
+- 확인: 재시작 뒤 로그 `prompt cache is enabled, size limit: 512 MiB`, 7.8B 프로세스 익명 RSS 0.4GB(캐시 4건 215MiB), 여유 메모리 4.9GB → 10GB. 상주(-1m)는 그대로 둔다.
+- 메모리 여유를 늘릴 방법 제안(결정 대기): Windows RAM 31.7GB인데 `.wslconfig`가 없어 WSL은 기본 15.9GB → `memory=22GB`·`swap=8GB`, `earlyoom`, backend·auth 파드 메모리 상한.
+
+### 오류·막힌 점
+- 처음엔 `--no-mmap` 때문이라 보고 mmap으로 다시 올려 RSS가 0.2GB로 준 것을 확인했으나, 운영과 같은 요청으로 다시 올린 `--no-mmap` 프로세스도 0.2GB였다 → 줄어든 건 프로세스를 새로 띄워서였고 mmap은 원인이 아니었다. 로그의 `cache state` 줄에서 진짜 원인을 찾음.
+- `!`로 건넨 sudo 명령은 터미널이 없어 실패 → 일반 터미널에서 실행.
+- 캐시가 512MiB에서 실제로 멈추는지(뉴스 수집 몇 번 뒤)와 응답 시간 영향은 아직 안 쟀다.
+
+### 산출물
+- 서비스 파일은 저장소 밖(`/etc/systemd`). 새 서버에서 다시 넣는 줄:
+  `printf '[Service]\nEnvironment="LLAMA_ARG_CACHE_RAM=512"\n' | sudo tee /etc/systemd/system/ollama.service.d/cache.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
+  (확인: `journalctl -u ollama | grep "prompt cache is enabled"` → `size limit: 512 MiB`). `k8s/README.md`에 옮기는 것은 관문 리뷰 대상이라 다음 코드 PR에서.
+
 ## 2026-12-10 — 컴퓨터 꺼짐 조사, 방문자 추적 출처 지문
 
 ### 작업 내용
