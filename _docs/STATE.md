@@ -7,6 +7,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 마지막 갱신: 2026-12-10
 
 ## 진행 중
+- 공통 12-10: 테스트 중 노트북 멈춤 → 메모리 관문 `.claude/scripts/mem_guard.py`(이 PR, ADR-0045) — 남은 메모리 2GB 미만·압박 높으면 새 명령 거부, 무거운 명령은 `MemoryMax`+스왑 차단 필수, 도는 작업 몫을 여유에서 뺌, 큐 작업도 4GB 상한(Codex 21회차 승인). 다음: CLAUDE.md·STATE·메모리 정리(사용자 합의).
 - 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
 - **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
   이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.

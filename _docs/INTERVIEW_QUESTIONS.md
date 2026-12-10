@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-10 오후 (메모리 관문)
+
+1. 규칙 문서에 "하나씩 돌린다"가 이미 있었는데 왜 훅을 만들었나?
+<details><summary>답</summary>그 규칙은 평가 스크립트를 다룰 때만 읽히는 경로 규칙이었고, 매 세션 3만 자 가까운 문서 속 한 줄이라 놓쳤다. 같은 실수가 다시 나면 글을 늘리는 대신 구조로 막는다 — 훅은 모델이 잊어도 명령 직전에 매번 돈다.</details>
+
+2. 남은 메모리만 보지 않고 `/proc/pressure/memory`를 함께 보는 이유는?
+<details><summary>답</summary>MemAvailable은 순간값이라 캐시를 비우며 버티는 동안엔 넉넉해 보일 수 있다. PSI의 full avg10은 최근 10초 중 모든 작업이 메모리 때문에 멈춘 비율이라 "이미 버벅이는 중"을 직접 보여 준다.</details>
+
+3. 메모리 상한을 `ulimit`이 아니라 `systemd-run --scope -p MemoryMax`로 건 이유는?
+<details><summary>답</summary>cgroup 상한은 자식 프로세스까지 합쳐 세고(빌드는 여러 프로세스를 띄움), 넘으면 그 그룹만 OOM으로 죽인다. `MemorySwapMax=0`이라 스왑으로 버티며 기계 전체를 느리게 만들지도 않는다. ulimit -v는 가상 메모리라 node 같은 런타임을 엉뚱하게 죽인다.</details>
+
+4. 도커로 돌리는 테스트에는 왜 `--memory`가 따로 필요한가?
+<details><summary>답</summary>`docker run`의 컨테이너는 dockerd가 만든 cgroup에서 돌아, 명령을 띄운 셸의 scope 상한이 적용되지 않는다. 컨테이너 자체에 상한을 줘야 한다.</details>
+
+5. 기계가 위험할 때도 `ps`·`kill` 같은 명령은 통과시키는 이유는?
+<details><summary>답</summary>전부 막으면 Claude가 원인을 보거나 자기가 띄운 작업을 끌 수도 없다. 상태를 보고 끄는 명령만 열어 두어 "멈추고 정리하고 보고"는 할 수 있게 했다.</details>
+
 ## 2026-12-10 (mova 7.8B 공유, 방문자 출처 지문)
 
 1. 2.4B가 더 빠른데 mova 이해 단계를 7.8B로 바꾼 이유는?

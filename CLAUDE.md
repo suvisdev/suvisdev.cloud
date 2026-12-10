@@ -278,6 +278,10 @@ kubectl -n suvisdev get pods   # 상태 확인. 상세: k8s/README.md
 
 ## 주의사항
 
+- **노트북 메모리를 지킨다(12-10 사용자, ADR-0045)**: 노트북이 곧 운영 서버다. 무거운 작업(빌드·테스트·평가·임시 서버·크롬)은 한 번에 하나만,
+  메모리 상한(`systemd-run --user --scope -q -p MemoryMax=3G -p MemorySwapMax=0 <명령>`, 도커는 `--memory=3g --memory-swap=3g`)을 걸고 돌린다.
+  종료 코드 137(상한 초과)이 나오거나 예상 시간의 두 배를 넘기면 다음 단계로 가지 않고 멈춰서 보고한다. 프론트 운영 빌드(`next build`)는 CI에 맡긴다.
+  `.claude/scripts/mem_guard.py`(PreToolUse)가 상한 없는 무거운 명령과, 남은 메모리 2GB 미만·압박 지표 높을 때의 새 명령을 막는다.
 - **실험·측정은 큐로 돌린다(12-09 사용자)**: 몇 분 넘는 평가·임베딩·리랭커·수집은 `python3 .claude/scripts/exp_queue.py add --res <자원> -- <명령>`으로 예약한다.
   같은 자원은 하나씩, 겹치지 않으면 같이 돈다. 자원 이름·절차는 `.claude/rules/experiment-queue.md`.
 - **VRAM**: 노트북 RTX 4060(8GB)에 Ollama `exaone3.5:7.8b`·`2.4b`와 `lora-server`(EXAONE-3.5-2.4B, llama.cpp GGUF

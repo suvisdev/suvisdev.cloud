@@ -20,7 +20,10 @@ class QueueTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.dir = Path(tmp.name)
-        self.env = {**os.environ, "EXP_QUEUE_DIR": str(self.dir), "EXP_QUEUE_TICK": "0.1"}
+        # 상한·여유는 작게 고정 — 노트북의 그때 남은 메모리에 따라 테스트가 멈추지 않게
+        self.env = {**os.environ, "EXP_QUEUE_DIR": str(self.dir), "EXP_QUEUE_TICK": "0.1",
+                    "EXP_QUEUE_MEMORY_MAX": "1G", "EXP_QUEUE_MIN_AVAIL_MB": "0",
+                    "MEM_GUARD_SCOPES": str(self.dir / "scopes"), "MEM_GUARD_CONTAINERS": str(self.dir / "containers")}
 
     def add(self, res, name, seconds):
         # 시작·끝 시각을 파일에 남기는 작업
@@ -179,6 +182,101 @@ class QueueTest(unittest.TestCase):
         self.wait_empty()
         self.assertIn("코드 0", subprocess.run([sys.executable, SCRIPT, "status"], env=self.env, text=True,
                                              capture_output=True, check=True).stdout)
+
+    def test_job_runs_inside_memory_cap_with_dollar_kept(self):
+        # 상한을 넘는 작업만 죽고, 인자의 `$`는 systemd 가 바꾸지 않는다
+        env = {**self.env, "EXP_QUEUE_MEMORY_MAX": "300M"}
+        probe = f"cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max > {self.dir}/max; echo '$HOME' > {self.dir}/arg"
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "cpu", "--name", "cap", "--", "bash", "-c", probe],
+                       env=env, check=True, capture_output=True)
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "gpu", "--name", "big", "--",
+                        sys.executable, "-c", "b = bytearray(600 * 1024 * 1024)"], env=env, check=True, capture_output=True)
+        self.wait_empty()
+        self.assertEqual((self.dir / "max").read_text().strip(), str(300 * 1024 * 1024))
+        self.assertEqual((self.dir / "arg").read_text().strip(), "$HOME")
+        out = subprocess.run([sys.executable, SCRIPT, "status"], env=self.env, text=True, capture_output=True, check=True).stdout
+        self.assertRegex(out, r"big 코드 (-9|137)")
+
+    def test_running_job_reserves_its_unused_cap(self):
+        # 남은 1.5GB, 작업 상한 1GB — 자원이 달라도 첫 작업이 상한까지 쓸 몫을 남겨 두느라 둘째는 끝난 뒤에 시작
+        (self.dir / "meminfo").write_text(f"MemAvailable: {1536 * 1024} kB\n")
+        self.env["EXP_QUEUE_MEMINFO"] = str(self.dir / "meminfo")
+        self.env.pop("MEM_GUARD_SCOPES")  # 실제 큐 작업의 systemd 스코프를 읽어야 한다
+        self.add("gpu", "a", 0.6)
+        self.add("ollama-cpu", "b", 0.1)
+        self.wait_empty()
+        self.assertGreaterEqual(self.span("b")[0], self.span("a")[1])
+
+    def test_memory_cap_is_taken_from_the_reservation(self):
+        # 실행기가 떠 있는 동안 다른 상한으로 예약해도 그 작업은 예약한 상한으로 돈다
+        self.add("gpu", "a", 0.6)
+        env = {**self.env, "EXP_QUEUE_MEMORY_MAX": "700M"}
+        probe = f"cat /sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)/memory.max > {self.dir}/max"
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "cpu", "--name", "own", "--", "bash", "-c", probe],
+                       env=env, check=True, capture_output=True)
+        self.wait_empty()
+        self.assertEqual((self.dir / "max").read_text().strip(), str(700 * 1024 * 1024))
+
+    def test_running_container_holds_queue_jobs(self):
+        # 다른 곳에서 띄운 3GB 상한 컨테이너(아직 거의 안 씀) — 남은 3.5GB 중 그 몫을 빼면 1GB 작업도 못 띄운다
+        box = self.dir / "containers" / "docker-abc.scope"
+        box.mkdir(parents=True)
+        (box / "memory.max").write_text(str(3 * 1024 ** 3))
+        (box / "memory.stat").write_text("anon 0\n")
+        (self.dir / "meminfo").write_text(f"MemAvailable: {3584 * 1024} kB\n")
+        self.env["EXP_QUEUE_MEMINFO"] = str(self.dir / "meminfo")
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "cpu", "--name", "held", "--", "touch", f"{self.dir}/ran"],
+                       env=self.env, check=True, capture_output=True)
+        for _ in range(50):
+            if "메모리 부족" in ((self.dir / "events.log").read_text() if (self.dir / "events.log").exists() else ""):
+                break
+            time.sleep(0.1)
+        self.assertFalse((self.dir / "ran").exists())
+        box.joinpath("memory.max").write_text("max")  # 컨테이너가 끝남 → 이어서 돈다
+        self.wait_empty()
+        self.assertTrue((self.dir / "ran").exists())
+
+    def test_job_waiting_for_memory_does_not_block_other_resources(self):
+        # 남은 3GB: a(gpu) 실행 중, 4GB 상한 b(net)는 메모리를 기다리고, 그 뒤 200MB 상한 c(cpu)는 b를 기다리지 않고 돈다
+        (self.dir / "meminfo").write_text(f"MemAvailable: {3072 * 1024} kB\n")
+        self.env["EXP_QUEUE_MEMINFO"] = str(self.dir / "meminfo")
+        self.add("gpu", "a", 0.8)
+        env2 = {**self.env, "EXP_QUEUE_MEMORY_MAX": "4G"}
+        cmd = f"date +%s.%N > {self.dir}/b.start; date +%s.%N > {self.dir}/b.end"
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "net", "--name", "b", "--", "bash", "-c", cmd],
+                       env=env2, check=True, capture_output=True)
+        env3 = {**self.env, "EXP_QUEUE_MEMORY_MAX": "200M"}
+        cmd = f"date +%s.%N > {self.dir}/c.start; date +%s.%N > {self.dir}/c.end"
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "cpu", "--name", "c", "--", "bash", "-c", cmd],
+                       env=env3, check=True, capture_output=True)
+        for _ in range(50):
+            if (self.dir / "c.end").exists():
+                break
+            time.sleep(0.1)
+        self.assertTrue((self.dir / "c.end").exists())
+        self.assertFalse((self.dir / "b.start").exists())
+        (self.dir / "meminfo").write_text(f"MemAvailable: {8192 * 1024} kB\n")  # 메모리가 생기면 b도 돈다
+        self.wait_empty()
+        self.assertTrue((self.dir / "b.end").exists())
+
+    def test_low_memory_holds_new_jobs(self):
+        env = {**self.env, "EXP_QUEUE_MIN_AVAIL_MB": "99999999"}
+        subprocess.run([sys.executable, SCRIPT, "add", "--res", "cpu", "--name", "held", "--", "touch", f"{self.dir}/ran"],
+                       env=env, check=True, capture_output=True)
+        for _ in range(50):
+            if "메모리 부족" in ((self.dir / "events.log").read_text() if (self.dir / "events.log").exists() else ""):
+                break
+            time.sleep(0.1)
+        time.sleep(0.5)
+        self.assertFalse((self.dir / "ran").exists())
+        self.assertIn("메모리 부족", (self.dir / "events.log").read_text())
+        # 이 테스트 큐 폴더를 쓰는 실행기만 끈다(진짜 큐 실행기는 건드리지 않는다)
+        for proc in Path("/proc").glob("[0-9]*"):
+            try:
+                if f"EXP_QUEUE_DIR={self.dir}".encode() in (proc / "environ").read_bytes().split(b"\0"):
+                    os.kill(int(proc.name), 9)
+            except OSError:
+                pass
 
 
 if __name__ == "__main__":
