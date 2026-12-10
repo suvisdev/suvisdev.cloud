@@ -31,12 +31,12 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - 공통 12-07: Codex 리뷰는 코드와 지시 문서만(ADR-0034). 12-08: 리뷰 통계(지적 1,367건 중 실제 버그 4%·과한 방어 68%, 10회차 이후 실제 버그 2%) → 지시문에 운영 전제, 10회차부터 보안·버그만 막음(이 PR, ADR-0040), 쿠모니지 관문도 같게.
 
 - 공통 12-10(저녁): 노트북 멈춤 원인은 7.8B 상주가 아니라 Ollama 프롬프트 캐시(RAM 8GB까지, 실측 7.3GB) → `LLAMA_ARG_CACHE_RAM=512`(`/etc/systemd/system/ollama.service.d/cache.conf`, 설치 줄은 WORK_LOG_MAINPAGE 12-10 저녁 — `k8s/README.md`엔 다음 코드 PR에서) 뒤 0.4GB. 캐시가 512MiB에서 멈추는지·응답 시간은 아직 안 잼.
-- mova 12-10(저녁): 용어 사전 만들기로(ADR-0047) — 초안 241항목 `~/data/mova_glossary/glossary_draft.jsonl`(저장소 밖). EXAONE 7.8B vs Gemma 4 E4B 34문항: 줄임말 11 대 16, 둘 다 최신 유행어 짐작. 다음: 근거 미확보 20여 개·뜻 여럿 27개 정리, 리뷰에 나오는 말로 거르기, 이해 단계 앞에 붙이기.
+- mova 12-10(밤): 용어 사전(ADR-0047·0048) — 사전 118항목 + 사전 낱말이 있을 때만 검색어를 따로 묻는 연결을 `suvisdev-wt-glossary`(`feat/mova-term-glossary`)에 스테이징(미커밋). 짝 문항 30개: EXAONE 7.8B 유행어 뜻 4 → 17/19·원뜻 11/11, 실제 코드 18/18. 내일(12-11): 도커 테스트(어댑터 1개·오케스트레이터)·채팅 하네스·새 짝 문항 → 커밋 → Codex(한도 12-15) → PR. 자동 추가(공개 자료 두 곳 이상·뜻은 공개 자료에서만, 사용자 확정)는 미구현. 원자료 `~/data/mova_glossary/`.
 - mova 12-10: 이해 단계 7.8B로(#401 배포, ADR-0044) — mova·홈 AI·뉴스가 7.8B 한 벌(`num_ctx` 8192, 상주 -1m). 운영 단일턴 28/28·멀티턴 19/20, 응답 3.5~6.6초. 부정 조건("로맨스는 없고") 처리 방향은 사용자 결정 대기(권장: 평가 문항 → 학습 데이터).
 
 ## 사용자 답·작업 대기
 - 공통 12-10 메모리 여유: `.wslconfig`(Windows 31.7GB인데 WSL 15.9GB → `memory=22GB`·`swap=8GB`, WSL 재시작 필요)·`earlyoom`·파드 메모리 상한 — 할지 사용자 결정.
-- mova 12-10 용어 사전: 91개 뜻풀이 검수, 붙일 자리(이해 단계 앞) 확정, 젬마4 교체를 하네스로 잴지.
+- mova 12-10 용어 사전: 자동 추가에서 어드민 승인 단계를 둘지(기준 통과 후 사용자가 어드민에서 허락해야 들어감 vs 바로 들어감), 뜻풀이 검수, 젬마4 교체를 하네스로 잴지.
 - 메인 12-10 방문자 추적(`suvisdev-wt-visitor`, staged): IP 출처 지문(HMAC, IPv6 /64, 차단은 나중) 추가, Codex 7회차까지 반영, 8회차는 한도(17:01) — 승인 뒤 PR·CI, 머지는 마이그레이션 20261208_0001·`BFF_SHARED_SECRET`(.env·Vercel) 뒤.
 - mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
 - mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).
