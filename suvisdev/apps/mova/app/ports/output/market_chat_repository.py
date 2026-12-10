@@ -10,6 +10,7 @@ from mova.adapter.inbound.api.schemas.market_chat_schema import (
     MovaChatRecommendationSchema,
 )
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema
+from mova.domain.services.term_glossary import GlossaryTerm
 
 
 class ChatRepositoryPort(ABC):
@@ -128,3 +129,7 @@ class ChatRepositoryPort(ABC):
         batch_at: datetime,
     ) -> None:
         """picks 저장 (slug → movie_id 조회 포함)."""
+
+    async def approved_glossary_terms(self) -> tuple[GlossaryTerm, ...]:
+        """어드민이 승인한 용어 사전 낱말(ADR-0049). 구현하지 않은 저장소는 파일 사전만 쓴다."""
+        return ()

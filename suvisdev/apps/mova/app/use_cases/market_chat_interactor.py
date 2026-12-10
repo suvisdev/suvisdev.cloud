@@ -620,8 +620,12 @@ class ChatInteractor(ChatUseCase):
 
         return await self._reply_recommend(request, trace_id)
 
-    async def _reply_recommend(self, request: MovaChatRequest, trace_id: str) -> ChatResponseDto:
-        """추천 트랙 본문(무변경) — 의도 추출→RAG→후보→LLM→재정렬→저장."""
+    async def _reply_recommend(
+        self, request: MovaChatRequest, trace_id: str, *, search_query: str | None = None
+    ) -> ChatResponseDto:
+        """추천 트랙 본문 — 의도 추출→RAG→후보→LLM→재정렬→저장.
+        search_query 는 이해 모델이 유행어를 사전 뜻으로 풀어 쓴 검색어다(ADR-0047). 벡터 검색에만 쓰고
+        태그 키워드·저장되는 refined_query 는 발화 그대로 둔다."""
         # 1. 의도 추출 (CPU-bound → 스레드 위임). LLM 출력 포트 경유.
         # 대화 히스토리를 함께 넘겨 후속 발화("최근영화로")가 이전 조건("코미디")을
         # 삼키지 않게 한다 — 각 턴이 독립 추천이 되던 문제 대응(2026-08-14).
@@ -631,7 +635,9 @@ class ChatInteractor(ChatUseCase):
 
         # 2. RAG 시맨틱 검색(ontology Hub) + 사용자 컨텍스트 (병렬). 0건이면 기존 태그
         #    키워드 검색으로 폴백 — Hub/Ollama 임베딩 장애 시에도 채팅 자체는 계속 동작해야 한다.
-        rag_query = intent["refined_query"] or request.message
+        rag_query = search_query or intent["refined_query"] or request.message
+        if search_query:
+            logger.info("[ChatInteractor] trace=%s 사전 검색어 %r", trace_id, search_query)
         # "공포는 싫고 …" — 싫다고 한 장르는 검색어·태그 키워드에서 지우고 후보에서도 뺀다(2026-10-07).
         excluded, _ = excluded_genres(request.message)
         if excluded:
@@ -1461,7 +1467,15 @@ class ChatInteractor(ChatUseCase):
         mode, seed = personal_recommend_cue(request.message)
         if mode == "similar":
             return await self._reply_personal_recommend(request, trace_id, seed_title=seed)
-        return await self._reply_recommend(request, trace_id)
+        # 사전 검색어는 이 발화만 보고 쓴다 — 이어 묻는 발화("킬링타임용으로")에 쓰면 앞 턴 조건("코미디")이
+        # 검색어에서 빠지므로 그때는 대화를 이어받은 refined_query 를 그대로 둔다. 분류기 경로·취향 후보 없음
+        # 폴백에는 사전을 적용하지 않는다(오케스트레이터가 켜진 운영 경로만).
+        search_query = (
+            await self._orchestrator.search_query(request.message)
+            if self._orchestrator and not slots.followup
+            else None
+        )
+        return await self._reply_recommend(request, trace_id, search_query=search_query)
 
     @staticmethod
     def _condition_misread_as_title(message: str, slots: VerifiedSlots) -> bool:
