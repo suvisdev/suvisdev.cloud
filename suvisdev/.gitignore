@@ -132,6 +132,8 @@ cache/
 datasets/arda_jekyll/
 datasets/suvisjk_jekyll/
 datasets/portfolio_docs/
+# 용어 사전 후보 수집이 읽는 낱말 목록·공개 자료 근거(ADR-0049, 만드는 법 _docs/SCRIPTS_EXECUTION_GUIDE.md)
+datasets/mova_glossary/
 datasets/portfolio_profile*/
 datasets/.portfolio_index.lock
 # 에디터 리뷰 스케줄러 상태(실패 쿨다운·마지막 주기) — 파드가 hostPath로 씀(09-28)

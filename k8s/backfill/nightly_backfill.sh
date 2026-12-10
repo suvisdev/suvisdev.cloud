@@ -29,7 +29,7 @@ run() {  # $1 = 로그 파일 이름, 나머지 = 스크립트와 인자
   echo "=== $(date '+%F %T') $*" >> "$log" || { rm -f "$out"; return 1; }
   # 한 단계가 멈춰도 다음 단계는 돌게 45분에 끊는다(평소 수십 초). 파드 안의 timeout이 python 자체를 끝낸다 —
   # 바깥 kubectl만 끊으면 연결이 끊긴 뒤에도 파드에서 계속 돌아 다음 단계와 겹친다. 바깥 50분은 kubectl이 멈출 때 대비.
-  # 대기 30분 + 6단계 × 50분 + 휴식 1분 = 서비스 상한 6시간 안
+  # 대기 30분 + 7단계 × 50분 + 휴식 1분 = 서비스 상한 7시간 안
   timeout 3000 kubectl -n suvisdev exec deploy/backend -c backend -- timeout 2700 python "$@" 2>&1 | tee -a "$log" > "$out"
   local codes=("${PIPESTATUS[@]}")  # [0] 백필, [1] 로그 기록(디스크 가득 등이면 성공으로 치지 않는다)
   local ok=0
@@ -43,6 +43,8 @@ run backfill_embeddings.log scripts/backfill_movie_embeddings_cli.py --limit 950
 sleep 60  # 영화·리뷰 임베딩은 같은 Gemini 분당 한도를 쓴다 — 예전 crontab의 30분 간격 대신 1분 회복
 run backfill_review_embeddings.log scripts/backfill_review_embeddings_cli.py || rc=1
 run backfill_taste_vectors.log scripts/backfill_taste_vectors_cli.py || rc=1
+# 용어 사전 후보(ADR-0049): 최근 채팅의 모르는 말 → 공개 자료 근거와 함께 기록. 사전에는 어드민이 승인한 것만 들어간다
+run collect_glossary_candidates.log scripts/collect_glossary_candidates_cli.py || rc=1
 
 # 홈 AI 채팅 프로필·개발일지·ARDA 문서(datasets 사본, 원본에서 손으로 복사): 바뀐 청크만 다시 임베딩한다.
 # 색인 거르기(주석·코드 블록)가 바뀌면 여기서 원문부터 다시 잘라 옛 청크가 바뀌고, 지우거나 이름을 바꾼 글은 빠진다(--sync)

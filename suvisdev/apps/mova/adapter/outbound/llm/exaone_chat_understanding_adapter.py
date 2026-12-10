@@ -25,6 +25,7 @@ from mova.app.ports.output.chat_understanding_port import (
     ChatUnderstandingError,
     ChatUnderstandingPort,
 )
+from mova.domain.services.term_glossary import GlossaryTerm, find_terms, render_terms
 
 logger = logging.getLogger(__name__)
 
@@ -56,6 +57,22 @@ intent 기준:
 발화 "요즘 볼만한 코미디 추천해줘" → {"intent":"recommend","title":null,"region":null,"time":null,"chain":null,"followup":false}
 발화 "안녕" → {"intent":"general","title":null,"region":null,"time":null,"chain":null,"followup":false}"""
 
+# 사전 낱말이 든 발화를 표준어 검색어로 푸는 호출(ADR-0047). 이해 프롬프트(SYSTEM_PROMPT)에 얹지 않고 따로 묻는다 —
+# 12-10 실측: 6칸 JSON 에 "search" 칸을 얹으면 유행어를 그대로 두거나("고구마 전개 없는" 그대로) 원뜻 문장에
+# 유행어 뜻을 붙이고("고구마 캐는 → 답답하고 속 터지는 농촌") 의도 분류까지 흔들렸다. 따로 물으면 유행어 뜻 17/19·원뜻 11/11.
+# 원뜻 처리 문장과 예시는 "사이다 마시는 장면 → 통쾌한 장면" 같은 과적용을 줄였다(원뜻 9/11 → 11/11). 예시 낱말("빵")은 평가 문항에 없는 것.
+REWRITE_SYSTEM = (
+    "너는 영화 추천 서비스의 검색어 작성기다. 사용자의 말을 줄임말·신조어 없이 표준어로 풀어 "
+    "영화 검색에 쓸 한 문장으로 다시 써라. 다른 설명은 쓰지 마라."
+)
+REWRITE_PROMPT = """[참고 사전] 아래 낱말은 유행어 뜻으로 쓰였을 수도, 원래 뜻으로 쓰였을 수도 있다. 문맥에 맞는 뜻만 적용하라.
+낱말이 실제 물건·음식·행동·작품 제목을 가리키면 원뜻이다. 그때는 그 낱말을 그대로 두고 유행어 뜻을 덧붙이지 마라.
+예) '빵 터지는 영화' → 크게 웃기는 영화(유행어) / '빵 굽는 장면 나오는 영화' → 빵 굽는 장면이 나오는 영화(원뜻)
+{terms}
+
+사용자: {message}"""
+_SEARCH_CHARS = 120
+
 _NULLISH = frozenset({"", "null", "none", "없음", "없다", "미정", "n/a", "-"})
 _SCHEMA_ECHO = re.compile(r"작품명|지역명|시각|날짜 표현|또는|\|")
 _CHAINS = ("CGV", "롯데시네마", "메가박스")
@@ -71,6 +88,13 @@ def _clean_str(
         return None
     if must_appear_in is not None and not any(c in message for c in must_appear_in):
         return None
+    return v or None
+
+
+def clean_search(raw: str) -> str | None:
+    """검색어 작성 출력 → 한 줄. 모델이 덧붙인 둘째 줄(되묻기·설명)은 버린다."""
+    first = next((ln.strip() for ln in raw.splitlines() if ln.strip()), "")
+    v = first.strip("\"'“”")[:_SEARCH_CHARS]
     return v or None
 
 
@@ -133,6 +157,27 @@ class ExaoneChatUnderstandingAdapter(ChatUnderstandingPort):
             raise ChatUnderstandingError(e.detail) from e
         self._used = True  # 성공한 호출만 — 시간 초과로 끝난 모델은 되살리지 않는다(Codex 7차)
         return parse_understanding(data, message)
+
+    async def rewrite_search(
+        self, message: str, approved: tuple[GlossaryTerm, ...] = ()
+    ) -> str | None:
+        terms = find_terms(message, approved=approved)
+        if not terms:
+            return None
+        prompt = REWRITE_PROMPT.format(terms=render_terms(terms), message=message)
+        try:
+            raw = await asyncio.to_thread(
+                self._client.generate,
+                prompt,
+                system=REWRITE_SYSTEM,
+                temperature=0.0,
+                num_ctx=_NUM_CTX,
+            )
+        except OllamaClientError as e:
+            # 검색어를 못 풀어도 추천은 발화 그대로 검색해 계속한다
+            logger.warning("[Understanding] 사전 검색어 실패 → 발화 그대로 | %s", e.detail)
+            return None
+        return clean_search(raw)
 
     async def warm(self) -> None:
         """이 모델을 GPU 에 미리 올린다 — 다른 GPU 작업(뉴스 요약 7.8B)이 밀어낸 뒤 첫 채팅이 적재 4초를

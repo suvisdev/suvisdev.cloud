@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRecommendationSchema
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema
 from mova.adapter.outbound.orm.market_chat_orm import MovaChat
+from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
 from mova.adapter.outbound.orm.market_picks_orm import MovaPick
 from mova.adapter.outbound.orm.market_reviews_orm import MovaReview
 from mova.adapter.outbound.orm.market_user_actions_orm import (
@@ -27,6 +28,7 @@ from mova.adapter.outbound.orm.studio_movies_orm import ALLOWED_ORIGINAL_LANGUAG
 from mova.adapter.outbound.orm.studio_tags_orm import MovaTag
 from mova.adapter.outbound.pg.weighted_rating import weighted_rating_expr
 from mova.app.ports.output.market_chat_repository import ChatRepositoryPort
+from mova.domain.services.term_glossary import GlossaryTerm
 from mova.domain.value_objects.mood_expansion import POPULAR_GENRES
 from mova.domain.value_objects.movie_title import MovieTitle, loose_title_key
 
@@ -36,6 +38,8 @@ logger = logging.getLogger(__name__)
 # 만들어지므로 모듈 레벨에 둔다. 상세는 `_all_movie_titles` docstring.
 _TITLES_CACHE_TTL_SECONDS = 600
 _titles_cache: tuple[float, list[tuple[int, str]]] | None = None
+# 승인된 용어 사전 낱말 — 채팅마다 읽지 않게 같은 방식으로 둔다. 어드민 승인이 반영되기까지 최대 10분
+_glossary_cache: tuple[float, tuple[GlossaryTerm, ...]] | None = None
 
 
 _SUMMARY_CHARS = 60  # 프롬프트 토큰과 판단 근거의 절충 — 한 줄이면 충분하다
@@ -375,6 +379,20 @@ class ChatPgRepository(ChatRepositoryPort):
         titles = [(mid, title) for mid, title in rows if title]
         _titles_cache = (now, titles)
         return titles
+
+    async def approved_glossary_terms(self) -> tuple[GlossaryTerm, ...]:
+        global _glossary_cache  # noqa: PLW0603
+        now = time.monotonic()
+        if _glossary_cache is not None and now - _glossary_cache[0] < _TITLES_CACHE_TTL_SECONDS:
+            return _glossary_cache[1]
+        rows = await self._session.execute(
+            select(MovaGlossaryCandidate.term, MovaGlossaryCandidate.meaning).where(
+                MovaGlossaryCandidate.status == "approved"
+            )
+        )
+        terms = tuple(GlossaryTerm(term=t, meaning=m) for t, m in rows if m)
+        _glossary_cache = (now, terms)
+        return terms
 
     async def find_movie_titled_in_text(self, text: str) -> MovaSearchItemSchema | None:
         """text 안에 제목이 그대로 들어간 영화를 역방향으로 찾는다(가장 긴 제목 우선).

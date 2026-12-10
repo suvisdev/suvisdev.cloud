@@ -11,6 +11,7 @@ def __getattr__(name: str) -> APIRouter:
 
         from mova.adapter.inbound.api.v1.collections_router import collections_router
         from mova.adapter.inbound.api.v1.games_router import games_router
+        from mova.adapter.inbound.api.v1.glossary_router import glossary_router
         from mova.adapter.inbound.api.v1.import_router import import_router
         from mova.adapter.inbound.api.v1.market_chat_router import market_chat_router
         from mova.adapter.inbound.api.v1.market_conversations_router import (
@@ -51,6 +52,7 @@ def __getattr__(name: str) -> APIRouter:
         router.include_router(platform_user_taste_vector_router)
         router.include_router(collections_router)
         router.include_router(games_router)
+        router.include_router(glossary_router)
         router.include_router(upcoming_router)
         router.include_router(market_watchlist_router)
         router.include_router(mypage_router)

@@ -1,0 +1,90 @@
+"""용어 사전 후보 PgRepository — GlossaryCandidateRepositoryPort 구현체."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+
+from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
+from mova.app.dtos.glossary_candidates_dto import (
+    STATUS_NO_SOURCE,
+    STATUS_PENDING,
+    GlossaryCandidateDto,
+    GlossarySourceDto,
+    NewGlossaryCandidate,
+)
+from mova.app.ports.output.glossary_candidates_repository import GlossaryCandidateRepositoryPort
+
+
+def _to_dto(row: MovaGlossaryCandidate) -> GlossaryCandidateDto:
+    return GlossaryCandidateDto(
+        id=row.id,
+        term=row.term,
+        status=row.status,
+        meaning=row.meaning,
+        sources=tuple(
+            GlossarySourceDto(source=s["source"], meaning=s["meaning"], url=s.get("url"))
+            for s in row.sources
+        ),
+        example=row.example,
+        created_at=row.created_at,
+    )
+
+
+class GlossaryCandidatesPgRepository(GlossaryCandidateRepositoryPort):
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def list_by_status(self, status: str, *, limit: int) -> list[GlossaryCandidateDto]:
+        rows = await self._session.scalars(
+            select(MovaGlossaryCandidate)
+            .where(MovaGlossaryCandidate.status == status)
+            .order_by(MovaGlossaryCandidate.id.desc())
+            .limit(limit)
+        )
+        return [_to_dto(r) for r in rows]
+
+    async def get(self, candidate_id: int) -> GlossaryCandidateDto | None:
+        row = await self._session.get(MovaGlossaryCandidate, candidate_id)
+        return _to_dto(row) if row else None
+
+    async def decide(
+        self, candidate_id: int, status: str, meaning: str | None
+    ) -> GlossaryCandidateDto | None:
+        row = await self._session.get(MovaGlossaryCandidate, candidate_id)
+        if row is None:
+            return None
+        row.status = status
+        row.meaning = meaning
+        row.decided_at = func.now()
+        await self._session.commit()
+        await self._session.refresh(row)
+        return _to_dto(row)
+
+    async def known_terms(self) -> set[str]:
+        return set(await self._session.scalars(select(MovaGlossaryCandidate.term)))
+
+    async def add_many(self, candidates: list[NewGlossaryCandidate]) -> int:
+        if not candidates:
+            return 0
+        result = await self._session.execute(
+            pg_insert(MovaGlossaryCandidate)
+            .values(
+                [
+                    {
+                        "term": c.term,
+                        "example": c.example,
+                        "sources": [asdict(s) for s in c.sources],
+                        "status": STATUS_PENDING if c.sources else STATUS_NO_SOURCE,
+                    }
+                    for c in candidates
+                ]
+            )
+            .on_conflict_do_nothing(index_elements=["term"])
+            .returning(MovaGlossaryCandidate.id)
+        )
+        await self._session.commit()
+        return len(result.all())

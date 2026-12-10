@@ -134,6 +134,12 @@ class ChatOrchestrator:
         )
         return slots
 
+    async def search_query(self, message: str) -> str | None:
+        """추천 트랙의 벡터 검색어 — 발화에 사전 낱말(줄임말·유행어)이 있을 때만 모델이 표준어로 푼다(ADR-0047)."""
+        return await self._understanding.rewrite_search(
+            message, await self._repo.approved_glossary_terms()
+        )
+
     def _start_shadow(
         self,
         message: str,
