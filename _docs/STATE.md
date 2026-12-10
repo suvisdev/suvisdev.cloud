@@ -4,7 +4,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 끝난 일은 한 줄로 줄이거나 지우고(상세는 `WORK_LOG_<앱>.md`), 긴 백로그는 `SUVIS_ADMIN_MULTIAGENT_PROGRESS.md`에 둔다.
 30줄 안팎으로 유지한다. 코드를 바꾼 PR은 이 파일도 고쳐야 머지된다(`codex_gate.py`).
 
-마지막 갱신: 2026-12-09(저녁)
+마지막 갱신: 2026-12-10
 
 ## 진행 중
 - 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
@@ -29,9 +29,10 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - 공통 12-09: 쓰지 않는 의존성 삭제(이 PR, ADR-0042) — xgboost·catboost·sklearn·pandas·matplotlib·langchain 등 13개 + 프론트 2개·npm 잠금 파일, 이미지 5.07GB → 2.36GB.
 - 공통 12-07: Codex 리뷰는 코드와 지시 문서만(ADR-0034). 12-08: 리뷰 통계(지적 1,367건 중 실제 버그 4%·과한 방어 68%, 10회차 이후 실제 버그 2%) → 지시문에 운영 전제, 10회차부터 보안·버그만 막음(이 PR, ADR-0040), 쿠모니지 관문도 같게.
 
-- mova 12-10: 이해 단계를 7.8B로(ADR-0044) — mova·홈 AI·뉴스가 7.8B 한 벌을 같이 쓰게 `num_ctx` 8192 통일(이 PR). 머지 뒤 운영 `.env` 모델·상주 시간 변경 + `deploy.sh`. 하네스 2.4B 28/28·18/20 → 7.8B 28/28·19/20.
+- mova 12-10: 이해 단계 7.8B로(#401 배포, ADR-0044) — mova·홈 AI·뉴스가 7.8B 한 벌(`num_ctx` 8192, 상주 -1m). 운영 단일턴 28/28·멀티턴 19/20, 응답 3.5~6.6초. 부정 조건("로맨스는 없고") 처리 방향은 사용자 결정 대기(권장: 평가 문항 → 학습 데이터).
 
 ## 사용자 답·작업 대기
+- 메인 12-10 방문자 추적(`suvisdev-wt-visitor`, staged): IP 출처 지문(HMAC, IPv6 /64, 차단은 나중) 추가, Codex 7회차까지 반영, 8회차는 한도(17:01) — 승인 뒤 PR·CI, 머지는 마이그레이션 20261208_0001·`BFF_SHARED_SECRET`(.env·Vercel) 뒤.
 - mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
 - mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).
 - mova 12-09 색인 보강 시범(Haiku 99편, 근거 대조 + Sonnet 판정): 8문항 P@8 0.266 → 0.359(판정까지 거르면 0.328) — 모델(Haiku?)·판정 정책·48문항(약 500편)으로 넓히기 사용자 결정 대기. 말투 평가 282문항: 줄임말·장황이 원문보다 11~13% 낮음 → 이해 모델에 검색어 칸 시험(7.8B CPU라 느림, 시작 여부 대기).
