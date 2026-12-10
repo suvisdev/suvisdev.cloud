@@ -36,7 +36,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 
 ## 사용자 답·작업 대기
 - 공통 12-10 메모리 여유: `.wslconfig`(Windows 31.7GB인데 WSL 15.9GB → `memory=22GB`·`swap=8GB`, WSL 재시작 필요)·`earlyoom`·파드 메모리 상한 — 할지 사용자 결정.
-- mova 12-10 용어 사전: 자동 추가에서 어드민 승인 단계를 둘지(기준 통과 후 사용자가 어드민에서 허락해야 들어감 vs 바로 들어감), 뜻풀이 검수, 젬마4 교체를 하네스로 잴지.
+- mova 12-10 용어 사전 자동 추가(ADR-0049, `suvisdev-wt-glossary`): 어드민 승인 단계·밤마다 낱말 목록 대조·근거 한 곳이면 승인 가능으로 구현(후보 테이블·어드민 API·`/admin/glossary`·야간 수집). 백엔드 검증 끝(테스트 547·mypy·임시 DB에서 수집 → 승인 → 채팅 반영). 남은 것: 프론트 타입 검사·린트·화면 캡처, Codex(한도 12-15), 머지는 마이그레이션 `20261210_0001` 뒤(사용자) + 야간 백필 단위 파일 재설치(상한 7h). 뜻풀이 검수·젬마4 교체를 하네스로 잴지는 사용자 결정 대기.
 - 메인 12-10 방문자 추적(`suvisdev-wt-visitor`, staged): IP 출처 지문(HMAC, IPv6 /64, 차단은 나중) 추가, Codex 7회차까지 반영, 8회차는 한도(17:01) — 승인 뒤 PR·CI, 머지는 마이그레이션 20261208_0001·`BFF_SHARED_SECRET`(.env·Vercel) 뒤.
 - mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
 - mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).
