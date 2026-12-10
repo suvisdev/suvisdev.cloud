@@ -53,7 +53,7 @@ class GateTest(unittest.TestCase):
         self.git("config", "user.email", "t@example.com")
         self.git("config", "user.name", "t")
         self.git("checkout", "-q", "-b", "main")
-        self.write("a.py", "1\n")
+        self.write("payment/a.py", "1\n")
         self.git("add", ".")
         self.git("commit", "-qm", "init")
         self.git("push", "-q", "origin", "main")
@@ -92,7 +92,7 @@ class GateTest(unittest.TestCase):
         output = self.hook(env, hook_event_name="PreToolUse", tool_name="Bash", tool_input={"command": command})
         return output["hookSpecificOutput"]["permissionDecisionReason"] if output else None
 
-    def stage_change(self, text="2\n", name="a.py"):
+    def stage_change(self, text="2\n", name="payment/a.py"):
         self.write(name, text)
         self.git("add", ".")
 
@@ -111,8 +111,8 @@ class GateTest(unittest.TestCase):
     def test_every_commit_form_checks_what_is_really_committed(self):
         self.stage_change()
         self.review()
-        self.write("a.py", "unreviewed\n")
-        for args in (["commit", "-qam", "x"], ["commit", "-q", "a.py", "-m", "x"], ["commit", "-q", "--only", "a.py", "-m", "x"]):
+        self.write("payment/a.py", "unreviewed\n")
+        for args in (["commit", "-qam", "x"], ["commit", "-q", "payment/a.py", "-m", "x"], ["commit", "-q", "--only", "payment/a.py", "-m", "x"]):
             self.assertEqual(self.try_git(*args).returncode, 1, args)
 
     def test_codex_issues_or_failure_do_not_approve(self):
@@ -123,7 +123,7 @@ class GateTest(unittest.TestCase):
 
     def test_from_round_ten_only_security_and_bug_block(self):
         def finding(kind):
-            return json.dumps([{"file": "a.py", "line": 1, "summary": "x", "kind": kind}])
+            return json.dumps([{"file": "payment/a.py", "line": 1, "summary": "x", "kind": kind}])
         self.stage_change()
         for _ in range(9):  # 1~9회차는 rare도 막는다
             self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding("rare")), 1)
@@ -135,6 +135,59 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 0)
         self.stage_change("3\n")  # 승인되면 회차를 처음부터 다시 센다
         self.assertEqual(self.review(FAKE_VERDICT="ISSUES", FAKE_FINDINGS=finding("rare")), 1)
+
+    def test_only_risky_paths_need_review(self):
+        # 일반 코드·문서·CLAUDE.md·SPEC 은 승인 없이 커밋된다(ADR-0046)
+        for name in ("app/x.py", "CLAUDE.md", "_docs/SPEC.md", "suvisdev/apps/mova/domain/y.py", "x/_docs/data.sql"):
+            self.write(name, "1\n")
+            self.git("add", ".")
+            self.assertEqual(self.try_git("commit", "-qm", name).returncode, 0, name)
+        # 위험 경로는 승인이 필요하다 — 그 안의 .md 는 빼고
+        for name in ("k8s/deploy.sh", "suvisdev/alembic/versions/1.py", "suvisdev/shared/security/t.py",
+                     "suvisdev/apps/mova/adapter/inbound/api/r.py", ".github/workflows/ci.yml", "suvisdev/Dockerfile",
+                     "suvisdev/apps/mova/adapter/outbound/pg/movie_orm.py", "suvis/proxy.ts", "suvisdev/main.py",
+                     "suvis/lib/auth-bff.ts", "suvisdev/apps/mova/dependencies/require_auth.py", "suvis/next.config.mjs"):
+            self.write(name, "1\n")
+            self.git("add", ".")
+            self.assertEqual(self.try_git("commit", "-qm", name).returncode, 1, name)
+            self.git("reset", "-q", "HEAD", "--", name)
+            (self.repo / name).unlink()
+        self.write("k8s/README.md", "문서\n")
+        self.git("add", ".")
+        self.assertEqual(self.try_git("commit", "-qm", "doc").returncode, 0)
+
+    def test_review_sees_only_risky_diff(self):
+        log = self.root / "diff.log"
+        self.write("app/x.py", "일반\n")
+        self.stage_change("2\n")
+        self.review(FAKE_DIFF_LOG=str(log))
+        self.assertIn("payment/a.py", log.read_text())
+        self.assertNotIn("app/x.py", log.read_text())
+
+    def fallback(self):
+        return subprocess.run([sys.executable, str(GATE), "approve-fallback"], cwd=self.repo, text=True,
+                              capture_output=True, env=self.env).returncode
+
+    def test_fallback_approves_only_the_change_codex_did_not_answer(self):
+        self.stage_change()
+        self.assertEqual(self.fallback(), 1)  # Codex 를 먼저 불러 봐야 한다
+        self.assertEqual(self.review(FAKE_CODEX_FAIL="1"), 2)
+        self.stage_change("3\n")  # 고치면 그 변경은 Codex 에 다시
+        self.assertEqual(self.fallback(), 1)
+        self.assertEqual(self.review(FAKE_CODEX_FAIL="1"), 2)
+        self.assertEqual(self.fallback(), 0)
+        self.assertEqual(self.try_git("commit", "-qm", "x").returncode, 0)
+
+    def test_codex_issues_are_not_fallback_material(self):
+        self.stage_change()
+        self.assertEqual(self.review(FAKE_VERDICT="ISSUES"), 1)
+        self.assertEqual(self.fallback(), 1)
+        self.assertEqual(self.review(FAKE_CODEX_FAIL="1"), 2)  # 지적을 받은 뒤 한도에 걸려도
+        self.assertEqual(self.fallback(), 1)
+        self.stage_change("3\n")  # 실패가 먼저고 한도가 풀려 지적을 받아도
+        self.assertEqual(self.review(FAKE_CODEX_FAIL="1"), 2)
+        self.assertEqual(self.review(FAKE_VERDICT="ISSUES"), 1)
+        self.assertEqual(self.fallback(), 1)
 
     def test_docs_only_change_is_exempt_and_keeps_approval(self):
         self.stage_change("문서\n", "_docs/log.md")
@@ -187,7 +240,7 @@ class GateTest(unittest.TestCase):
                         """python3 -c "print('it's')" """]:
             self.assertIsNone(self.bash(command), command)
 
-    def committed_pr(self, name="a.py", state=True):
+    def committed_pr(self, name="payment/a.py", state=True):
         if state:
             self.write("_docs/STATE.md", "지금 상태\n")
         self.stage_change("2\n", name)
@@ -223,7 +276,7 @@ class GateTest(unittest.TestCase):
         self.committed_pr()
         user = {"CLAUDECODE": ""}
         self.git("checkout", "-q", "main", env=user)
-        self.write("a.py", "main\n")
+        self.write("payment/a.py", "main\n")
         self.write("main_only.py", "x\n")
         self.git("add", ".")
         self.git("commit", "-qm", "main", env=user)
@@ -235,7 +288,7 @@ class GateTest(unittest.TestCase):
         self.assertEqual(self.try_git("commit", "-qm", "merge").returncode, 1)
         log = self.root / "diff.log"
         self.assertEqual(self.review(FAKE_DIFF_LOG=str(log)), 0)
-        self.assertIn("a.py", log.read_text())
+        self.assertIn("payment/a.py", log.read_text())
         self.assertNotIn("main_only.py", log.read_text())
         self.assertEqual(self.try_git("commit", "-qm", "merge").returncode, 0)
         self.git("push", "-q", "origin", "HEAD:refs/pull/7/head")
@@ -471,7 +524,7 @@ class GateTest(unittest.TestCase):
         self.assertIsNone(self.pinned_merge("gh pr merge 7"))
 
     def test_renaming_code_to_markdown_is_not_docs_only(self):
-        self.git("mv", "a.py", "a.md")
+        self.git("mv", "payment/a.py", "a.md")
         self.review()
         self.git("commit", "-qm", "mv")
         self.git("push", "-q", "origin", "HEAD:refs/pull/7/head")
@@ -603,29 +656,6 @@ class GateTest(unittest.TestCase):
         self.git("push", "-q", "-f", "origin", "HEAD:refs/pull/7/head")
         self.assertIn("STATE.md", self.pinned_merge("gh pr merge 7"))
 
-    def test_spec_edit_needs_review_but_state_does_not(self):
-        # STATE 는 상태 기록이라 리뷰받지 않는다(ADR-0034). 목표를 정하는 SPEC 은 코드처럼 리뷰받는다
-        self.write("_docs/STATE.md", "지금 상태\n")
-        self.git("add", ".")
-        self.assertEqual(self.try_git("commit", "-qm", "state").returncode, 0)
-        self.write("_docs/SPEC.md", "새 목표\n")
-        self.git("add", ".")
-        self.assertNotEqual(self.try_git("commit", "-qm", "spec").returncode, 0)
-
-    def test_non_markdown_under_docs_is_reviewed(self):
-        self.write("x/_docs/data.sql", "select 1;\n")
-        self.git("add", ".")
-        self.assertNotEqual(self.try_git("commit", "-qm", "sql").returncode, 0)
-
-    def test_review_input_keeps_spec_diff_separate_and_skips_state(self):
-        log = self.root / "diff.log"
-        self.write("_docs/SPEC.md", "새 목표\n")
-        self.write("_docs/STATE.md", "지금 상태\n")
-        self.stage_change("2\n")
-        self.review(FAKE_DIFF_LOG=str(log))
-        self.assertIn("\ndiff --git a/_docs/SPEC.md", log.read_text())
-        self.assertNotIn("_docs/STATE.md", log.read_text())
-
     def test_state_edit_after_review_keeps_approval(self):
         self.stage_change("2\n")
         self.review()
@@ -635,12 +665,12 @@ class GateTest(unittest.TestCase):
 
     def test_review_input_is_a_valid_patch(self):
         log = self.root / "diff.log"
-        self.write("b.py", "1\n\n2\n")
+        self.write("payment/b.py", "1\n\n2\n")
         self.git("add", ".")
         self.git("commit", "-qm", "b", env={"CLAUDECODE": ""})
         self.git("push", "-q", "--no-verify", "origin", "HEAD:main")
-        self.write("b.py", "0\n1\n\n2\n")
-        self.write("_docs/SPEC.md", "새 목표\n")
+        self.write("payment/b.py", "0\n1\n\n2\n")
+        self.write("k8s/c.yaml", "a: 1\n")
         self.git("add", ".")
         self.review(FAKE_DIFF_LOG=str(log))
         check = subprocess.run(["git", "apply", "--stat", str(log)], cwd=self.repo, capture_output=True, text=True)
@@ -693,7 +723,7 @@ class GateTest(unittest.TestCase):
                            tool_input={"command": "gh pr merge 7"})
         self.assertIn("판정 실패", output["hookSpecificOutput"]["permissionDecisionReason"])
 
-    def edit(self, name="a.py"):
+    def edit(self, name="payment/a.py"):
         self.hook(hook_event_name="PreToolUse", tool_name="Edit", tool_input={"file_path": str(self.repo / name)})
 
     def stop(self, active=False):
@@ -701,14 +731,14 @@ class GateTest(unittest.TestCase):
 
     def test_stop_sends_session_edits_back_to_finish(self):
         self.edit()
-        self.write("a.py", "2\n")
+        self.write("payment/a.py", "2\n")
         output = self.stop()
         self.assertEqual(output["decision"], "block")
-        self.assertIn("a.py", output["reason"])
+        self.assertIn("payment/a.py", output["reason"])
 
     def test_stop_does_not_loop(self):
         self.edit()
-        self.write("a.py", "2\n")
+        self.write("payment/a.py", "2\n")
         self.assertIsNone(self.stop(active=True))
 
     def test_stop_ignores_sessions_without_edits_and_other_dirty_files(self):

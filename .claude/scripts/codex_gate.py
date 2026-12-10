@@ -19,13 +19,21 @@ import sys
 import tempfile
 from pathlib import Path
 
-# 승인 범위 밖 경로(_docs 아래 .md). 워크로그·STATE 등 기록 문서는 리뷰받지 않고, 리뷰 뒤에 고쳐도 승인이 유지된다.
-# 단 목표를 정하는 SPEC은 CLAUDE.md처럼 승인 범위에 넣는다(REVIEWED_DOCS, change_diff). STATE는 상태 기록이라 뺐다(ADR-0034).
-CODE_PATHS = [".", ":(exclude,glob)**/_docs/**/*.md"]
+# Codex 승인이 필요한 위험 경로만(2026-12-10 사용자, ADR-0046): 보안·인증·결제, DB 마이그레이션·ORM, 배포·인프라, 훅·관문.
+# 그 밖(일반 코드·문서·CLAUDE.md·규칙 문서)은 검증·CI만 보고 머지한다. 문서(.md)는 위험 경로 안이어도 뺀다.
+RISKY_PATHS = [
+    ":(glob)suvisdev/shared/security/**", ":(glob)suvisdev/apps/auth/**", ":(glob)suvisdev/auth_main.py",
+    ":(glob)suvisdev/apps/**/adapter/inbound/api/**", ":(glob)suvis/app/api/**", ":(glob)suvis/lib/suvis-session.ts",
+    ":(glob)suvis/proxy.ts", ":(glob)suvisdev/main.py", ":(glob)**/require_auth*.py", ":(glob)suvis/lib/auth-bff.ts",
+    ":(glob)suvis/lib/oauth-api.ts", ":(glob)suvis/app/oauth/**", ":(glob)suvis/next.config.*", ":(glob)**/payment*/**", ":(glob)**/billing*/**", ":(glob)**/checkout*/**",
+    ":(glob)suvisdev/alembic/**", ":(glob)suvisdev/apps/**/*_orm*.py",
+    ":(glob)k8s/**", ":(glob).github/workflows/**", ":(glob)**/Dockerfile*", ":(glob)**/.env.example",
+    ":(glob).claude/scripts/**", ":(glob).claude/githooks/**", ":(glob).claude/settings.json",
+    ":(exclude,glob)**/*.md",
+]
 # 코드를 바꾼 PR은 지금 상태 파일도 함께 고친다(CLAUDE.md "상태 파일", ADR-0021). 둘 다 CLAUDE.md가 @로 불러온다.
 STATE_FILE = "_docs/STATE.md"
 LOADED_FILES = ["_docs/SPEC.md", STATE_FILE]  # 매 세션 불러오는 파일 — 지우기·비우기는 막는다
-REVIEWED_DOCS = ["_docs/SPEC.md"]
 # 머지되면 바로 운영에 배포되므로 사용자 작업이 먼저 필요한 변경.
 PREREQ = re.compile(r"(^|/)alembic/versions/|(^|/)\.env\.example$")
 # .github/workflows 경로 필터와 맞춘다. 걸리는 변경이 있으면 그 워크플로가 등록되고 끝나야 한다.
@@ -80,13 +88,12 @@ def git(repo, *args) -> str:
 
 
 def change_diff(repo, treeish: str, *heads: str) -> str:
-    """대상의 코드 변경(문서 제외). 내용이 같으면 main이 움직이거나 커밋을 나눠도 결과가 같다.
+    """대상의 위험 경로 변경(RISKY_PATHS). 비면 승인이 필요 없다. 내용이 같으면 main이 움직이거나 커밋을 나눠도 결과가 같다.
     heads가 여럿이면 그 머지 커밋을 기준으로 삼는다. 충돌을 푼 머지에서 main 변경이 섞이지 않는다."""
     base = git(repo, "merge-base", "origin/main", *heads)
     # 잘못된 UTF-8이 있어도 멈추지 않게 바이트로 받아 대체 문자로 푼다. 끝 줄바꿈을 지우지 않아야 이어 붙여도 올바른 패치다.
-    return "".join(subprocess.run(["git", "-C", str(repo), "diff", "--binary", base, treeish, "--", *paths],
-                                  capture_output=True, check=True).stdout.decode(errors="replace")
-                   for paths in (CODE_PATHS, REVIEWED_DOCS))
+    return subprocess.run(["git", "-C", str(repo), "diff", "--binary", base, treeish, "--", *RISKY_PATHS],
+                          capture_output=True, check=True).stdout.decode(errors="replace")
 
 
 def names(repo, *args: str) -> list[str]:
@@ -350,7 +357,7 @@ def review() -> int:
     # 승인 키와 리뷰 대상을 같은 스냅샷에서 만든다.
     reviewed = change_diff(repo, git(repo, "write-tree"), *commit_parents(repo))
     if not reviewed:
-        print("리뷰할 코드 변경이 없다(스테이지 확인, 문서만 바뀌면 리뷰 면제).")
+        print("리뷰할 위험 경로 변경이 없다 — 승인 없이 커밋·머지한다(ADR-0046, 스테이지 확인).")
         return 0
     with tempfile.TemporaryDirectory() as tmp:
         diff, schema, answer = Path(tmp, "change.diff"), Path(tmp, "schema.json"), Path(tmp, "answer.json")
@@ -364,12 +371,11 @@ def review() -> int:
             )
             result = json.loads(answer.read_text())
         except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as error:
-            print(f"Codex 실행 실패: {error}")
-            return 2
+            return codex_unavailable(repo, reviewed, f"Codex 실행 실패: {error}")
     if run.returncode or result.get("verdict") not in ("OK", "ISSUES"):
-        print(f"Codex 실행 실패(종료 코드 {run.returncode}): {run.stderr[-500:]}")
-        return 2
+        return codex_unavailable(repo, reviewed, f"Codex 실행 실패(종료 코드 {run.returncode}): {run.stderr[-500:]}")
     print(json.dumps(result, ensure_ascii=False, indent=2))
+    record(repo, "codex-judged", diff_key(reviewed))  # Codex가 판정한 변경은 대체 승인 대상이 아니다
     rounds = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-dir"), "codex-rounds")  # 작업 폴더마다 따로
     this_round = (len(rounds.read_text().split()) if rounds.exists() else 0) + 1  # 회차마다 한 줄 덧붙여 센다
     if result["verdict"] != "OK":
@@ -391,6 +397,29 @@ def review() -> int:
     return 0
 
 
+def codex_unavailable(repo, reviewed: str, message: str) -> int:
+    """Codex가 답하지 않은 변경을 적어 둔다 — 그 변경만 서브에이전트 리뷰 뒤 `approve-fallback`으로 승인할 수 있다."""
+    record(repo, "codex-unavailable", diff_key(reviewed))
+    print(f"{message}\n[대체 리뷰] Codex가 답하지 않는다. Claude 서브에이전트로 이 변경을 리뷰하고 지적을 고친 뒤 "
+          "`python3 .claude/scripts/codex_gate.py approve-fallback`으로 승인한다(고치면 review부터 다시).")
+    return 2
+
+
+def approve_fallback() -> int:
+    """Codex가 답하지 않았던 바로 그 변경일 때만 승인한다(ADR-0046)."""
+    repo = git(".", "rev-parse", "--show-toplevel")
+    key = change_key(repo, git(repo, "write-tree"), *commit_parents(repo))
+    if key is None:
+        print("승인할 위험 경로 변경이 없다.")
+        return 0
+    if key not in recorded(repo, "codex-unavailable") or key in recorded(repo, "codex-judged"):
+        print("Codex가 답하지 않았던 변경이 아니다(판정을 받았으면 그 지적을 고친다). 먼저 `codex_gate.py review`를 실행한다.")
+        return 1
+    record(repo, "codex-approved", key)
+    print("대체 리뷰로 승인했다. 워크로그에 대체 리뷰였음을 적는다.")
+    return 0
+
+
 def confirm_prereq(number: str) -> int:
     repo = git(".", "rev-parse", "--show-toplevel")
     view = subprocess.run(["gh", "pr", "view", number, "--json", "headRefOid"], cwd=repo, text=True,
@@ -406,6 +435,8 @@ def main() -> int:
             return pre_commit()
         if action == "pre-push":
             return pre_push()
+        if action == "approve-fallback":
+            return approve_fallback()
         return review() if action == "review" else confirm_prereq(sys.argv[2])
     output = handle_hook(json.load(sys.stdin))
     if output:

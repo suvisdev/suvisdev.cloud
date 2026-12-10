@@ -80,6 +80,12 @@
 - 넘긴 rare 지적(ADR-0040): 큐가 메모리 압박 지표(PSI)를 안 봄(11·17·18회차), 파이프 오른쪽 `bash -c`/`{ }` 안 구분자가 왼쪽 예약을 지움, `wait` 뒤에도 `docker run -d` 컨테이너는 계속 돎, `docker build . &` 뒤 명령 몫을 빌드 여유 검사에 안 뺌(21회차).
 - 한계: heredoc으로 셸에 넘긴 명령(`bash <<EOF`)·스크립트 파일 안에서 띄우는 무거운 명령은 못 본다(큐 상한·여유 검사가 받침).
 
+### 저녁: Codex 리뷰는 위험 경로만 (ADR-0046)
+- 계기: Codex 주간 한도(12-15 11:14까지)로 CLAUDE.md 정리 PR이 멈춤. 사용자가 "위험 큰 변경만 Codex"를 고름.
+- `codex_gate.py`: 승인 대상 diff를 `RISKY_PATHS`(보안·인증·결제·DB·배포·인프라·훅)로 좁힘, `REVIEWED_DOCS`(SPEC) 뺌. Codex 실행 실패 시 그 변경 키를 `codex-unavailable`에 적고 `approve-fallback`이 그 키일 때만 승인.
+- 테스트 72개(기존 코드 경로 `a.py`를 CI 필터와 안 겹치는 위험 경로 `payment/a.py`로, SPEC 리뷰 테스트 2개·`_docs` 비문서 테스트를 새 방침 테스트로 교체, 대체 승인 테스트 2개). 새 테스트는 옛 관문에서 실패 확인.
+- 이 PR은 관문 코드라 Codex 대신 서브에이전트 리뷰 → `approve-fallback`. 머지 훅은 메인 폴더의 옛 관문이 돌려 사용자가 머지.
+
 ## 2026-12-09(밤) — 홈 AI 채팅 RAG PR #399 마무리(Codex 19+10회차)
 
 ### 작업 내용
