@@ -29,6 +29,8 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 - 공통 12-09: 쓰지 않는 의존성 삭제(이 PR, ADR-0042) — xgboost·catboost·sklearn·pandas·matplotlib·langchain 등 13개 + 프론트 2개·npm 잠금 파일, 이미지 5.07GB → 2.36GB.
 - 공통 12-07: Codex 리뷰는 코드와 지시 문서만(ADR-0034). 12-08: 리뷰 통계(지적 1,367건 중 실제 버그 4%·과한 방어 68%, 10회차 이후 실제 버그 2%) → 지시문에 운영 전제, 10회차부터 보안·버그만 막음(이 PR, ADR-0040), 쿠모니지 관문도 같게.
 
+- mova 12-10: 이해 단계를 7.8B로(ADR-0044) — mova·홈 AI·뉴스가 7.8B 한 벌을 같이 쓰게 `num_ctx` 8192 통일(이 PR). 머지 뒤 운영 `.env` 모델·상주 시간 변경 + `deploy.sh`. 하네스 2.4B 28/28·18/20 → 7.8B 28/28·19/20.
+
 ## 사용자 답·작업 대기
 - mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
 - mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).

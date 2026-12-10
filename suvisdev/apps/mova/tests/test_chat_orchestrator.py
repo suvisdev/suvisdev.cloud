@@ -90,7 +90,7 @@ class AdapterTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((u.title, u.region, u.followup), ("인턴", "군자", True))
         kwargs = client.understand_json.call_args.kwargs
-        self.assertEqual(kwargs["num_ctx"], 2048)
+        self.assertEqual(kwargs["num_ctx"], 8192)  # 홈 AI·뉴스와 같은 값(7.8B 한 벌 공유)
         self.assertIn("도우미: 『인턴』", client.understand_json.call_args.args[0])
 
     async def test_client_error_becomes_understanding_error(self) -> None:
