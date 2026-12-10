@@ -264,7 +264,6 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 ## 야간 백필 (2026-12-07)
 
 - mova 백필 3종(영화 임베딩 `--limit 950` → 리뷰 임베딩 → 취향 벡터)과 검색 기록 사본 정리(`export_query_training.py --prune`, 12-09 ADR-0043)를 `k8s/backfill/nightly_backfill.sh`가 차례로 돈다. 로그는 `~/backfill_embeddings.log`·`~/backfill_review_embeddings.log`·`~/backfill_taste_vectors.log`·`~/export_query_training.log`.
-- **자동 배포(CD)는 설치한 사본을 갱신하지 않는다** — 이 스크립트·단위 파일이 바뀐 PR은 머지 뒤 아래 설치 명령을 다시 돌린다.
 - systemd 사용자 타이머 03:00, `Persistent=true` — 그 시각에 노트북이 꺼져 있었으면 다음에 켜질 때 한 번 돈다(옛 crontab은 그날을 건너뛰었다). 켜진 직후엔 백엔드가 `available`이 될 때까지 최대 30분 기다린다.
 - 설치(백업과 같은 방식, 저장소 판이 바뀌면 다시):
   스크립트 사본은 main 배포(backend-deploy)가 매번 갱신한다. 처음 설치·단위 파일이 바뀔 때: `install -Dm700 k8s/backfill/nightly_backfill.sh ~/.local/bin/suvisdev-nightly-backfill.sh && install -Dm644 -t ~/.config/systemd/user k8s/backfill/nightly-backfill.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now nightly-backfill.timer`.

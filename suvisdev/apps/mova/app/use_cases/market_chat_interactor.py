@@ -372,7 +372,11 @@ _TRACE_HISTORY_CHARS = 160
 
 def _trace_context(history: list[dict[str, str]]) -> list[dict[str, str]]:
     return [
-        {"role": m["role"], "content": m["content"][:_TRACE_HISTORY_CHARS]}
+        # role은 요청 본문 값이라 그대로 저장하지 않는다 — user가 아니면 모두 assistant(render_prompt와 같은 구분)
+        {
+            "role": "user" if m.get("role") == "user" else "assistant",
+            "content": str(m.get("content") or "")[:_TRACE_HISTORY_CHARS],
+        }
         for m in history[-_TRACE_HISTORY_TURNS:]
     ]
 

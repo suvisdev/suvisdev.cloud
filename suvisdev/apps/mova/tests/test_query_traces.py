@@ -10,6 +10,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -21,7 +22,13 @@ for _p in (APPS, ROOT):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
-from scripts.export_query_training import SYSTEM_PROMPT, export, prune, to_example  # noqa: E402
+from scripts.export_query_training import (  # noqa: E402
+    SYSTEM_PROMPT,
+    _parse_args,
+    export,
+    prune,
+    to_example,
+)
 
 from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRequest  # noqa: E402
 from mova.app.use_cases.market_chat_interactor import ChatInteractor  # noqa: E402
@@ -169,6 +176,13 @@ class ToExampleTests(unittest.TestCase):
             ex["prompt"], "[최근 대화]\n사용자: 잔잔한 영화\n\n[발화]\n그거 말고 무서운 거"
         )
 
+    def test_version_cannot_leave_export_folder(self) -> None:
+        # 판 이름은 파일 이름이 된다 — 경로 문자면 야간 정리가 못 보는 곳에 원문 사본이 생긴다
+        self.assertEqual(_parse_args(["--version", "qr-v1.2_a"]).version, "qr-v1.2_a")
+        for bad in ("qr/v1", "../x", ".hidden", ""):
+            with self.assertRaises(SystemExit):
+                _parse_args(["--version", bad])
+
     def test_completion_falls_back_to_final_query(self) -> None:
         self.assertEqual(to_example(self._row(None))["completion"], "무서운 거")
 
@@ -314,15 +328,62 @@ class QueryTracePgTests(unittest.IsolatedAsyncioTestCase):
                 other.write_text(
                     '{"prompt": "a\u2028b"}\n{"trace_id": "shadow-1"}\n', encoding="utf-8"
                 )
-                hidden = Path(tmp) / ".q.123.tmp.jsonl"
+                hidden = Path(tmp) / ".q.123.tmp.jsonl"  # 도는 중일 수 있는 임시 파일은 그대로
                 hidden.write_text('{"trace_id": ', encoding="utf-8")
+                # 끊겨 남은 지 한 시간 넘은 원문 사본은 지운다
+                stale = Path(tmp) / ".q.99.tmp.jsonl"
+                stale.write_text('{"trace_id": 1}\n', encoding="utf-8")
+                old = time.time() - 2 * 3600
+                os.utime(stale, (old, old))
                 self.assertEqual(await prune(s, Path(tmp)), 4)
+                self.assertTrue(hidden.exists())
+                self.assertFalse(stale.exists())
                 self.assertEqual(out1.read_text(encoding="utf-8"), "")
                 self.assertEqual(
                     other.read_text(encoding="utf-8"),
                     '{"prompt": "a\u2028b"}\n{"trace_id": "shadow-1"}\n',
                 )
                 self.assertEqual(await prune(s, Path(tmp)), 0)
+
+    async def test_rerun_after_crash_before_marking_only_marks(self) -> None:
+        from sqlalchemy import select, update
+
+        from mova.adapter.outbound.orm.market_query_traces_orm import MovaQueryTrace
+        from mova.adapter.outbound.pg.market_chat_pg_repository import ChatPgRepository
+
+        async with self.factory() as s:
+            repo = ChatPgRepository(s)
+            for q in ("좀비", "로맨스"):
+                await self._add(repo, None, q)
+            await s.execute(update(MovaQueryTrace).values(review="correct"))
+            await s.commit()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "query_train_qr-v1.jsonl"
+            async with self.factory() as s:  # 파일만 만들고 표시 전에 끊긴 판과 같은 상태
+                self.assertEqual(await export(s, out, version=None, dry_run=True), 2)
+            before = out.read_text(encoding="utf-8")
+            async with self.factory() as s:  # 같은 판으로 다시 돌리면 파일은 그대로, 표시만 한다
+                self.assertEqual(await export(s, out, version="qr-v1", dry_run=False), 2)
+            self.assertEqual(out.read_text(encoding="utf-8"), before)
+            async with self.factory() as s:
+                trained = (await s.execute(select(MovaQueryTrace.trained_in))).scalars().all()
+                self.assertEqual(sorted(trained), ["qr-v1", "qr-v1"])
+                # 옛 덤프 복구 뒤 같은 id가 다른 검색에 다시 쓰인 경우 — id가 있어도 원문이 다르면 사본을 지운다
+                first = min((await s.execute(select(MovaQueryTrace.id))).scalars().all())
+                await s.execute(
+                    update(MovaQueryTrace)
+                    .where(MovaQueryTrace.id == first)
+                    .values(raw_message="다른 사람 검색")
+                )
+                await s.commit()
+                self.assertEqual(await prune(s, Path(tmp)), 1)
+                left = [
+                    json.loads(x)["trace_id"]
+                    for x in out.read_text(encoding="utf-8").split("\n")
+                    if x
+                ]
+                self.assertNotIn(first, left)
+                self.assertEqual(len(left), 1)
 
     async def test_failed_record_rolls_back_so_session_stays_usable(self) -> None:
         from sqlalchemy import select
