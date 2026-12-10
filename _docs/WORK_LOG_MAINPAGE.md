@@ -44,6 +44,23 @@
 ### 산출물
 - 방문자 추적: 머지 보류(마이그레이션 20261208_0001, `BFF_SHARED_SECRET`).
 
+
+### 오후: 테스트 중 노트북 멈춤 → 메모리 관문 (ADR-0045)
+- 계기: 15시 무렵 방문자 추적 검증 중 프론트 운영 빌드(`next build`)가 10분 넘게 돌며 메모리 압박이 왔는데, Claude가 멈추지 않고 캡처 준비 등 명령을 계속 넣어 노트북이 멈췄다. 사용자가 강제 종료·재부팅(16:06).
+- 원인: 큐 규칙은 평가 스크립트 경로에서만 읽혀 빌드·테스트엔 적용되지 않았고, 기계 자원을 지키는 규칙·장치가 없었다. 규칙 문서가 커서(매 세션 약 3만 자) 한 줄짜리 규칙을 놓쳤다.
+- `.claude/scripts/mem_guard.py`(PreToolUse·Bash): 남은 메모리 2GB 미만 또는 `/proc/pressure/memory` full avg10 > 10이면 새 명령을 막고 "멈추고 보고"를 돌려줌(상태 확인·kill 류만 통과). 빌드·pytest·uvicorn·크롬 등은 `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0` 또는 `docker run --memory` 없이 시작 못 함. 테스트 `test_mem_guard.py` 7개.
+- 실측: 상한 200MB에 400MB를 잡게 하면 그 명령만 137로 죽고 노트북은 멀쩡. 실제 /proc 값으로 `pnpm build`는 거부, 기준을 높이면 일반 명령도 거부되는 것 확인.
+- CLAUDE.md 주의사항에 자원 안전 규칙(무거운 작업 하나씩·상한·137이나 예상 두 배면 멈춤·`next build`는 CI) 추가.
+
+### 오류·막힌 점
+- 직전 세션에서 만든 `mem_guard.py`가 디스크에 없었다 — 스킬 라우터가 첫 Write를 거부(스킬 먼저 읽게)했는데 다시 쓰지 않은 채 재부팅됨. 이번엔 스킬을 읽고 다시 써서 확인.
+- 남은 일: CLAUDE.md·STATE·메모리 정리(규칙 다이어트)는 사용자와 합의한 다음 단계.
+- Codex 21회차 승인. 처음엔 정규식으로 명령 전체를 훑었는데 인자 속 글자를 오인하고(`git commit -m "next build"`) 이어 붙인 명령을 놓쳐(`free && pnpm build`) 셸 문법대로 나누는 파서(`shlex`, 따옴표·주석·heredoc·줄 연결·명령 치환·`bash -c`·감싸개)로 바꿨다. 도커는 데몬 cgroup이라 `systemd-run` 상한이 안 닿아 `--memory`+`--memory-swap` 같은 값 필수, 이미지 빌드는 여유 6GB 이상일 때만, 큐에는 도커 작업 금지.
+- 지금 도는 상한 스코프(`app.slice/run-*.scope`)·컨테이너(`system.slice/docker-*.scope`)가 상한까지 더 쓸 몫(상한 − anon)을 여유에서 뺀다 — 다른 호출·큐 작업까지 한 번에. `&`·`|`·`docker run -d`·`( … ) &`만 같이 도는 것으로 합산.
+- 큐(`exp_queue.py`): 작업을 `systemd-run --scope --expand-environment=no -p MemoryMax=4G -p MemorySwapMax=0`로 실행(같은 pid라 추적 그대로, 인자의 `$`도 그대로), 예약할 때의 상한 저장, 여유(남은 − 2GB − 도는 작업 몫)가 상한보다 작으면 그 자원만 잡고 대기.
+- 넘긴 rare 지적(ADR-0040): 큐가 메모리 압박 지표(PSI)를 안 봄(11·17·18회차), 파이프 오른쪽 `bash -c`/`{ }` 안 구분자가 왼쪽 예약을 지움, `wait` 뒤에도 `docker run -d` 컨테이너는 계속 돎, `docker build . &` 뒤 명령 몫을 빌드 여유 검사에 안 뺌(21회차).
+- 한계: heredoc으로 셸에 넘긴 명령(`bash <<EOF`)·스크립트 파일 안에서 띄우는 무거운 명령은 못 본다(큐 상한·여유 검사가 받침).
+
 ## 2026-12-09(밤) — 홈 AI 채팅 RAG PR #399 마무리(Codex 19+10회차)
 
 ### 작업 내용

@@ -25,10 +25,42 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
+from mem_guard import reserved_mb  # 같은 폴더 — 상한 스코프·컨테이너 예약 몫 계산을 관문과 같이 쓴다
+
 DIR = Path(os.environ.get("EXP_QUEUE_DIR", Path.home() / ".cache" / "exp-queue"))
 JOBS = DIR / "jobs.jsonl"
 EVENTS = DIR / "events.log"
 TICK = float(os.environ.get("EXP_QUEUE_TICK", "2"))
+# 작업은 메모리 상한 안에서 돈다 — 넘으면 그 작업만 죽고 노트북(운영 서버)은 산다(ADR-0045). 빈 값이면 상한 없음
+MEMORY_MAX = os.environ.get("EXP_QUEUE_MEMORY_MAX", "4G")
+# 새 작업은 남은 메모리가 (작업 상한 + 이 여유) 이상일 때만 시작한다 — 상한까지 써도 운영 서비스 몫이 남게
+MIN_AVAIL_MB = int(os.environ.get("EXP_QUEUE_MIN_AVAIL_MB", "2048"))
+
+
+def _cap_mb(job: dict) -> int:
+    """작업 상한 MB(예약할 때의 `EXP_QUEUE_MEMORY_MAX`, 지난 예약은 실행기 기본값). 상한 없음이면 0."""
+    value = job.get("memory_max", MEMORY_MAX)
+    if not value:
+        return 0
+    num, unit = value[:-1], value[-1].upper()
+    scale = {"K": 1 / 1024, "M": 1, "G": 1024, "T": 1024 * 1024}
+    return int(float(num) * scale[unit]) if unit in scale else int(value) // (1024 * 1024)
+
+
+def _capped(job: dict, argv: list[str]) -> list[str]:
+    value = job.get("memory_max", MEMORY_MAX)
+    if not value:
+        return argv
+    # --scope 는 같은 pid 로 실행한다(추적이 그대로). --expand-environment=no: 인자의 `$`를 systemd 가 바꾸지 않게
+    return ["systemd-run", "--user", "--scope", "-q", "--expand-environment=no", "-p", f"MemoryMax={value}",
+            "-p", "MemorySwapMax=0", "--", *argv]
+
+
+def _avail_mb() -> int:
+    for line in Path(os.environ.get("EXP_QUEUE_MEMINFO", "/proc/meminfo")).read_text().splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) // 1024
+    return MIN_AVAIL_MB
 
 
 def _ensure_dir() -> None:
@@ -123,7 +155,8 @@ def add(res: list[str], name: str, cmd: list[str]) -> str:
         fcntl.flock(lock, fcntl.LOCK_EX)
         job_id = f"{len(_jobs()) + 1:03d}"
         job = {"id": job_id, "name": name or cmd[0], "res": res, "cmd": shlex.join(cmd), "argv": cmd,
-               "cwd": os.getcwd()}
+               "cwd": os.getcwd(), "memory_max": MEMORY_MAX}
+        _cap_mb(job)  # 상한 값을 못 읽으면 예약 전에 실패시킨다
         # 예약한 셸의 환경(가상환경·PATH)으로 돌린다. 비밀값이 섞일 수 있어 본인만 읽게 쓴다.
         env_path = DIR / f"{job_id}.env.json"
         env_path.touch(mode=0o600)
@@ -167,6 +200,7 @@ def run() -> None:
         elif st["state"] in ("running", "starting"):  # starting: 띄운 직후 상태를 못 쓰고 죽음 — 다시 돌리지 않는다
             _set_status(job["id"], state="lost")
             _event(f"잃음 {job['id']} {job['name']}")
+    low_memory_noted = False
     while True:
         for job_id, (poll, started, job) in list(procs.items()):
             if (code := poll()) is not None:
@@ -178,9 +212,17 @@ def run() -> None:
         busy = set().union(*(_res(job) for _, _, job in procs.values()))
         waiting: set[str] = set()  # 앞에서 기다리는 작업의 자원 — 뒤 작업이 새치기하지 않게
         pending = [j for j in _jobs() if _status(j["id"])["state"] == "pending"]
+        # 이번 차례에 새로 띄울 수 있는 상한 합 — 실행 중 작업이 상한까지 더 쓸 몫은 미리 뺀다
+        budget = _avail_mb() - MIN_AVAIL_MB - reserved_mb() if pending else 0
+        low_memory = bool(pending) and budget < _cap_mb(pending[0])
+        if low_memory and not low_memory_noted:
+            _event(f"메모리 부족(새로 쓸 수 있는 {budget}MB < 작업 상한 {_cap_mb(pending[0])}MB, 운영 몫 {MIN_AVAIL_MB}MB 제외)"
+                   " — 새 작업 시작을 미룸")
+        low_memory_noted = low_memory
         for job in pending:
             res = _res(job)
-            if _clashes(res, busy) or _clashes(res, waiting):
+            # 메모리가 모자란 작업도 자원 대기처럼 그 자원만 잡아 둔다 — 자원이 안 겹치고 상한이 작은 뒤 작업은 돈다
+            if _clashes(res, busy) or _clashes(res, waiting) or budget < _cap_mb(job):
                 waiting |= res
                 continue
             env_path = DIR / f"{job['id']}.env.json"
@@ -189,7 +231,7 @@ def run() -> None:
             try:
                 with (DIR / f"{job['id']}.log").open("w") as log:
                     # 받은 인자 그대로 실행한다(셸이 다시 해석하면 `time` 같은 낱말이 예약어로 바뀐다)
-                    proc = subprocess.Popen(job.get("argv") or ["bash", "-c", job["cmd"]], cwd=job["cwd"], env=env,
+                    proc = subprocess.Popen(_capped(job, job.get("argv") or ["bash", "-c", job["cmd"]]), cwd=job["cwd"], env=env,
                                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             except OSError as e:  # 예약 뒤 작업 폴더(worktree)가 지워진 경우 — 이 작업만 실패로 넘긴다
                 _set_status(job["id"], state="done", code=f"시작 실패: {e}", seconds=0)
@@ -206,6 +248,7 @@ def run() -> None:
                 raise
             _event(f"시작 {job['id']} {job['name']} [{','.join(job['res'])}]")
             busy |= res
+            budget -= _cap_mb(job)
         if not procs and not pending:
             # 예약 잠금을 쥔 채 다시 보고, 쥔 채로 실행기 잠금을 놓는다 — 그사이 들어온 예약은 놓치지 않고,
             # 그 뒤 예약은 add가 띄운 새 실행기가 받는다
