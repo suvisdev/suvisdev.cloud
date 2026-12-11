@@ -20,6 +20,7 @@ from mova.adapter.inbound.api.schemas.studio_search_schema import (  # noqa: E40
 from mova.app.use_cases.market_chat_interactor import (  # noqa: E402
     _GENERAL_CHAT_SYSTEM_PROMPT,
     ChatInteractor,
+    _quality_floor,
 )
 from ontology.app.dtos.mycroft_dto import MycroftAnswerDto  # noqa: E402
 
@@ -322,21 +323,26 @@ class ChatInteractorRagTagUnionTests(unittest.IsolatedAsyncioTestCase):
         await interactor.chat(MovaChatRequest(message="좀비 영화", history=[]))
         return [c.id for c in recommender.generate_recommendation.await_args.kwargs["tag_catalog"]]
 
-    async def test_low_vote_candidates_move_to_back_when_few_solid(self) -> None:
-        """투표 30 이상이 5편 미만이면 미만은 빼지 않고 뒤로만 — 순서 유지(추천 기준 §2-2)."""
+    async def test_condition_recommend_keeps_low_vote_candidates(self) -> None:
+        """조건 추천은 투표 적은 후보를 빼지도 뒤로 보내지도 않는다 — 품질 하한이 투표 4~26건인 신작 정답을
+        후보에서 빼고 있었다(2026-12-11 측정, ADR-0050)."""
+        items = [self._voted("0", 3)] + [self._voted(str(i), 100 + i) for i in range(1, 6)]
+        self.assertEqual(await self._catalog_for(items), ["0", "1", "2", "3", "4", "5"])
+
+    def test_quality_floor_moves_low_votes_back_when_few_solid(self) -> None:
+        """취향·유사 추천에 남은 품질 하한: 투표 30 이상이 5편 미만이면 미만은 뒤로만(추천 기준 §2-2)."""
         items = [
             self._voted("1", 0),
             self._voted("2", 500),
             self._voted("3", 29),
             self._voted("4", 30),
         ]
-        self.assertEqual(await self._catalog_for(items), ["2", "4", "1", "3"])
+        self.assertEqual([c.id for c in _quality_floor(items)], ["2", "4", "1", "3"])
 
-    async def test_low_vote_candidates_dropped_when_enough_solid(self) -> None:
-        """투표 30 이상이 5편 이상이면 미만은 뺀다 — 뒤로만 보내면 LoRA가 그래도 골랐다
-        (2026-09-28 실측 low_vote 6→7, 사용자 결정으로 강화)."""
+    def test_quality_floor_drops_low_votes_when_enough_solid(self) -> None:
+        """투표 30 이상이 5편 이상이면 미만은 뺀다(2026-09-28 사용자 결정)."""
         items = [self._voted("0", 3)] + [self._voted(str(i), 100 + i) for i in range(1, 6)]
-        self.assertEqual(await self._catalog_for(items), ["1", "2", "3", "4", "5"])
+        self.assertEqual([c.id for c in _quality_floor(items)], ["1", "2", "3", "4", "5"])
 
     @staticmethod
     def _titled(movie_id: str, title: str) -> MovaSearchItemSchema:
