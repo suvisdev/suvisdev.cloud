@@ -99,19 +99,31 @@ class ConversationsInteractorTests(unittest.IsolatedAsyncioTestCase):
         self.repo.delete.assert_not_called()
 
 
+def _shown(*movie_ids: int) -> set[str]:
+    """`get_recent_recommendation_slugs`가 돌려주는 형식 — 영화마다 slug와 번호."""
+    return {v for i in movie_ids for v in (f"tmdb-{i}", str(i))}
+
+
 class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
     """대화 스레드의 이전 추천을 제외하는 필터 검증."""
 
     @staticmethod
     def _item(i: int) -> MovaSearchItemSchema:
         return MovaSearchItemSchema(
-            id=f"tmdb-{i}", title=f"영화{i}", year="", rating=0.0, poster="", match_type="tag"
+            id=str(i), title=f"영화{i}", year="", rating=0.0, poster="", match_type="tag"
         )
 
     async def _run_chat(
-        self, *, already_shown: set[str], wider_catalog: list | None = None
+        self,
+        *,
+        already_shown: set[str],
+        wider_catalog: list | None = None,
+        watched: set[int] | None = None,
     ) -> tuple[list, list]:
-        """catalog에 tmdb-1,2,3, LLM은 catalog 전체를 그대로 픽. 이미 소개한 슬러그는
+        """식별자는 운영 형식 그대로다 — 후보 id는 영화 번호("1"), 추천 id는 slug("tmdb-1")·movie_id는 번호,
+        이미 소개 집합은 저장소가 주는 slug+번호(`_shown`). 후보를 slug로 꾸몄던 옛 테스트는 운영에서
+        한 번도 안 맞던 비교를 통과시켰다(2026-12-11).
+        catalog에 영화 1,2,3, LLM은 catalog 전체를 그대로 픽. 이미 소개한 슬러그는
         후보에서 제거돼야 하고, LLM이 실수로 되돌려줘도 최종 응답에서 필터돼야 한다.
         wider_catalog가 주어지면 두 번째 search_tag_catalog(풀 확장 재검색)가 그걸 돌려준다."""
         classifier = AsyncMock()
@@ -142,8 +154,8 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
 
             recs = [
                 MovaChatRecommendationSchema(
-                    id=c.id,
-                    movie_id=None,
+                    id=f"tmdb-{c.id}",
+                    movie_id=int(c.id),
                     title=c.title,
                     year="",
                     poster="",
@@ -167,6 +179,7 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
         conversations = AsyncMock()
         conversations.get_recent_recommendation_slugs.return_value = already_shown
         conversations.get_owner_id.return_value = 7  # 소유 통과
+        chat_repo.get_watched_movie_ids.return_value = watched or set()
 
         interactor = ChatInteractor(
             repository=chat_repo,
@@ -182,22 +195,29 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
         return captured["catalog_seen"], dto.recommendations
 
     async def test_previously_shown_movies_are_excluded_from_llm_and_response(self) -> None:
-        catalog_seen, final = await self._run_chat(already_shown={"tmdb-1", "tmdb-2"})
+        catalog_seen, final = await self._run_chat(already_shown=_shown(1, 2))
         seen_ids = [c.id for c in catalog_seen]
         final_ids = [r.id for r in final]
-        self.assertEqual(seen_ids, ["tmdb-3"], "LLM 후보에서 이미 소개한 영화가 빠져야 함")
+        self.assertEqual(seen_ids, ["3"], "LLM 후보에서 이미 소개한 영화가 빠져야 함")
         self.assertEqual(final_ids, ["tmdb-3"], "최종 응답에도 이미 소개한 영화가 없어야 함")
 
     async def test_empty_already_shown_keeps_all_candidates(self) -> None:
         catalog_seen, final = await self._run_chat(already_shown=set())
-        self.assertEqual([c.id for c in catalog_seen], ["tmdb-1", "tmdb-2", "tmdb-3"])
+        self.assertEqual([c.id for c in catalog_seen], ["1", "2", "3"])
         self.assertEqual([r.id for r in final], ["tmdb-1", "tmdb-2", "tmdb-3"])
 
     async def test_all_candidates_shown_falls_back_to_full_catalog(self) -> None:
         """필터 후 후보가 0이면 원본 유지(사용자에게 빈 응답 대신 뭔가라도 주기 위함).
         최종 응답에서만 완전 제거되어 실제론 0카드가 나감."""
-        catalog_seen, final = await self._run_chat(already_shown={"tmdb-1", "tmdb-2", "tmdb-3"})
-        self.assertEqual([c.id for c in catalog_seen], ["tmdb-1", "tmdb-2", "tmdb-3"])
+        catalog_seen, final = await self._run_chat(already_shown=_shown(1, 2, 3))
+        self.assertEqual([c.id for c in catalog_seen], ["1", "2", "3"])
+        self.assertEqual([r.id for r in final], [])
+
+    async def test_watched_movies_do_not_leak_when_candidates_exhausted(self) -> None:
+        """ "봤어요"는 영화 번호만 안다. 후보가 전부 본 영화라 원본을 넘겼을 때 모델이 그걸 골라도
+        최종 응답에는 없어야 한다 — 추천 id(slug)만 보면 번호와 어긋나 그대로 나갔다(2026-12-11 점검)."""
+        catalog_seen, final = await self._run_chat(already_shown=set(), watched={1, 2, 3})
+        self.assertEqual([c.id for c in catalog_seen], ["1", "2", "3"])
         self.assertEqual([r.id for r in final], [])
 
     async def test_dedup_exhausted_widens_pool_and_serves_new_candidates(self) -> None:
@@ -205,9 +225,9 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
         넓혀 재검색하고, 거기서 아직 안 보여준 영화만 후보로 쓴다."""
         wider = [self._item(i) for i in (1, 2, 3, 4, 5, 6)]
         catalog_seen, final = await self._run_chat(
-            already_shown={"tmdb-1", "tmdb-2", "tmdb-3"}, wider_catalog=wider
+            already_shown=_shown(1, 2, 3), wider_catalog=wider
         )
-        self.assertEqual([c.id for c in catalog_seen], ["tmdb-4", "tmdb-5", "tmdb-6"])
+        self.assertEqual([c.id for c in catalog_seen], ["4", "5", "6"])
         self.assertEqual([r.id for r in final], ["tmdb-4", "tmdb-5", "tmdb-6"])
 
     async def test_zero_recs_replaces_reply_with_honest_message(self) -> None:
@@ -215,7 +235,7 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
         LLM이 '추천해 드릴게요' 같은 문구를 남겼는데 카드가 없으면 사용자가
         혼란을 느끼므로 정직하게 안내."""
         # 이미 소개한 케이스: '이 대화에서'가 문구에 포함
-        _catalog, final = await self._run_chat(already_shown={"tmdb-1", "tmdb-2", "tmdb-3"})
+        _catalog, final = await self._run_chat(already_shown=_shown(1, 2, 3))
         self.assertEqual(final, [])
         # dto의 reply는 self._run_chat이 노출 안 하니 별도 검증 필요 —
         # 여기선 recs=0인 시나리오가 예외 없이 통과하는지만 확인(문구는 아래 별도 테스트).
@@ -228,7 +248,7 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
         chat_repo.get_recent_intents_by_user.return_value = []
         chat_repo.search_tag_catalog.return_value = [
             MovaSearchItemSchema(
-                id="tmdb-1", title="a", year="", rating=0.0, poster="", match_type="tag"
+                id="1", title="a", year="", rating=0.0, poster="", match_type="tag"
             )
         ]
         preferences = AsyncMock()
@@ -253,7 +273,7 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
                 [
                     MovaChatRecommendationSchema(
                         id="tmdb-1",
-                        movie_id=None,
+                        movie_id=1,
                         title="a",
                         year="",
                         poster="",
@@ -265,7 +285,7 @@ class ChatInteractorDedupTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         conversations = AsyncMock()
-        conversations.get_recent_recommendation_slugs.return_value = {"tmdb-1"}
+        conversations.get_recent_recommendation_slugs.return_value = _shown(1)
         conversations.get_owner_id.return_value = 7
 
         interactor = ChatInteractor(
