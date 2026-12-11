@@ -908,7 +908,13 @@ class ChatInteractor(ChatUseCase):
         # 2차 안전망 — 후보 필터가 완벽하지 않아도(LLM이 카탈로그 밖 자유 응답,
         # slug 오해 등) 최종 반환에서 한 번 더 이미 소개한 영화를 제거.
         if already_shown_slugs:
-            fresh = [r for r in recs if r.id not in already_shown_slugs]
+            # 추천의 id는 slug, movie_id는 영화 번호다. 집합에는 둘이 섞여 있다(대화 기록은 둘 다,
+            # "봤어요"는 번호만) — 번호로도 봐야 후보가 바닥나 원본을 넘긴 경우에 본 영화가 안 샌다.
+            fresh = [
+                r
+                for r in recs
+                if r.id not in already_shown_slugs and str(r.movie_id) not in already_shown_slugs
+            ]
             if len(fresh) != len(recs):
                 # 여기서 걸렸다면 후보 필터(2.5)를 지나온 것이다 — 후보와 이 집합의 식별자가 어긋났거나
                 # 모델이 후보 밖 영화를 골랐다. 조용히 지우면 원인이 가려진다(2026-08-12~12-11).
