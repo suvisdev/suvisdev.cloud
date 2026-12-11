@@ -1,0 +1,149 @@
+"""채팅 후보 평가 — 추천 모델에게 넘기는 후보 목록에 정답이 들어 있는가(2026-12-11).
+
+`eval_movie_retrieval.py`는 벡터 검색 단계만 잰다. 채팅은 그 뒤에 태그 검색을 합치고 싫은 장르·이미 소개한
+영화·시리즈를 거른 다음 앞 12편(`_PROMPT_CANDIDATES`)만 모델에게 보여 준다. 이 스크립트는 실제
+`ChatInteractor._reply_recommend`를 생성 직전까지 돌려 그 12편을 잰다 — 합치기·거르기 규칙을 바꿀 때 본다.
+
+지표:
+  줄거리·배우 문항(`retrieval_eval_questions.jsonl`)  정답 영화가 후보에 있는 비율 Hit, 순위 MRR
+  분위기 문항(`retrieval_eval_mood.jsonl`)            후보 중 관련 영화 비율 P(후보가 12편보다 적어도 12로 나눈다)
+  고전·최근 문항(`retrieval_eval_era.jsonl`)          같은 P — "고전"·"최근"을 연도 조건으로 바꾸는 기준값을 볼 때
+분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
+더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
+
+DB는 읽기 전용으로 연다(`MOVA_DATABASE_URL`). 질문 임베딩에 올라마 `bge-m3-cpu`가 필요하다.
+
+Usage (suvisdev 폴더에서, 운영 이미지로):
+  docker run --rm --memory=1g --memory-swap=1g --network host --add-host host.docker.internal:127.0.0.1 \\
+    --env-file .env -v "$PWD":/app:ro -w /app -e PYTHONPATH=/app:/app/apps suvisdev-app:deps-test \\
+    python scripts/eval_chat_candidates.py
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import re
+from collections import defaultdict
+from pathlib import Path
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRequest
+from mova.adapter.outbound.llm.intent_extraction import IntentExtractionService
+from mova.adapter.outbound.pg.market_chat_pg_repository import ChatPgRepository
+from mova.app.use_cases import market_chat_interactor as mci
+from ontology.adapter.outbound.llm.ollama_embedding_adapter import OllamaEmbeddingAdapter
+from ontology.adapter.outbound.repositories.hub_knowledge_repository import HubKnowledgeRepository
+from ontology.app.use_cases.hub_rag_interactor import HubRagInteractor
+
+_DOCS = Path(__file__).resolve().parents[1] / "apps" / "mova" / "_docs"
+_QUESTIONS = (
+    _DOCS / "retrieval_eval_questions.jsonl",
+    _DOCS / "retrieval_eval_mood.jsonl",
+    _DOCS / "retrieval_eval_era.jsonl",
+)
+_JUDGED = (_DOCS / "retrieval_eval_mood_judged.json", _DOCS / "retrieval_eval_era_judged.json")
+
+
+class _CapturedError(Exception):
+    def __init__(self, catalog: list) -> None:
+        self.catalog = catalog
+
+
+class _StopBeforeGeneration:
+    """의도 추출은 운영과 같은 것을 쓰고, 생성 호출이 오면 후보 목록만 들고 멈춘다."""
+
+    def extract_intent(self, message: str, history: list | None = None) -> dict:
+        return IntentExtractionService().extract(message, history=history)
+
+    async def generate_recommendation(self, *, tag_catalog: list, **_: object) -> None:
+        raise _CapturedError(tag_catalog)
+
+
+async def _candidates(engine, embedding, question: str) -> list:
+    async with AsyncSession(engine) as chat_session, AsyncSession(engine) as hub_session:
+        hub = HubRagInteractor(
+            repository=HubKnowledgeRepository(session=hub_session), embedding=embedding
+        )
+        interactor = mci.ChatInteractor(
+            repository=ChatPgRepository(session=chat_session),
+            recommender=_StopBeforeGeneration(),
+            preferences=None,
+            hub_rag=hub,
+            classifier=None,
+            general=None,
+        )
+        try:
+            await interactor._reply_recommend(MovaChatRequest(message=question), "eval")
+        except _CapturedError as captured:
+            return captured.catalog[: mci._PROMPT_CANDIDATES]
+    return []  # 후보가 없어 생성까지 가지 않았다
+
+
+async def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--out", help="문항별 후보 목록을 JSON으로 저장(어느 검색이 넣었는지 포함)")
+    args = parser.parse_args()
+
+    questions = [
+        json.loads(line)
+        for path in _QUESTIONS
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    judged = {k: v for path in _JUDGED for k, v in json.loads(path.read_text("utf-8")).items()}
+    engine = create_async_engine(
+        os.environ["MOVA_DATABASE_URL"],
+        connect_args={"options": "-c default_transaction_read_only=on"},
+    )
+    # 배우 문항의 정답은 지금 색인의 `출연:` 줄에서 구한다(eval_movie_retrieval.py와 같은 방식).
+    by_actor: dict[str, set[str]] = defaultdict(set)
+    async with AsyncSession(engine) as session:
+        rows = await session.execute(
+            text("select source_ref, content from hub_knowledge where source = 'mova_movie'")
+        )
+        for ref, content in rows:
+            if m := re.search(r"^출연: (.+)$", content, re.M):
+                for name in m.group(1).split(", "):
+                    by_actor[name.strip()].add(ref.rsplit(":", 1)[-1])
+
+    embedding = OllamaEmbeddingAdapter()
+    cap = mci._PROMPT_CANDIDATES
+    hits = reciprocal = n_answer = unjudged = 0
+    precisions: dict[str, list[float]] = {"분위기": [], "고전·최근": []}
+    dump = {}
+    for q in questions:
+        catalog = await _candidates(engine, embedding, q["q"])
+        ids = [str(c.id) for c in catalog]
+        dump[q["id"]] = [[str(c.id), c.title, c.year, c.match_type] for c in catalog]
+        if "answers" in q or "actor" in q:
+            answers = by_actor[q["actor"]] if "actor" in q else set(q["answers"])
+            rank = next((k + 1 for k, i in enumerate(ids) if i in answers), 0)
+            n_answer += 1
+            hits += rank > 0
+            reciprocal += 1 / rank if rank else 0
+            continue
+        known = judged.get(q["id"], {})
+        listed = q.get("relevant", [])
+        relevant = set(listed) | {m for m, v in known.items() if v}
+        unjudged += sum(1 for i in ids if i not in listed and i not in known)
+        group = "고전·최근" if q["type"] == "era" else "분위기"
+        precisions[group].append(sum(1 for i in ids if i in relevant) / cap)
+    await engine.dispose()
+
+    print(
+        f"줄거리·배우 {n_answer}문항  Hit@{cap} {hits / n_answer:.3f}  MRR@{cap} {reciprocal / n_answer:.3f}"
+    )
+    for group, values in precisions.items():
+        print(f"{group} {len(values)}문항  P@{cap} {sum(values) / len(values):.3f}")
+    print(f"미판정 {unjudged}쌍")
+    if args.out:
+        Path(args.out).write_text(json.dumps(dump, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

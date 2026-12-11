@@ -69,7 +69,7 @@ class GuessYearRangeTests(unittest.TestCase):
 
     def test_loose_recent_vocab_maps_to_wider_year_min(self) -> None:
         this_year = datetime.now(UTC).year
-        self.assertEqual(_guess_year_range("최근 코미디 영화"), (this_year - 5, None))
+        self.assertEqual(_guess_year_range("최근 코미디 영화"), (this_year - 3, None))
 
     def test_explicit_year_wins_over_recent_vocab(self) -> None:
         self.assertEqual(_guess_year_range("2015년 최신 리마스터"), (2015, 2015))
@@ -87,7 +87,7 @@ class BuildSearchFiltersTests(unittest.TestCase):
 
     def test_newest_vocab_asks_for_newest_first(self) -> None:
         """ "최신영화 찾아줘"에 작년작만 나온 실사고(2026-12-11): 최신·신작은 최신 연도부터 채운다.
-        "최근"(느슨한 5년)과 연도를 명시한 요청은 기존 정렬 그대로."""
+        "최근"(느슨한 3년)과 연도를 명시한 요청은 기존 정렬 그대로."""
         for message, expected in [
             ("최신영화 찾아줘", True),
             ("완전 최신 영화 찾아줘", True),
