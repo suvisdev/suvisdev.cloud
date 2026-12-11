@@ -57,8 +57,17 @@ class MapTmdbRowOriginCountryTests(unittest.TestCase):
 
         self.assertEqual(mapped.origin_country, ["KR"])
 
-    def test_missing_field_defaults_to_empty_list(self) -> None:
+    def test_missing_field_is_unknown_not_empty(self) -> None:
+        """목록 응답(popular·discover)에는 이 칸이 없다 — 빈 배열로 적으면 "국가 없음"이 돼
+        다시 수집할 때 채워 둔 값을 덮고 백필 대상에서도 빠진다(2026-12-11 한국 영화 0편)."""
         row = {"id": 1, "title": "제목"}
+
+        mapped = map_tmdb_row(row, genre_map={}, poster_url="")
+
+        self.assertIsNone(mapped.origin_country)
+
+    def test_present_but_empty_field_stays_empty(self) -> None:
+        row = {"id": 1, "title": "제목", "origin_country": []}
 
         mapped = map_tmdb_row(row, genre_map={}, poster_url="")
 

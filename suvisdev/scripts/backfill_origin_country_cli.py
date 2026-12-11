@@ -1,12 +1,13 @@
 """movies.origin_country 백필 — TMDB `origin_country` 재조회로 채운다.
 
-일회성 수동 실행 전용. `origin_country IS NULL`인 TMDB 원산 영화(`slug`
-`tmdb-*`)만 대상 — KOFIC 영화는 TMDB id가 없어 이 스크립트로 채울 수 없다
-(전부 한국 영화라 국가 필터로 걸러낼 이유도 없음). 이미 값이 채워진 로우는
-`list_missing_origin_country()` 쿼리 자체가 제외하므로 재실행해도 idempotent하다.
+수동 실행 전용. `origin_country`가 NULL이거나 빈 배열인 TMDB 원산 영화(`slug`
+`tmdb-*`)가 대상 — 이미 값이 채워진 로우는 `list_missing_origin_country()` 쿼리가
+제외하므로 다시 돌려도 결과가 같다. TMDB에 정말 국가 정보가 없는 영화는 `[]`로 남아
+다음 실행에 다시 조회된다.
 
-**TMDB가 빈 배열을 준 경우에도 `[]`를 기록한다** — NULL로 남기면 "아직 백필
-안 됨"과 구분이 안 돼 매 실행마다 같은 영화를 다시 조회하게 된다.
+빈 배열을 대상에 넣은 이유(2026-12-11): 목록 수집(popular·discover)에는 이 칸이 없는데
+`[]`로 적혀, 3,936편 중 2,628편이 비어 있었다(한국 영화 1,202편 전부 — "한국 영화" 요청의
+국가 조건 후보가 0편). 새로 들어오는 영화는 NULL로 남으니 가끔 다시 돌린다.
 
 Usage (suvisdev 폴더에서):
   kubectl -n suvisdev exec deploy/backend -- python scripts/backfill_origin_country_cli.py
@@ -72,7 +73,7 @@ async def _backfill_one(movies_repo, catalog, movie_id: int, slug: str, *, dry_r
             f"origin_country={snap.origin_country!r}"
         )
     else:
-        await movies_repo.update_origin_country(movie_id, snap.origin_country)
+        await movies_repo.update_origin_country(movie_id, snap.origin_country or [])
     return "succeeded" if snap.origin_country else "empty"
 
 
