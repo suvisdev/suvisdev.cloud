@@ -4,8 +4,6 @@ from typing import Any
 
 from mova.domain.value_objects.companion_expansion import expand_companion_genres
 
-MAX_CHAT_KEYWORDS = 24
-
 INTENT_FILTER_AND = "filter_and"
 INTENT_SIMILAR_PERSON = "similar_person"
 INTENT_MOOD = "mood"
@@ -110,7 +108,7 @@ _DECADE_RE = re.compile(r"(\d{2,4})\s*년대")
 _YEAR_RE = re.compile(r"(19\d{2}|20\d{2})\s*년(?!대)")
 
 # "클래식 명작 처음 보는 사람용" 실사고(2026-08-28): 시대 어휘가 연도 조건으로
-# 해석되지 않아 하드 필터 0개 → 인기작 폴백(최근 15년 우선)이 클래식 요청에
+# 해석되지 않아 하드 필터 0개 → 인기작 폴백이 클래식 요청에
 # 최신작만 돌려줬다. 명시적 연대·연도가 없을 때만 상한 1999로 근사한다.
 _ERA_WORDS = ("클래식", "고전", "옛날")
 _ERA_YEAR_MAX = 1999
@@ -153,7 +151,7 @@ def _guess_year_range(text: str) -> tuple[int | None, int | None]:
     return None, None
 
 
-def merge_keyword_lists(*lists: list[str] | None, limit: int = MAX_CHAT_KEYWORDS) -> list[str]:
+def merge_keyword_lists(*lists: list[str] | None, limit: int | None = None) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for lst in lists:
@@ -166,7 +164,7 @@ def merge_keyword_lists(*lists: list[str] | None, limit: int = MAX_CHAT_KEYWORDS
                 continue
             seen.add(key)
             out.append(k)
-            if len(out) >= limit:
+            if limit is not None and len(out) >= limit:
                 return out
     return out
 
@@ -308,7 +306,6 @@ def normalize_keywords(
     extracted: list[str] | None,
     *,
     search_filters: dict[str, Any] | None = None,
-    limit: int = MAX_CHAT_KEYWORDS,
 ) -> list[str]:
     parts: list[str] = list(extracted or [])
     must = (search_filters or {}).get("must") or {}
@@ -343,7 +340,7 @@ def normalize_keywords(
             if len(t) >= 2 and t.lower() not in _STOPWORDS:
                 parts.append(t)
 
-    return merge_keyword_lists(parts, limit=limit)
+    return merge_keyword_lists(parts)
 
 
 class IntentExtractionService:

@@ -825,8 +825,8 @@ class ChatInteractor(ChatUseCase):
                     )
                 catalog = filtered
 
-        # 2.7. 품질 하한 — 투표 30 이상이 충분하면 미만을 빼고, 모자라면 뒤로(MOVA_RECOMMENDATION_CRITERIA §2-2).
-        catalog = _quality_floor(catalog)
+        # 품질 하한(_quality_floor)은 조건 추천에서 뺐다(2026-12-11 측정, ADR-0050): 투표 적은 신작 정답을 후보에서
+        # 빼고(줄거리 문항 정답 선택 31 → 35), 분위기 문항의 고른 카드 관련 비율은 같았다. 취향·유사 추천에는 남아 있다.
         # 2.8. 다양성 — 시리즈를 직접 원한 요청("○○ 시리즈", 프랜차이즈 제목 매칭)은 제외.
         wants_series = "시리즈" in request.message or any(c.match_type == "title" for c in catalog)
         if not wants_series:
