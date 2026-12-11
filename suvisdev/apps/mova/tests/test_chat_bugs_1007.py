@@ -26,7 +26,11 @@ from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRequest 
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema  # noqa: E402
 from mova.app.dtos.chat_understanding_dto import ChatUnderstanding, VerifiedSlots  # noqa: E402
 from mova.app.dtos.market_box_office_dto import BoxOfficeEntryDto  # noqa: E402
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator, _title_grounded  # noqa: E402
+from mova.app.use_cases.chat_profile import (  # noqa: E402
+    MovaChatOrchestrator,
+    _title_grounded,
+    mova_chat_orchestrator,
+)
 from mova.app.use_cases.market_chat_booking_interactor import (  # noqa: E402
     _DISCOVERY_PATTERN,
     BookingAssistService,
@@ -61,12 +65,14 @@ def _item(mid: int, title: str, genres: str = "") -> MovaSearchItemSchema:
 class TitleGroundingTests(unittest.IsolatedAsyncioTestCase):
     """1) 모델이 다른 제목을 골랐을 때 — 카탈로그에 실재해도 발화 근거가 없으면 버린다."""
 
-    def _orch(self, u: ChatUnderstanding, items: list[MovaSearchItemSchema]) -> ChatOrchestrator:
+    def _orch(
+        self, u: ChatUnderstanding, items: list[MovaSearchItemSchema]
+    ) -> MovaChatOrchestrator:
         port = AsyncMock()
         port.understand.return_value = u
         repo = AsyncMock()
         repo.search_movies_by_title.return_value = items
-        return ChatOrchestrator(
+        return mova_chat_orchestrator(
             port, repo, booking_lexicon=_BOOKING_LEXICON, recommend_word=_RECOMMEND_WORD
         )
 
@@ -111,7 +117,7 @@ class BoxOfficeRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_box_office_question_overrides_general_intent(self) -> None:
         port = AsyncMock()
         port.understand.return_value = ChatUnderstanding(intent="general")
-        orch = ChatOrchestrator(
+        orch = mova_chat_orchestrator(
             port, AsyncMock(), booking_lexicon=_BOOKING_LEXICON, recommend_word=_RECOMMEND_WORD
         )
         slots = await orch.plan("이번 주 박스오피스 순위", [], trace_id="t")

@@ -21,7 +21,7 @@
 
 ```text
 요청 → 소유권 검증
- → ChatOrchestrator.plan()                         apps/mova/app/use_cases/chat_orchestrator.py
+ → ChatOrchestrator.plan()                         apps/ontology/app/agent/chat_orchestrator.py(뼈대, 12-11) + apps/mova/app/use_cases/chat_profile.py(mova 프로필)
      ├ ChatUnderstandingPort.understand()           EXAONE 7.8B(Ollama, core.lol 클라이언트) — JSON 모드
      │    {intent, title, region, time, chain, followup}   ← 최근 4턴 + 발화
      ├ 정제(parse_understanding)                    "null"·"없음"·스키마 문구·발화에 없는 체인명 제거
