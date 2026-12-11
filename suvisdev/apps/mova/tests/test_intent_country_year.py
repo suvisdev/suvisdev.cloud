@@ -85,6 +85,21 @@ class BuildSearchFiltersTests(unittest.TestCase):
         self.assertEqual(filters["year_max"], 2029)
         self.assertIn("액션", filters["must"]["genres"])
 
+    def test_newest_vocab_asks_for_newest_first(self) -> None:
+        """ "최신영화 찾아줘"에 작년작만 나온 실사고(2026-12-11): 최신·신작은 최신 연도부터 채운다.
+        "최근"(느슨한 5년)과 연도를 명시한 요청은 기존 정렬 그대로."""
+        for message, expected in [
+            ("최신영화 찾아줘", True),
+            ("완전 최신 영화 찾아줘", True),
+            ("신작 공포 영화", True),
+            ("최근 코미디 영화", False),
+            ("2015년 최신 리마스터", False),
+            ("액션 영화 추천해줘", False),
+        ]:
+            with self.subTest(message=message):
+                _, filters = build_search_filters(message, [], {})
+                self.assertIs(filters["newest_first"], expected)
+
     def test_llm_supplied_country_is_kept(self) -> None:
         _, filters = build_search_filters(
             "영화 추천", [], {"must": {"countries": ["GB"], "actors": [], "genres": []}}

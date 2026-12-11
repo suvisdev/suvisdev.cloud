@@ -178,6 +178,7 @@ def _empty_filters() -> dict[str, Any]:
         "match_mode": "any",
         "year_min": None,
         "year_max": None,
+        "newest_first": False,
     }
 
 
@@ -276,6 +277,13 @@ def build_search_filters(
         limit=4,
     )
     year_min, year_max = _guess_year_range(cleaned)
+    # "최신·신작"은 연도 하한만으로는 부족하다 — 평점순으로 자르면 작년작만 남는다(2026-12-11
+    # "최신영화 찾아줘"에 2025년작 3편). 명시한 연도·연대가 없을 때만 최신 연도부터 채운다.
+    newest_first = (
+        year_min is not None
+        and year_max is None
+        and any(word in cleaned for word in _RECENT_STRICT_WORDS)
+    )
 
     match_mode = "all" if intent_type == INTENT_FILTER_AND else "any"
     search_filters: dict[str, Any] = {
@@ -289,6 +297,7 @@ def build_search_filters(
         "match_mode": match_mode,
         "year_min": year_min,
         "year_max": year_max,
+        "newest_first": newest_first,
     }
     return intent_type, search_filters
 

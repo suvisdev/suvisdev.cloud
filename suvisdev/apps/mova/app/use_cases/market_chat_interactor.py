@@ -680,6 +680,7 @@ class ChatInteractor(ChatUseCase):
                 countries=must.get("countries") or [],
                 year_min=intent["search_filters"].get("year_min"),
                 year_max=intent["search_filters"].get("year_max"),
+                newest_first=bool(intent["search_filters"].get("newest_first")),
                 # "마블" 같은 프랜차이즈 언급 → 대표작 제목 매칭 (2026-08-25)
                 title_terms=expand_franchise_titles(intent["keywords"]),
             )
@@ -907,7 +908,17 @@ class ChatInteractor(ChatUseCase):
         # 2차 안전망 — 후보 필터가 완벽하지 않아도(LLM이 카탈로그 밖 자유 응답,
         # slug 오해 등) 최종 반환에서 한 번 더 이미 소개한 영화를 제거.
         if already_shown_slugs:
-            recs = [r for r in recs if r.id not in already_shown_slugs]
+            fresh = [r for r in recs if r.id not in already_shown_slugs]
+            if len(fresh) != len(recs):
+                # 여기서 걸렸다면 후보 필터(2.5)를 지나온 것이다 — 후보와 이 집합의 식별자가 어긋났거나
+                # 모델이 후보 밖 영화를 골랐다. 조용히 지우면 원인이 가려진다(2026-08-12~12-11).
+                logger.warning(
+                    "[ChatInteractor] trace=%s 이미 소개한 영화가 추천에 다시 나옴 %d→%d편",
+                    trace_id,
+                    len(recs),
+                    len(fresh),
+                )
+            recs = fresh
 
         # 추천할 영화가 실제로 0건이면 reply 텍스트도 그에 맞춰 정직하게 안내.
         # LLM이 "추천해 드릴게요"라고 말해놓고 카드가 안 뜨는 어긋남 방지.
