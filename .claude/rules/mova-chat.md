@@ -264,7 +264,7 @@ cd suvisdev && python -m pytest apps/mova/tests -m "not gpu and not ollama" -q
   임파서블을 되물었다. `_title_terms`는 문장 앞 1~2어절(원형)을 후보로 넣고,
   길이 2 미만 어간·엔티티는 검색에 쓰지 않는다. 2자 제목(파과·인턴)은 그대로 산다.
 - **최신 어휘도 연도 조건으로 해석한다**(2026-09-02, 클래식→year_max의 대칭):
-  최신·신작 → `year_min=올해-1`, 최근 → `year_min=올해-5`
+  최신·신작 → `year_min=올해-1`, 최근 → `year_min=올해-3`(12-11 측정)
   (`_guess_year_range`). 명시 연대·연도가 있으면 그쪽이 우선.
 - **정직성 규칙이 전 트랙에 적용된다** — 리뷰 표본 부족 명시(evaluate),
   "박스오피스 기준 근사"·시간표 출처 명시(booking). 모르는 것을 아는 척하는

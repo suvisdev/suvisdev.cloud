@@ -114,11 +114,12 @@ _ERA_WORDS = ("클래식", "고전", "옛날")
 _ERA_YEAR_MAX = 1999
 
 # "최신영화 알려줘" 실사고(2026-09-02): 클래식과 대칭으로 최신 어휘도 연도
-# 조건으로 해석한다 — 최신·신작은 올해-1(진짜 신작 기대), 최근은 올해-5.
+# 조건으로 해석한다 — 최신·신작은 올해-1(진짜 신작 기대), 최근은 올해-3
+# (12-11 고전·최근 20문항: 3년 0.842 · 5년 0.425 · 10년 0.375, 고전 상한 1999는 0.808로 1989·2005·2010보다 높아 유지).
 _RECENT_STRICT_WORDS = ("최신", "신작")
 _RECENT_STRICT_SPAN = 1
 _RECENT_LOOSE_WORDS = ("최근",)
-_RECENT_LOOSE_SPAN = 5
+_RECENT_LOOSE_SPAN = 3
 
 
 def _guess_countries(text: str) -> list[str]:
