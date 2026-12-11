@@ -142,6 +142,11 @@ class ConversationsPgRepository(ConversationsRepository):
                     slug = r.get("id")
                     if isinstance(slug, str) and slug:
                         slugs.add(slug)
+                    # 후보 목록은 slug가 아니라 영화 번호를 id로 쓴다 — slug만 담으면 직전에 소개한 영화가
+                    # 후보에서 안 빠지고, 모델이 또 고른 것을 최종 필터가 지워 0편이 된다(2026-12-11 chat 2911).
+                    movie_id = r.get("movie_id")
+                    if isinstance(movie_id, int):
+                        slugs.add(str(movie_id))
         return slugs
 
     async def get_last_evaluation_movie_id(self, conversation_id: int) -> int | None:

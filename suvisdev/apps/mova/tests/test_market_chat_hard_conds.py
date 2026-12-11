@@ -80,5 +80,32 @@ class FallbackLabelTests(IsolatedAsyncioTestCase):
         self.assertEqual(await self._fallback_label(), "popular_fallback")
 
 
+class NewestFirstOrderTests(IsolatedAsyncioTestCase):
+    """ "최신·신작" 요청은 후보를 개봉 연도 최신순으로 뽑는다(2026-12-11 "최신영화"에 2025년작만)."""
+
+    async def _order_sql(self, *, tag_ids: set[int], **kwargs: object) -> str:
+        repo = ChatPgRepository(session=MagicMock())
+        repo._movie_ids_by_titles = AsyncMock(return_value=set())  # type: ignore[method-assign]
+        repo._movie_ids_by_tags = AsyncMock(return_value=(tag_ids, set()))  # type: ignore[method-assign]
+        repo._actor_names_in_text = AsyncMock(return_value=[])  # type: ignore[method-assign]
+        repo._movie_ids_by_actors = AsyncMock(return_value=set())  # type: ignore[method-assign]
+        repo._genres_for = AsyncMock(return_value={})  # type: ignore[method-assign]
+        result = MagicMock()
+        result.scalars.return_value.all.return_value = []
+        repo._session.execute = AsyncMock(return_value=result)
+        await repo.search_tag_catalog(keywords=["공포"], limit=16, year_min=2025, **kwargs)
+        return str(repo._session.execute.await_args_list[0].args[0]).split("ORDER BY", 1)[1]
+
+    async def test_newest_first_orders_by_year_desc(self) -> None:
+        for tag_ids in (set(), {1, 2}):  # 조건만 맞춘 인기작 경로 / 태그 매칭 경로
+            with self.subTest(tag_ids=tag_ids):
+                order = await self._order_sql(tag_ids=tag_ids, newest_first=True)
+                self.assertTrue(order.strip().startswith("movies.release_year DESC"), order)
+
+    async def test_default_order_unchanged(self) -> None:
+        order = await self._order_sql(tag_ids={1, 2})
+        self.assertFalse(order.strip().startswith("movies.release_year DESC"), order)
+
+
 if __name__ == "__main__":
     unittest.main()
