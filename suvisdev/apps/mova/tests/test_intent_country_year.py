@@ -181,5 +181,16 @@ class StopwordTokenTests(unittest.TestCase):
         self.assertIn("송강호", self._extract("송강호 나오는 영화")["keywords"])
 
 
+class RefinedQueryLengthTests(unittest.TestCase):
+    def test_long_question_is_not_cut_at_40_chars(self) -> None:
+        """긴 줄거리 질문의 뒷부분도 검색어에 남는다(2026-12-11 측정 — 40자 자르기 삭제)."""
+        from mova.adapter.outbound.llm.intent_extraction import IntentExtractionService
+
+        message = "시력을 잃어가는 사진작가가 마지막으로 찍고 싶은 사람을 찾아 고향으로 돌아가는 이야기였는데 제목이 뭐였지"
+        refined = IntentExtractionService().extract(message, history=[])["refined_query"]
+        self.assertGreater(len(message), 40)
+        self.assertIn("고향으로 돌아가는 이야기", refined)
+
+
 if __name__ == "__main__":
     unittest.main()

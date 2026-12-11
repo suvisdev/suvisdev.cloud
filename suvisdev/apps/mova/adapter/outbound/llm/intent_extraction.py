@@ -393,7 +393,9 @@ class IntentExtractionService:
     def _fallback_raw(self, message: str) -> dict[str, Any]:
         cleaned = _FILLER.sub("", message).strip()
         cleaned = re.sub(r"\s+", " ", cleaned)
-        refined = cleaned[:40] if cleaned else message[:40]
+        # 40자에서 자르던 것을 없앴다(2026-12-11 측정): 긴 줄거리 질문의 뒷부분이 잘려 정답이 후보에 덜 들어왔다
+        # (95문항 정답 포함률 0.789 → 0.853). 255는 DB 칸 길이.
+        refined = (cleaned or message)[:255]
         # 불용어를 여기서 빼야 한다 — normalize_keywords는 이 목록(extracted)을 거르지 않고
         # 합친다. "영화"가 남으면 태그 검색 ILIKE가 "TV 영화" 10편을 실매칭으로 물어와
         # 분위기 질의가 같은 2025~26년 TV 영화로 채워졌다(2026-09-28 repeated_titles 4건 전부).

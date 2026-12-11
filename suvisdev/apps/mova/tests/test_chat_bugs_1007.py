@@ -163,6 +163,40 @@ class GenreExclusionTests(unittest.TestCase):
         self.assertFalse(has_excluded_genre("", ex))  # 장르를 모르면 남긴다
 
 
+class ExcludedGenreIntentTests(unittest.IsolatedAsyncioTestCase):
+    """싫다고 한 장르 구절은 의도 추출 전에 지운다 — 추출 뒤에 지우면 "공포는"·원문 구절이 태그 키워드에,
+    "공포"가 필수 장르에 남았다(2026-12-11 규칙 전수 조사)."""
+
+    async def test_negated_genre_never_reaches_keywords_or_must_genres(self) -> None:
+        from mova.adapter.outbound.llm.intent_extraction import IntentExtractionService
+
+        repo = AsyncMock()
+        repo.search_tag_catalog.return_value = []
+        repo.get_catalog_items.return_value = []
+        hub_rag = AsyncMock()
+        hub_rag.search_movies.return_value = []
+        recommender = AsyncMock()
+        recommender.extract_intent = lambda m, h=None: IntentExtractionService().extract(
+            m, history=h
+        )
+        recommender.generate_recommendation.return_value = ("답", [])
+        interactor = ChatInteractor(
+            repository=repo,
+            recommender=recommender,
+            preferences=AsyncMock(),
+            hub_rag=hub_rag,
+            classifier=AsyncMock(),
+            general=AsyncMock(),
+        )
+        await interactor._reply_recommend(
+            MovaChatRequest(message="공포는 싫고 긴장감 있는 영화"), "t"
+        )
+        intent = recommender.generate_recommendation.await_args.kwargs["intent"]
+        self.assertFalse([k for k in intent["keywords"] if "공포" in k], intent["keywords"])
+        self.assertNotIn("공포", intent["search_filters"]["must"]["genres"])
+        self.assertEqual(hub_rag.search_movies.await_args.args[0], "긴장감 있는 영화")
+
+
 def _interactor(slots: VerifiedSlots) -> ChatInteractor:
     repo = AsyncMock()
     repo.save_chat.return_value = 11
