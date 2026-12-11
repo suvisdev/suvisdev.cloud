@@ -67,8 +67,8 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 | `_SIMILAR_TO` | "X 같은·비슷한·느낌의 영화", 시드 2자 이상 → 시드 임베딩 유사 추천 | MCI:183 | 09-29 | 유지 |
 | 유사 추천 분기 | 오케스트레이터 경로에서도 "○○ 같은 영화"는 유사 추천 | MCI `_dispatch_slots` | 10-07 시드 작품이 추천에 섞임 | 유지 |
 | `_condition_misread_as_title` + `_CONDITION` | 확정 제목 없고 장르 낱말·"배경"·"소재"가 있으면 평가 대신 추천 | MCI, VO/genre_exclusion.py:58 | 11-08 하네스 3건 | 유지(§5, PR #245) |
-| 제목 근거 검사 | 최근 6턴, 2자 이상 토큰, 3자 이상이면 1글자 차이 허용 | chat_orchestrator.py:39 | 10-07 2.4B가 제목을 지어냄 | 유지(이해 모델이 7.8B로 바뀌어 필요성은 다시 잴 만함) |
-| `_verify_title` | 공백·대소문자 무시 정확 일치, 조회 5건 | chat_orchestrator.py | 없음 | 유지 |
+| 제목 근거 검사 | 최근 6턴, 2자 이상 토큰, 3자 이상이면 1글자 차이 허용 | chat_profile.py | 10-07 2.4B가 제목을 지어냄 | 유지(이해 모델이 7.8B로 바뀌어 필요성은 다시 잴 만함) |
+| `_verify_title` | 공백·대소문자 무시 정확 일치, 조회 5건 | chat_profile.py | 없음 | 유지 |
 | `_BOOKING_LEXICON` | 시간표·예매·극장·CGV 등, "추천"이 있으면 제외 | MCI:83 | 09-27, 10-07 | 유지(§5 사전류) |
 | `_SYNOPSIS_WORDS` | 줄거리 요청은 평가 트랙으로 | MCI:134 | 09-22 | 유지 |
 
@@ -518,7 +518,7 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 | 44 | `ASK_CAST` | `re.compile(r"누가\|출연\|배우\|주연\|감독\|캐스팅\|만들었")` |
 | 45 | `ASK_PLOT` | `re.compile(r"줄거리\|내용\|무슨 ?영화\|어떤 ?영화\|스토리")` |
 
-### `apps/mova/app/use_cases/chat_orchestrator.py` — 이해 단계 오케스트레이터
+### `apps/mova/app/use_cases/chat_profile.py`(12-11 전 `chat_orchestrator.py`) — 이해 단계 오케스트레이터의 mova 몫
 
 | 줄 | 이름 | 값 |
 |---|---|---|

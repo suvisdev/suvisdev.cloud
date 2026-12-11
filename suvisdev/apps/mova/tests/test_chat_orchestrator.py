@@ -22,7 +22,7 @@ from mova.adapter.outbound.llm.exaone_chat_understanding_adapter import (  # noq
 )
 from mova.app.dtos.chat_understanding_dto import ChatUnderstanding, VerifiedSlots  # noqa: E402
 from mova.app.ports.output.chat_understanding_port import ChatUnderstandingError  # noqa: E402
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator  # noqa: E402
+from mova.app.use_cases.chat_profile import mova_chat_orchestrator  # noqa: E402
 from mova.app.use_cases.market_chat_booking_interactor import BookingResult  # noqa: E402
 from mova.app.use_cases.market_chat_interactor import (  # noqa: E402
     _BOOKING_LEXICON,
@@ -113,7 +113,7 @@ class OrchestratorTests(unittest.IsolatedAsyncioTestCase):
             port.understand.return_value = understanding
         repo = AsyncMock()
         repo.search_movies_by_title.return_value = items
-        return ChatOrchestrator(
+        return mova_chat_orchestrator(
             port, repo, booking_lexicon=_BOOKING_LEXICON, recommend_word=_RECOMMEND_WORD
         )
 
@@ -156,7 +156,7 @@ class ShadowTests(unittest.IsolatedAsyncioTestCase):
         """섀도 모델은 응답을 막지 않고 백그라운드로 돌며, 필드별 불일치를 기록한다(2026-09-28)."""
         import asyncio
 
-        from mova.app.use_cases import chat_orchestrator as mod
+        from ontology.app.agent import chat_orchestrator as mod
 
         primary = AsyncMock()
         primary.understand.return_value = ChatUnderstanding(
@@ -169,7 +169,7 @@ class ShadowTests(unittest.IsolatedAsyncioTestCase):
         repo = AsyncMock()
         repo.search_movies_by_title.return_value = [_item(4715, "인턴")]
         records: list[dict] = []
-        orch = ChatOrchestrator(primary, repo, shadow=shadow, on_shadow=records.append)
+        orch = mova_chat_orchestrator(primary, repo, shadow=shadow, on_shadow=records.append)
 
         slots = await orch.plan("군자역에서 인턴", [], trace_id="t1")
         assert slots is not None
@@ -184,24 +184,24 @@ class ShadowTests(unittest.IsolatedAsyncioTestCase):
     async def test_shadow_failure_is_recorded_not_raised(self) -> None:
         import asyncio
 
-        from mova.app.use_cases import chat_orchestrator as mod
+        from ontology.app.agent import chat_orchestrator as mod
 
         primary = AsyncMock()
         primary.understand.return_value = ChatUnderstanding(intent="general")
         shadow = AsyncMock()
         shadow.understand.side_effect = ChatUnderstandingError("ollama 404")
         records: list[dict] = []
-        orch = ChatOrchestrator(primary, AsyncMock(), shadow=shadow, on_shadow=records.append)
+        orch = mova_chat_orchestrator(primary, AsyncMock(), shadow=shadow, on_shadow=records.append)
         await orch.plan("안녕", [], trace_id="t2")
         await asyncio.gather(*list(mod._shadow_tasks))
         self.assertIn("404", records[0]["shadow_error"])
 
     async def test_no_shadow_by_default(self) -> None:
-        from mova.app.use_cases import chat_orchestrator as mod
+        from ontology.app.agent import chat_orchestrator as mod
 
         primary = AsyncMock()
         primary.understand.return_value = ChatUnderstanding(intent="general")
-        await ChatOrchestrator(primary, AsyncMock()).plan("안녕", [], trace_id="t3")
+        await mova_chat_orchestrator(primary, AsyncMock()).plan("안녕", [], trace_id="t3")
         self.assertEqual(len(mod._shadow_tasks), 0)
 
 

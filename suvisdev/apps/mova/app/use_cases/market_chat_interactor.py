@@ -33,7 +33,7 @@ from mova.app.use_cases.chat_agent import (
     parse_rating,
     wants_review_summary,
 )
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator
+from mova.app.use_cases.chat_profile import MovaChatOrchestrator
 from mova.app.use_cases.market_chat_booking_interactor import (
     BookingAssistService,
     BookingResult,
@@ -420,7 +420,7 @@ class ChatInteractor(ChatUseCase):
         taste_vectors: UserTasteVectorRepositoryPort | None = None,
         evaluation: MovieEvaluationService | None = None,
         booking: BookingAssistService | None = None,
-        orchestrator: ChatOrchestrator | None = None,
+        orchestrator: MovaChatOrchestrator | None = None,
         agent: MovaChatAgent | None = None,
     ) -> None:
         self._repo = repository
