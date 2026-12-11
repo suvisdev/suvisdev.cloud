@@ -141,6 +141,9 @@ def _is_synopsis_request(message: str) -> bool:
     return bool(_SYNOPSIS_WORDS.search(message)) and not _RECOMMEND_WORDS.search(message)
 
 
+# 프롬프트에 싣는 후보 수(chat_prompt의 hits[:12]와 같은 값). 후보를 16편까지 모아 놓고 12편만 보여 주면 모델이 못 본
+# 13~16번째도 허용 id에 남는다 — 16편을 다 보여 줘도 고른 카드가 나아지지 않아(12-11 측정) 12편으로 맞춘다.
+_PROMPT_CANDIDATES = 12
 _MIN_VOTES = 30  # MOVA_RECOMMENDATION_CRITERIA §2-2
 _MIN_SOLID_CANDIDATES = 5
 
@@ -625,17 +628,16 @@ class ChatInteractor(ChatUseCase):
         # 1. 의도 추출 (CPU-bound → 스레드 위임). LLM 출력 포트 경유.
         # 대화 히스토리를 함께 넘겨 후속 발화("최근영화로")가 이전 조건("코미디")을
         # 삼키지 않게 한다 — 각 턴이 독립 추천이 되던 문제 대응(2026-08-14).
-        intent = await asyncio.to_thread(
-            self._llm.extract_intent, request.message, request.history_dicts()
-        )
+        # "공포는 싫고 …" — 싫다고 한 장르 구절은 의도 추출 전에 지운다(2026-10-07, 12-11 순서 바꿈). 추출 뒤에 지우면
+        # "공포는"·원문 구절이 태그 키워드에, "공포"가 필수 장르(프롬프트)에 남았다.
+        excluded, wanted = excluded_genres(request.message)
+        intent = await asyncio.to_thread(self._llm.extract_intent, wanted, request.history_dicts())
 
         # 2. RAG 시맨틱 검색(ontology Hub) + 사용자 컨텍스트 (병렬). 0건이면 기존 태그
         #    키워드 검색으로 폴백 — Hub/Ollama 임베딩 장애 시에도 채팅 자체는 계속 동작해야 한다.
-        rag_query = intent["refined_query"] or request.message
-        # "공포는 싫고 …" — 싫다고 한 장르는 검색어·태그 키워드에서 지우고 후보에서도 뺀다(2026-10-07).
-        excluded, _ = excluded_genres(request.message)
+        rag_query = intent["refined_query"] or wanted
         if excluded:
-            rag_query = excluded_genres(rag_query)[1]
+            # 부정 구절뿐인 발화("공포 말고")는 지울 게 없어 원문이 그대로 온다 — 그 장르 낱말만은 키워드에서 뺀다.
             intent["keywords"] = [
                 k for k in intent["keywords"] if not has_excluded_genre(str(k), excluded)
             ]
@@ -858,6 +860,7 @@ class ChatInteractor(ChatUseCase):
         """후보 목록 → LLM 픽 → 취향 재정렬 → 저장 → 응답. 조건 추천(`_reply_recommend`)과
         취향·유사 추천(`_reply_personal_recommend`)이 공유한다(2026-09-29 분리)."""
         # 3. 추천 생성 (프롬프트·Gemini·파싱·DB 보강은 포트 구현체 내부)
+        catalog = catalog[:_PROMPT_CANDIDATES]
         reply, recs = await self._llm.generate_recommendation(
             history=request.history_dicts(),
             message=request.message,
