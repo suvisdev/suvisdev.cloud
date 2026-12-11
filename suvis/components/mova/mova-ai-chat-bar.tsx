@@ -70,7 +70,6 @@ type ChatChoice = {
 type ChatMessage = {
   role: "user" | "assistant"
   content: string
-  intentLabel?: string
   recommendations?: MovaRecommendation[]
   evaluation?: ChatEvaluation
   booking?: ChatBooking
@@ -297,10 +296,7 @@ function messagesFromConversation(msgs: ConversationMessage[]): ChatMessage[] {
   return msgs.map((m) => {
     const meta = m.meta ?? {}
     if (m.role === "user") {
-      const refined = typeof meta.refined_query === "string" ? meta.refined_query : undefined
-      return refined
-        ? { role: "user", content: m.content, intentLabel: refined }
-        : { role: "user", content: m.content }
+      return { role: "user", content: m.content }
     }
     const rawRecs = Array.isArray(meta.recommendations) ? meta.recommendations : []
     const recs: MovaRecommendation[] = []
@@ -549,7 +545,6 @@ export function MovaAiChatBar({
       }
       const data = (await res.json()) as {
         reply?: string
-        refined_query?: string
         recommendations?: MovaRecommendation[]
         conversation_id?: number | null
         evaluation?: ChatEvaluation | null
@@ -559,7 +554,6 @@ export function MovaAiChatBar({
       }
       if (!res.ok) throw new Error(parseError(data, res.status))
       const replyRaw = typeof data.reply === "string" ? data.reply.trim() : ""
-      const refined = typeof data.refined_query === "string" ? data.refined_query.trim() : ""
       const apiRecs = Array.isArray(data.recommendations)
         ? data.recommendations
             .slice(0, 3)
@@ -570,10 +564,6 @@ export function MovaAiChatBar({
 
       setChat((prev) => {
         const messages = [...prev.messages]
-        const lastIdx = messages.length - 1
-        if (refined && lastIdx >= 0 && messages[lastIdx]?.role === "user") {
-          messages[lastIdx] = { ...messages[lastIdx], intentLabel: refined }
-        }
         const choices = Array.isArray(data.choices) ? data.choices : []
         messages.push({
           role: "assistant",
@@ -765,11 +755,6 @@ export function MovaAiChatBar({
                       </button>
                     ))}
                   </div>
-                )}
-                {msg.role === "user" && msg.intentLabel && (
-                  <p className="max-w-full px-1 text-right text-[10px] [overflow-wrap:anywhere] break-words text-neutral-500">
-                    DB 저장 · <span className="text-mova-accent-bright">{msg.intentLabel}</span>
-                  </p>
                 )}
               </div>
             </div>
