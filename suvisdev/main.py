@@ -44,6 +44,7 @@ from mova.app.ports.output.llm_errors import LLMError
 from news.adapter.inbound.api import news_router_root
 from ontology.adapter.inbound.api import nlp_router, ontology_router
 from portfolio.adapter.inbound.api import portfolio_router
+from reports.adapter.inbound.api import reports_router
 from viewer.adapter.inbound.api import viewer_router
 from viewer.adapter.outbound.orm.user_orm import seed_viewer_if_empty
 from viewer.adapter.outbound.pg.maintenance_pg_repository import (
@@ -411,6 +412,9 @@ app.include_router(ontology_router, prefix="/api")
 app.include_router(portfolio_router)  # /portfolio/chat — 홈 AI 채팅(공개, IP 제한)
 app.include_router(nlp_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api/v1")
+app.include_router(
+    reports_router, prefix="/api/v1"
+)  # /api/v1/reports — 다른 프로젝트의 보안 점검·지표(토큰), 어드민 보기
 app.include_router(news_router_root, prefix="/api/v1")  # /api/v1/news — news.suvisdev.cloud
 
 
