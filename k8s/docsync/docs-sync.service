@@ -1,0 +1,12 @@
+[Unit]
+Description=문서 맞춤 에이전트(지킬·프로젝트 소개·저장소 문서·이력서 원장)
+
+[Service]
+Type=oneshot
+# 대상 4개 × 30분 + 여유. 노트북이 운영 서버라 메모리 상한을 건다(ADR-0045)
+TimeoutStartSec=180min
+MemoryMax=3G
+MemorySwapMax=0
+Nice=10
+# 저장소 경로가 아니라 설치한 사본을 돌린다(README "문서 맞춤 에이전트" — 저장소 판이 바뀌면 다시 설치)
+ExecStart=%h/.local/share/suvisdev-docs-sync/docs_sync.sh

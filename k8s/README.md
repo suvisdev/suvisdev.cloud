@@ -342,3 +342,33 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 Ollama 설치 줄(터미널에서, 프롬프트 캐시 512MiB는 12-10에 넣은 것 — 기본 8GB가 RAM을 7.3GB까지 먹었다):
 `sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="LLAMA_ARG_CACHE_RAM=512"\n' | sudo tee /etc/systemd/system/ollama.service.d/cache.conf && printf '[Service]\nMemoryMax=9G\n' | sudo tee /etc/systemd/system/ollama.service.d/memory.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
 확인: `systemctl show ollama -p MemoryMax`, 모델을 한 번 내렸다 올린 뒤 `cat /sys/fs/cgroup/system.slice/ollama.service/memory.events`의 `oom_kill 0`, `kubectl -n suvisdev get pods`(재시작 횟수가 늘면 상한이 낮은 것 — `kubectl -n suvisdev describe pod <이름>`의 `OOMKilled`).
+
+## 문서 맞춤 에이전트 (2026-12-12)
+
+하루 한 번(06:30, 꺼져 있던 날은 켜질 때) Claude Code 헤드리스가 그날 바뀐 사실을 바깥 문서에 반영한다. 설명은 `docsync/docs_sync.sh` 머리 주석.
+
+| 대상 | 하는 일 | 올리는 방식 |
+|---|---|---|
+| 지킬 블로그(`~/projects/suvisjk`) | 페이지 숫자·상태, 의미 있는 날은 포스트 하나 | 에이전트 전용 작업 폴더(`~/.cache/suvisdev-docsync/jekyll`, origin/main에서 새로 만듦)에서 고친 뒤 스크립트가 커밋·푸시(공개) — 사람 폴더의 초안·로컬 커밋은 섞이지 않는다. 비밀값·내부 주소·미수정 취약점·쿠모니지 보안 세부는 안 씀 |
+| `apps/*/_docs/PORTFOLIO.md` | 바뀐 사실만 | 무시 파일이라 커밋 없음, 고치기 전 `~/backups/docsync_portfolio/<시각>/`에 사본(야간 백필이 바꾸는 `portfolio_docs` 밖) |
+| 저장소 문서·사이트 이력서 | 낡은 문장·숫자 | 에이전트 전용 작업 폴더(`~/.cache/suvisdev-docsync/repo`)에서 PR만(지난 PR이 열려 있으면 건너뜀), 머지는 사람 |
+| 바탕화면 이력서 폴더 | 수치 출처표 덧붙이기, `00_세션_정리.md`에 "다음 판에 반영할 것" | 에이전트는 그 두 파일의 사본만 고치고(폴더는 읽기만) 스크립트가 되돌려 놓는다 — 제출 문서는 손댈 수 없음 |
+
+- 에이전트는 파일만 고친다(git·DB 권한 없음, 프로젝트 훅은 안 읽음). 메인 폴더 쓰기와 `.env`·`~/.config`·`~/.ssh` 읽기는 거부 규칙으로 막는다. 숫자는 스크립트가 읽기 전용으로 모아(`default_transaction_read_only`) 지시문 끝에 붙인다.
+- 지킬은 푸시 전에 스크립트가 직접 검사한다: 추가된 줄에 `.env` 값·내부 IP(100.x·10.42.x·192.168.x)·32자 넘는 hex·키 경로가 있거나, 페이지·포스트·`_data` 밖의 파일(그림 등 바이너리 포함)이 바뀌면 푸시하지 않는다. 공개 커밋 메시지는 고정 문구(에이전트 요약은 로그에만). 바뀐 `_data` YAML·글 머리말이 안 읽히면 푸시하지 않고, 푸시 뒤 Pages 빌드(최대 20분)가 실패하면 그 커밋을 되돌린다(Liquid 오류 대비).
+- 저장소 문서 PR은 머지돼야 그 범위가 끝난 것으로 친다(`~/.docs_sync.pending.repo` → 다음 실행에서 머지 확인 뒤 `last`로, 머지 안 하고 닫았으면 버리고 같은 범위를 다시 본다).
+- 성공 기록이 없는 대상은 첫 시도 때 시작점(`~/.docs_sync.base.<대상>`)을 남겨 실패가 이어져도 범위가 밀리지 않는다. Pages 빌드를 확인 못 하면(연결·대기) 되돌리지 않고 실패로만 남긴다.
+- 쿠모니지 커밋 제목은 바탕화면 이력서 대상에만 준다(공개되는 지킬·PORTFOLIO·저장소 PR에는 안 줌). 에이전트는 마지막 줄을 `결과: 완료`/`결과: 건너뜀`으로 끝내고, 완료가 아니면 그 대상은 실패로 남아 다음에 같은 범위를 다시 본다.
+- 시작할 때 원격 가져오기·운영 DB 조회가 실패하면 아무것도 안 하고 끝낸다. 지난 성공 지점은 대상마다(`~/.docs_sync.last.<대상>`, 모노레포·쿠모니지 origin/main 커밋 — 커밋 시각이 아니라 범위로 세어 늦게 머지된 옛 커밋도 빠지지 않는다) — 성공한 대상만 나아가고, 건너뛰거나 실패한 대상은 다음에 같은 범위를 다시 본다. 로그 `~/docs_sync.log`.
+
+```bash
+# 설치(저장소 판이 바뀌면 다시)
+D=~/.local/share/suvisdev-docs-sync; mkdir -p $D/prompts
+cp k8s/docsync/docs_sync.sh $D/ && cp k8s/docsync/prompts/*.md $D/prompts/
+cp k8s/docsync/docs-sync.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now docs-sync.timer
+# 한 대상만 손으로(Claude Code 안에서 돌릴 때는 커밋 관문이 걸리지 않게 env -u CLAUDECODE):
+#   env -u CLAUDECODE DOCS_SYNC_TARGETS=jekyll ~/.local/share/suvisdev-docs-sync/docs_sync.sh
+# 끄기: systemctl --user disable --now docs-sync.timer
+```
+
