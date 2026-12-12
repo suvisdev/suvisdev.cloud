@@ -1,0 +1,52 @@
+# 실습 배포 — FDE 강의 실습 02(Agentic CI/CD). Tencent Lighthouse 실습 서버에 작은 웹 페이지를 배포한다.
+#
+# 운영 배포(backend-deploy, 노트북 셀프호스티드 러너)와는 따로다: 이 파일과 deploy/lighthouse/ 가 바뀐 main push,
+# 또는 Actions 탭의 Run workflow 버튼에만 돈다. backend-ci·backend-deploy는 이 경로를 보지 않는다.
+#
+# GitHub 러너는 리모컨 역할만 한다: Secrets 3개(SSH_HOST·SSH_USER·SSH_PRIVATE_KEY)로 서버에 SSH 접속해
+# 서버가 GitHub에서 직접 코드를 받고(deploy/lighthouse 만 sparse) docker compose로 띄운다.
+# 서버 Caddy가 80번을 받아 127.0.0.1:8080(이 compose의 nginx)으로 넘긴다.
+name: lighthouse-deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/lighthouse/**"
+      - ".github/workflows/lighthouse-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: lighthouse-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 서버에 SSH 접속해 배포
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -e
+            dir="$HOME/apps/suvisdev.cloud"
+            if [ ! -d "$dir/.git" ]; then
+              git clone --depth 1 --filter=blob:none --sparse https://github.com/suvisdev/suvisdev.cloud.git "$dir"
+              git -C "$dir" sparse-checkout set deploy/lighthouse
+            fi
+            git -C "$dir" fetch --depth 1 origin main
+            git -C "$dir" reset --hard origin/main
+            cd "$dir/deploy/lighthouse"
+            git rev-parse --short HEAD > site/version.txt
+            docker compose up -d --remove-orphans
+            for i in 1 2 3 4 5; do curl -fsS -o /dev/null http://127.0.0.1:8080/ && break; sleep 2; done
+            echo "서버 안 확인: $(curl -fsS http://127.0.0.1:8080/version.txt)"
+
+      - name: 밖에서 접속 확인
+        run: |
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors \
+            -o /dev/null -w 'http %{http_code}\n' "http://${{ secrets.SSH_HOST }}/"
