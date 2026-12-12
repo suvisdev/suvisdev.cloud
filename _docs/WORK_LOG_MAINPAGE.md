@@ -44,6 +44,17 @@
 ### 산출물
 - `k8s/docsync/docs_sync.sh`·`prompts/*.md`·`docs-sync.{service,timer}`, `k8s/README.md` "문서 맞춤 에이전트".
 
+## 2026-12-12(오후) — 다른 프로젝트 보고 받기(보안 점검·일별 지표) 독립 스포크
+
+### 작업 내용
+- 쿠모니지 세션 요청 두 건(매일 보안 점검 결과를 어드민에서, 네 프로젝트 방문자·지표를 프로젝트별로)을 사용자 지시("합쳐도 되는 것은 묶어서")대로 스포크 하나로(ADR-0053).
+- `apps/reports`: `POST /api/v1/reports/security`(같은 project·ran_at 한 번만), `POST /api/v1/reports/metrics`(같은 project·day 덮어쓰기, 지표 JSON 8KB까지 그대로 저장), `GET /api/v1/reports/projects[/{project}]`(어드민만, 하루 반 넘게 점검이 없으면 stale). 토큰이 비면 받기 503.
+- 어드민 통계에 "프로젝트" 탭: 프로젝트를 골라 마지막 점검·최근 30건·일별 지표 선 그래프(중첩 키는 `games.multi`처럼 펴서 고름). 홈 AI·mova 방문자는 방문자 추적 PR(미머지) 뒤 연결.
+- 쿠모니지 보내는 쪽은 그 저장소 #140·#141(형식 그대로).
+
+### 수정·구현
+- `apps/reports/**`, `main.py`(라우터), `alembic/versions/20261212_0001`, `alembic/env.py`, `.importlinter`·`pytest.ini`·`pyproject.toml`(새 스포크 등록), `.env.example`(`PROJECT_REPORT_TOKEN`), `suvis/app/admin/stats/projects`, `suvis/lib/project-reports-api.ts`.
+
 ## 2026-12-12 — 서비스별 메모리 상한·WSL 22GB(ADR-0052)
 
 ### 작업 내용
