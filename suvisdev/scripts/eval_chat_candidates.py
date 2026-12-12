@@ -15,6 +15,9 @@
 후보에서 영화를 뺀 규칙(연도 재검증·싫은 장르·이미 소개·봤어요·시리즈 1편)별 영화 수와, 그중 정답·관련 영화를 뺀 건을
 찍는다(12-12, 채팅 본체의 "후보에서 뺀 규칙" 로그를 읽는다). 한 턴·비로그인 문항이라 이미 소개·봤어요는 0이다.
 
+분위기 문항 후보 중 질문 낱말(2글자 이상, "영화" 제외)이 제목에 든 영화 수를 벡터·태그 경로로 갈라 찍는다(12-12,
+`--title-words`면 문항별로) — 낱말이 제목에 걸려 들어온 후보가 얼마나 되는지 보는 값이다.
+
 DB는 읽기 전용으로 연다(`MOVA_DATABASE_URL`). 질문 임베딩에 올라마 `bge-m3-cpu`가 필요하다.
 
 Usage (suvisdev 폴더에서, 운영 이미지로):
@@ -104,6 +107,11 @@ async def _candidates(engine, embedding, question: str) -> list:
 
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument(
+        "--title-words",
+        action="store_true",
+        help="분위기 문항마다 질문 낱말이 제목에 든 후보를 경로별로 찍는다",
+    )
     parser.add_argument("--out", help="문항별 후보 목록을 JSON으로 저장(어느 검색이 넣었는지 포함)")
     args = parser.parse_args()
 
@@ -161,6 +169,8 @@ async def main() -> None:
     mci.logger.setLevel(logging.INFO)
     rule_hits: dict[str, int] = defaultdict(int)  # 규칙별로 후보에서 뺀 영화 수(127문항 합)
     answer_removed: list[str] = []  # 정답(관련) 영화를 뺀 규칙
+    # 분위기 문항에서 질문 낱말(2글자 이상, "영화" 제외)이 제목에 든 후보: (문항, 질문, 후보 수, [(경로, 제목, 관련)])
+    title_hits: list[tuple[str, str, int, list[tuple[str, str, bool]]]] = []
     for q in questions:
         removed_log.last = {}
         catalog = await _candidates(engine, embedding, q["q"])
@@ -196,6 +206,19 @@ async def main() -> None:
         precision = sum(1 for i in ids if i in relevant) / cap
         precisions[group].append(precision)
         if group == "분위기":
+            words = set(re.findall(r"[가-힣A-Za-z0-9]{2,}", q["q"])) - {"영화"}
+            title_hits.append(
+                (
+                    q["id"],
+                    q["q"],
+                    len(catalog),
+                    [
+                        (c.match_type, c.title, str(c.id) in relevant)
+                        for c in catalog
+                        if any(w in c.title for w in words)
+                    ],
+                )
+            )
             if any(c.match_type != "semantic" for c in catalog):
                 with_tag.append(precision)
             else:
@@ -229,6 +252,18 @@ async def main() -> None:
     )
     if stale:
         print(f"다시 판정 필요 {len(stale)}문항(기준이 바뀜): {' '.join(stale)}")
+    by_path: dict[str, list[bool]] = defaultdict(list)
+    for _, _, _, found in title_hits:
+        for path, _, ok in found:
+            by_path["벡터" if path == "semantic" else "태그"].append(ok)
+    print(
+        f"분위기 {len(title_hits)}문항 후보 {sum(n for _, _, n, _ in title_hits)}편 중 질문 낱말이 제목에 든 후보: "
+        + ", ".join(f"{k} {len(v)}편(관련 {sum(v)})" for k, v in by_path.items())
+    )
+    if args.title_words:
+        for qid, question, n, found in title_hits:
+            listed = ", ".join(f"{t}[{p}{'' if ok else '·무관'}]" for p, t, ok in found)
+            print(f"  {qid} {len(found)}/{n} {question} | {listed}")
     if args.out:
         Path(args.out).write_text(json.dumps(dump, ensure_ascii=False, indent=1), encoding="utf-8")
 
