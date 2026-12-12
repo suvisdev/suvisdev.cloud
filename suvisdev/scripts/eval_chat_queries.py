@@ -8,6 +8,7 @@ Usage (suvisdev 폴더에서):
   python scripts/eval_chat_queries.py                 # 프로덕션
   python scripts/eval_chat_queries.py --base-url http://127.0.0.1:8000
   python scripts/eval_chat_queries.py --only 좀비     # 질의 부분 문자열 필터
+  python scripts/eval_chat_queries.py --repeat 3      # 실패한 문항만 3번 더 돌려 고장/흔들림 구분
   python scripts/eval_chat_queries.py --catalog ~/datasets/movielens/catalog.tsv --save before.json
 
 카드 품질 지표(2026-09-28, 추천 기준 `apps/mova/_docs/MOVA_RECOMMENDATION_CRITERIA.md` §5)는
@@ -220,8 +221,26 @@ def _print_quality(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return summary
 
 
+def _ask(base_url: str, spec: dict[str, Any]) -> tuple[list[str], list[dict[str, Any]], str]:
+    """한 문항을 실제로 부른다 → (위반 사유, 추천 카드, 답변). HTTP 오류도 위반 사유로 돌려준다."""
+    try:
+        r = httpx.post(f"{base_url}/mova/chat", json={"message": spec["q"]}, timeout=90.0)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        return [f"HTTP 오류: {e}"], [], ""
+    data = r.json()
+    recs = data.get("recommendations") or []
+    return _evaluate(spec, recs), recs, data.get("reply") or ""
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="실패한 문항만 N번 다시 돌려 과반 실패면 '고장', 아니면 '흔들림'으로 나눈다(기본 1 = 안 함)",
+    )
     parser.add_argument("--base-url", default=_DEFAULT_BASE_URL)
     parser.add_argument("--only", default=None, help="질의 부분 문자열 필터")
     parser.add_argument("--sleep", type=float, default=2.0)
@@ -238,27 +257,16 @@ def main() -> None:
     failures: list[tuple[str, list[str], list[str]]] = []
 
     for i, spec in enumerate(specs):
-        try:
-            r = httpx.post(
-                f"{args.base_url}/mova/chat",
-                json={"message": spec["q"]},
-                timeout=90.0,
-            )
-            r.raise_for_status()
-            data = r.json()
-            recs = data.get("recommendations") or []
-        except httpx.HTTPError as e:
-            failures.append((spec["q"], [f"HTTP 오류: {e}"], []))
-            print(f"[{i + 1}/{len(specs)}] ERROR | {spec['q']} | {e}", flush=True)
+        problems, recs, reply = _ask(args.base_url, spec)
+        if problems and problems[0].startswith("HTTP 오류"):
+            failures.append((spec["q"], problems, []))
+            print(f"[{i + 1}/{len(specs)}] ERROR | {spec['q']} | {problems[0]}", flush=True)
             time.sleep(args.sleep)
             continue
 
         titles = [f"{x.get('title')}({x.get('year')})" for x in recs]
         metrics = _quality_metrics(spec["q"], recs, votes)
-        rows.append(
-            {"q": spec["q"], "titles": titles, "reply": data.get("reply") or "", "metrics": metrics}
-        )
-        problems = _evaluate(spec, recs)
+        rows.append({"q": spec["q"], "titles": titles, "reply": reply, "metrics": metrics})
         status = "PASS" if not problems else "FAIL"
         if problems:
             failures.append((spec["q"], problems, titles))
@@ -274,10 +282,24 @@ def main() -> None:
     print(f"\n결과: {passed}/{len(specs)} PASS")
     for q, problems, titles in failures:
         print(f"  FAIL {q}: {'; '.join(problems)} | picks={titles}")
+    # 실패한 문항만 다시 돌린다 — 모델 답이 매번 달라 한 번 실패가 고장인지 흔들림인지 가른다.
+    repeats: list[dict[str, Any]] = []
+    if args.repeat > 1:
+        by_q = {s["q"]: s for s in specs}
+        for q, _, _ in failures:
+            failed = 0
+            for _ in range(args.repeat):
+                time.sleep(args.sleep)
+                failed += bool(_ask(args.base_url, by_q[q])[0])
+            verdict = "고장" if failed * 2 > args.repeat else "흔들림"
+            repeats.append({"q": q, "runs": args.repeat, "failed": failed, "verdict": verdict})
+            print(f"  {verdict} {q}: {args.repeat}번 중 {failed}번 실패")
     summary = _print_quality(rows)
     if args.save:
         args.save.write_text(
-            json.dumps({"summary": summary, "rows": rows}, ensure_ascii=False, indent=1),
+            json.dumps(
+                {"summary": summary, "rows": rows, "repeats": repeats}, ensure_ascii=False, indent=1
+            ),
             encoding="utf-8",
         )
     print(json.dumps({"passed": passed, "total": len(specs)}, ensure_ascii=False))
