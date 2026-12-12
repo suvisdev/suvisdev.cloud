@@ -119,9 +119,18 @@ def main() -> None:
         if m := re.search(r"^출연: (.+)$", d["content"], re.M):
             for name in m.group(1).split(", "):
                 by_actor[name.strip()].append(d["ref"])
+    # 기준이 장르뿐인 분위기 문항(`judge_genre`)은 판정 목록 대신 색인의 `장르:` 줄로 판정한다(12-12,
+    # 색인 장르 줄은 tags 테이블과 3,499편 모두 같다).
+    by_genre: dict[str, list[str]] = defaultdict(list)
+    for d in docs:
+        if m := re.search(r"^장르: (.+)$", d["content"], re.M):
+            for name in m.group(1).split(", "):
+                by_genre[name.strip()].append(d["ref"])
     for q in questions:
         if "actor" in q:
             q["answers"] = by_actor[q["actor"]]
+        if "judge_genre" in q:
+            q["answers"] = by_genre[q["judge_genre"]]
     # 코퍼스를 다시 내보냈는데 정답 영화가 빠졌으면 검색 탓이 아니다 — 재지 않고 멈춘다.
     if empty := [q["id"] for q in questions if not q["answers"]]:
         sys.exit(f"정답이 없는 문항: {empty[:10]} — 코퍼스에서 그 배우의 출연 표기가 사라졌다.")

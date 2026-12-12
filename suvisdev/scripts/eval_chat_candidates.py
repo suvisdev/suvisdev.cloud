@@ -7,8 +7,9 @@
 지표:
   줄거리·배우 문항(`retrieval_eval_questions.jsonl`)  정답 영화가 후보에 있는 비율 Hit, 순위 MRR
   분위기 문항(`retrieval_eval_mood.jsonl`)            후보 중 관련 영화 비율 P(후보가 12편보다 적어도 12로 나눈다)
+                                                    태그 검색이 하나도 못 넣은 문항은 따로도 집계한다(12-12)
   고전·최근 문항(`retrieval_eval_era.jsonl`)          같은 P — "고전"·"최근"을 연도 조건으로 바꾸는 기준값을 볼 때
-분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
+기준이 장르뿐인 분위기 문항(`judge_genre`가 있는 m13·m14·m15)은 DB 장르 태그로 판정한다(12-12). 그 밖의 분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
 더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
 
 DB는 읽기 전용으로 연다(`MOVA_DATABASE_URL`). 질문 임베딩에 올라마 `bge-m3-cpu`가 필요하다.
@@ -110,11 +111,23 @@ async def main() -> None:
             if m := re.search(r"^출연: (.+)$", content, re.M):
                 for name in m.group(1).split(", "):
                     by_actor[name.strip()].add(ref.rsplit(":", 1)[-1])
+        # 기준이 장르뿐인 분위기 문항(`judge_genre`)은 AI 판정 대신 DB 장르 태그로 판정한다(12-12).
+        by_genre: dict[str, set[str]] = defaultdict(set)
+        rows = await session.execute(
+            text(
+                "select movie_id, label from tags where tag_kind = 'genre' and movie_id is not null"
+            )
+        )
+        for movie_id, label in rows:
+            by_genre[label].add(str(movie_id))
 
     embedding = OllamaEmbeddingAdapter()
     cap = mci._PROMPT_CANDIDATES
     hits = reciprocal = n_answer = unjudged = 0
     precisions: dict[str, list[float]] = {"분위기": [], "고전·최근": []}
+    # 태그 검색이 하나도 못 넣은 분위기 문항(id, P, 후보 수)
+    no_tag: list[tuple[str, float, int]] = []
+    with_tag: list[float] = []
     dump = {}
     for q in questions:
         catalog = await _candidates(engine, embedding, q["q"])
@@ -127,12 +140,21 @@ async def main() -> None:
             hits += rank > 0
             reciprocal += 1 / rank if rank else 0
             continue
-        known = judged.get(q["id"], {})
-        listed = q.get("relevant", [])
-        relevant = set(listed) | {m for m, v in known.items() if v}
-        unjudged += sum(1 for i in ids if i not in listed and i not in known)
+        if genre := q.get("judge_genre"):
+            relevant = by_genre[genre]
+        else:
+            known = judged.get(q["id"], {})
+            listed = q.get("relevant", [])
+            relevant = set(listed) | {m for m, v in known.items() if v}
+            unjudged += sum(1 for i in ids if i not in listed and i not in known)
         group = "고전·최근" if q["type"] == "era" else "분위기"
-        precisions[group].append(sum(1 for i in ids if i in relevant) / cap)
+        precision = sum(1 for i in ids if i in relevant) / cap
+        precisions[group].append(precision)
+        if group == "분위기":
+            if any(c.match_type != "semantic" for c in catalog):
+                with_tag.append(precision)
+            else:
+                no_tag.append((q["id"], precision, len(ids)))
     await engine.dispose()
 
     print(
@@ -140,6 +162,17 @@ async def main() -> None:
     )
     for group, values in precisions.items():
         print(f"{group} {len(values)}문항  P@{cap} {sum(values) / len(values):.3f}")
+    # 태그가 못 넣으면 후보가 벡터 8편뿐이라 P@12는 0.667이 상한이다 — 후보 수를 같이 찍는다.
+    if no_tag:
+        print(
+            f"  분위기 중 태그 0건 {len(no_tag)}문항  P@{cap} {sum(p for _, p, _ in no_tag) / len(no_tag):.3f}"
+            f"  (후보 평균 {sum(n for _, _, n in no_tag) / len(no_tag):.1f}편)  "
+            + " ".join(i for i, _, _ in no_tag)
+        )
+    if with_tag:
+        print(
+            f"  분위기 중 태그 있음 {len(with_tag)}문항  P@{cap} {sum(with_tag) / len(with_tag):.3f}"
+        )
     print(f"미판정 {unjudged}쌍")
     if args.out:
         Path(args.out).write_text(json.dumps(dump, ensure_ascii=False, indent=1), encoding="utf-8")
