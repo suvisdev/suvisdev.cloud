@@ -189,3 +189,8 @@ def test_null_char_is_422(client: TestClient) -> None:
 def test_literal_backslash_u0000_is_accepted(client: TestClient) -> None:
     met = {"project": "kumoniji", "day": "2026-12-11", "metrics": {"k\\u0000": 1}}
     assert client.post("/reports/metrics", json=met, headers=_auth()).status_code == 204
+
+
+def test_future_ran_at_is_422(client: TestClient) -> None:
+    future = {**SEC, "ran_at": "2099-01-01T00:00:00+09:00"}
+    assert client.post("/reports/security", json=future, headers=_auth()).status_code == 422

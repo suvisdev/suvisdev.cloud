@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
@@ -14,6 +14,14 @@ class SecurityReportIn(BaseModel):
     ran_at: AwareDatetime  # 시간대 없는 값은 받지 않는다(서버 시간대로 잘못 읽히지 않게)
     ok: bool
     problems: list[str] = Field(default_factory=list, max_length=200)
+
+    @field_validator("ran_at")
+    @classmethod
+    def _not_future(cls, v: datetime) -> datetime:
+        # 미래 시각이 최신으로 잡히면 그 뒤 정상 보고가 가려지고 중단 경고도 안 뜬다 — 시계 차이 10분만 허용
+        if v > datetime.now(UTC) + timedelta(minutes=10):
+            raise ValueError("미래 시각은 받을 수 없습니다.")
+        return v
 
     @field_validator("problems")
     @classmethod
