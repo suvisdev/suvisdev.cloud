@@ -9,6 +9,7 @@ const tabs = [
   { href: "/admin/stats/overview", label: "개요" },
   { href: "/admin/stats/visitors", label: "방문자" },
   { href: "/admin/stats/crawling", label: "크롤링" },
+  { href: "/admin/stats/projects", label: "프로젝트" },
 ]
 
 export default function StatsLayout({ children }: { children: ReactNode }) {
@@ -21,7 +22,7 @@ export default function StatsLayout({ children }: { children: ReactNode }) {
           <AdminMenuButton />
           <div>
             <h1 className="text-base font-bold text-slate-800 md:text-lg">통계</h1>
-            <p className="text-xs text-slate-400">방문자·에이전트·크롤링 현황</p>
+            <p className="text-xs text-slate-400">방문자·에이전트·크롤링·프로젝트 보고</p>
           </div>
         </div>
         <nav className="flex gap-1">
