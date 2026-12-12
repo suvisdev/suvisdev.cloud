@@ -324,3 +324,21 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   (먼저 `disable --now`로 옛 판의 자동 시작 연결을 지우고 멈춘다. `start`를 `enable`보다 먼저 — `RequiredBy` 연결이 생긴 뒤 이 유닛을
   `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊긴다. 운영 중에는 이 유닛을 restart하지 않는다). 확인 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING`에 `-i tailscale0 … --dports 5432,5433,5434,6379 -j DROP`.
   첫 판(11-29 오전 설치)이 넣은 `DOCKER-USER`의 `-i tailscale0 -j DROP`은 남아도 해가 없다(재부팅 때 사라짐).
+
+## 메모리 상한 (2026-12-12, ADR-0052)
+
+노트북 한 대에 다 올라가므로 서비스마다 상한을 둔다 — 하나가 넘치면 그것만 죽고 다시 뜬다.
+
+| 대상 | 상한 | 넣는 곳 | 12-12 실측 최대(부팅 뒤 1시간) |
+|------|------|---------|-----------|
+| WSL 전체 | 22GB + 스왑 8GB | Windows `C:\Users\suteagy\.wslconfig`(`[wsl2]` 아래 `memory=22GB`·`swap=8GB` 한 줄씩) — `wsl --shutdown` 뒤 적용 | 전에는 기본값 15.9GB |
+| backend 파드 | 3Gi | `k8s/backend.yaml` | 최대 872Mi |
+| auth 파드 | 512Mi | `k8s/auth.yaml` | 최대 112Mi |
+| cloudflared 파드 | 256Mi | `k8s/cloudflared.yaml` | 34Mi |
+| lora-server | 4G, 스왑 0 | `systemctl --user set-property lora-server.service MemoryMax=4G MemorySwapMax=0` | 2.2GB(모델 올릴 때, 평소 0.4GB) |
+| Ollama(7.8B·임베딩) | 9G | 아래 설치 줄(sudo) — WSL 22GB 적용 뒤에 | 6.8GB(모델 올릴 때, 평소 3.7GB) |
+| 아르다 거짓말 탐지 | 5g | 아르다 저장소 compose(`mem_limit`) | — |
+
+Ollama 설치 줄(터미널에서, 프롬프트 캐시 512MiB는 12-10에 넣은 것 — 기본 8GB가 RAM을 7.3GB까지 먹었다):
+`sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="LLAMA_ARG_CACHE_RAM=512"\n' | sudo tee /etc/systemd/system/ollama.service.d/cache.conf && printf '[Service]\nMemoryMax=9G\n' | sudo tee /etc/systemd/system/ollama.service.d/memory.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
+확인: `systemctl show ollama -p MemoryMax`, 모델을 한 번 내렸다 올린 뒤 `cat /sys/fs/cgroup/system.slice/ollama.service/memory.events`의 `oom_kill 0`, `kubectl -n suvisdev get pods`(재시작 횟수가 늘면 상한이 낮은 것 — `kubectl -n suvisdev describe pod <이름>`의 `OOMKilled`).
