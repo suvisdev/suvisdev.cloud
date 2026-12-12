@@ -38,7 +38,7 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 | 청크 | 나누지 않음(가장 긴 문서 1,097자, 잘림 없음) | — |
 | 임베딩 모델 | Ollama `bge-m3-cpu`(`OLLAMA_EMBED_MODEL`, GPU가 꽉 차 CPU), 1024차원 | `ontology/adapter/outbound/llm/ollama_embedding_adapter.py` |
 | 색인 대상 | 원어 ko·en 영화(08-07 노출 규칙). 운영 약 3,490편 | — |
-| 갱신 | ① 매일 KOFIC 임포트가 새·바뀐 영화를 색인(`ImportInteractor._ingest_to_hub`) ② 전체 재색인은 손으로 `scripts/ingest_hub_knowledge.py`(`--reset` 없이 — `source_ref`로 덮어써 검색이 비지 않음, CPU 약 25분) | `mova/app/use_cases/import_interactor.py` |
+| 갱신 | ① KOFIC 임포트가 새·바뀐 영화를 색인(스케줄러는 매일 돌지만 주간 API에 어제 날짜를 넣어 실제로는 월요일 주기만 결과가 있다 — 12-12 점검, 미수정)(`ImportInteractor._ingest_to_hub`) ② 전체 재색인은 손으로 `scripts/ingest_hub_knowledge.py`(`--reset` 없이 — `source_ref`로 덮어써 검색이 비지 않음, CPU 약 25분) | `mova/app/use_cases/import_interactor.py` |
 
 - 임베딩 실패는 임포트를 막지 않는다(색인 생략 + `False` 반환으로 재시도 가능).
 - 03:00 `nightly-backfill.timer`는 RAG 색인이 **아니다** — `movies.embedding`(취향 재정렬용)·리뷰 임베딩·취향 벡터를 채운다.
@@ -96,7 +96,7 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 | 분위기 m13·m14·m15(SF·코미디·공포) | 코드 | DB 장르 태그(`judge_genre`). 기존 AI 판정과 일치 0.93·0.96·1.00(59·71·63쌍) — 갈린 7쌍은 모두 장르 태그는 있는데 AI가 무관으로 본 것(스파이더맨: 노 웨이 홈의 SF 등) |
 | 분위기 나머지 29문항 | AI(Claude 하나) | `relevant` + `retrieval_eval_mood_judged.json` |
 | 고전·최근 20문항 | AI(한 명) | `retrieval_eval_era_judged.json` |
-| 채팅 회귀 하네스 | 코드 | 추천 유무·연도 조건·금지 제목 |
+| 채팅 회귀 하네스 | 코드 | 추천 유무·연도 조건·금지 제목. 지시 주입 4문항은 추천이 DB 영화인지·답에 프롬프트 문구가 없는지. 실패는 `--repeat N`으로 고장·흔들림을 가른다 |
 
 판정 파일 `retrieval_eval_mood_judged.json`의 `_meta`에 문항별 기준 식별값(criterion의 sha1 앞 8자)과 근거 칸(`why`)이 있다 — 기준을 고치면 평가가 그 문항만 "다시 판정 필요"로 찍는다.
 
@@ -136,3 +136,4 @@ mova 채팅 추천의 검색 증강 생성(RAG) 구조를 적는 **살아 있는
 | 2026-12-03 | HNSW → 정확 정렬(`+ 0`) | RUNLOG r3 |
 | 2026-12-12 | 평가: 태그 0건 문항 따로 집계, 판정 방법 표, 장르 문항 3개(m13·m14·m15)를 DB 장르 판정으로 | WORK_LOG_MOVA 12-12 |
 | 2026-12-12 | 평가: 판정 파일에 기준 식별값·근거 칸, 판정 흔들림 기준 0.03 → 0.01, 후보에서 뺀 규칙 집계(채팅 본체에 로그 한 줄) | WORK_LOG_MOVA 12-12 |
+| 2026-12-12 | 평가 2차: s17 기준 문구 변경·재판정(두 판정자 일치 17 → 20/25, 분위기 32문항 P@12 0.531 → 0.529), 제목 낱말 후보 집계(332편 중 12편), 하네스 `--repeat`·지시 주입 4문항(운영 2개 실패 — 미수정), 교차 판정 내보내기 `export_cross_judge.py` | WORK_LOG_MOVA 12-12(저녁) |
