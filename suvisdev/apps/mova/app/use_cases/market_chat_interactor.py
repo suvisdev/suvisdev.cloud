@@ -631,6 +631,8 @@ class ChatInteractor(ChatUseCase):
         # "공포는 싫고 …" — 싫다고 한 장르 구절은 의도 추출 전에 지운다(2026-10-07, 12-11 순서 바꿈). 추출 뒤에 지우면
         # "공포는"·원문 구절이 태그 키워드에, "공포"가 필수 장르(프롬프트)에 남았다.
         excluded, wanted = excluded_genres(request.message)
+        # 후보에서 영화를 뺀 규칙별 영화 번호 — 끝에 로그 한 줄로 남긴다(평가가 "정답을 뺀 규칙"을 읽는다).
+        removed: dict[str, list[str]] = {}
         intent = await asyncio.to_thread(self._llm.extract_intent, wanted, request.history_dicts())
 
         # 2. RAG 시맨틱 검색(ontology Hub) + 사용자 컨텍스트 (병렬). 0건이면 기존 태그
@@ -721,7 +723,9 @@ class ChatInteractor(ChatUseCase):
                 hit_ids = [int(c.id) for c in catalog if str(c.id).isdigit()]
                 valid_ids = await self._repo.filter_movie_ids_by_year(hit_ids, year_min, year_max)
                 before = len(catalog)
-                catalog = [c for c in catalog if str(c.id).isdigit() and int(c.id) in valid_ids]
+                kept = [c for c in catalog if str(c.id).isdigit() and int(c.id) in valid_ids]
+                removed["연도 재검증"] = [str(c.id) for c in catalog if c not in kept]
+                catalog = kept
                 if len(catalog) != before:
                     logger.info(
                         "[ChatInteractor] trace=%s RAG 연도 필터 %d→%d편 (%s~%s)",
@@ -784,11 +788,13 @@ class ChatInteractor(ChatUseCase):
                 )
             }
             before = len(catalog)
-            catalog = [
+            kept = [
                 c
                 for c in catalog
                 if not has_excluded_genre((described.get(c.id) or c).genres, excluded)
             ]
+            removed["싫은 장르"] = [str(c.id) for c in catalog if c not in kept]
+            catalog = kept
             logger.info(
                 "[ChatInteractor] trace=%s 제외 장르 후보 %d→%d", trace_id, before, len(catalog)
             )
@@ -799,7 +805,8 @@ class ChatInteractor(ChatUseCase):
         # 2.6. 로그인 사용자가 "봤어요"로 표시한 영화도 같은 제외 집합에 넣는다 — 본 영화를
         #      또 추천하지 않는다(2026-09-28 사용자: "본 거 또 볼 순 없잖아"). 아래 dedup
         #      소진·재검색·최종 recs 필터가 그대로 이 집합을 쓴다.
-        already_shown_slugs = already_shown_slugs | await self._watched_slugs(request)
+        watched_slugs = await self._watched_slugs(request)
+        already_shown_slugs = already_shown_slugs | watched_slugs
         if already_shown_slugs:
             filtered = [c for c in catalog if c.id not in already_shown_slugs]
             if not filtered and search_wider is not None:
@@ -825,6 +832,9 @@ class ChatInteractor(ChatUseCase):
                         len(filtered),
                         len(already_shown_slugs),
                     )
+                gone = [str(c.id) for c in catalog if c not in filtered]
+                removed["봤어요"] = [i for i in gone if i in watched_slugs]
+                removed["이미 소개"] = [i for i in gone if i not in watched_slugs]
                 catalog = filtered
 
         # 품질 하한(_quality_floor)은 조건 추천에서 뺐다(2026-12-11 측정, ADR-0050): 투표 적은 신작 정답을 후보에서
@@ -832,7 +842,11 @@ class ChatInteractor(ChatUseCase):
         # 2.8. 다양성 — 시리즈를 직접 원한 요청("○○ 시리즈", 프랜차이즈 제목 매칭)은 제외.
         wants_series = "시리즈" in request.message or any(c.match_type == "title" for c in catalog)
         if not wants_series:
-            catalog = _one_per_series(catalog)
+            kept = _one_per_series(catalog)
+            removed["시리즈 1편"] = [str(c.id) for c in catalog if c not in kept]
+            catalog = kept
+        if removed := {rule: ids for rule, ids in removed.items() if ids}:
+            logger.info("[ChatInteractor] trace=%s 후보에서 뺀 규칙 %s", trace_id, removed)
 
         return await self._finish_recommend(
             request,

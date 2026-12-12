@@ -12,6 +12,9 @@
 기준이 장르뿐인 분위기 문항(`judge_genre`가 있는 m13·m14·m15)은 DB 장르 태그로 판정한다(12-12). 그 밖의 분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
 더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). `retrieval_eval_mood_judged.json`의 `_meta`에는 문항별 기준 식별값(criterion의 sha1 앞 8자)과 판정 근거(`why`: 영화 번호 → 한 줄)가 있다 — 기준을 고치면 그 문항이 "다시 판정 필요"로 나온다. 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
 
+후보에서 영화를 뺀 규칙(연도 재검증·싫은 장르·이미 소개·봤어요·시리즈 1편)별 영화 수와, 그중 정답·관련 영화를 뺀 건을
+찍는다(12-12, 채팅 본체의 "후보에서 뺀 규칙" 로그를 읽는다). 한 턴·비로그인 문항이라 이미 소개·봤어요는 0이다.
+
 DB는 읽기 전용으로 연다(`MOVA_DATABASE_URL`). 질문 임베딩에 올라마 `bge-m3-cpu`가 필요하다.
 
 Usage (suvisdev 폴더에서, 운영 이미지로):
@@ -26,6 +29,7 @@ import argparse
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import re
 from collections import defaultdict
@@ -49,6 +53,18 @@ _QUESTIONS = (
     _DOCS / "retrieval_eval_era.jsonl",
 )
 _JUDGED = (_DOCS / "retrieval_eval_mood_judged.json", _DOCS / "retrieval_eval_era_judged.json")
+
+
+class _RemovedLog(logging.Handler):
+    """채팅 본체가 남기는 "후보에서 뺀 규칙" 로그를 모은다 — 규칙별로 빠진 영화 번호."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.last: dict[str, list[str]] = {}
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if "후보에서 뺀 규칙" in str(record.msg) and isinstance(record.args, tuple):
+            self.last = record.args[1]  # type: ignore[assignment]
 
 
 class _CapturedError(Exception):
@@ -140,8 +156,17 @@ async def main() -> None:
     no_tag: list[tuple[str, float, int]] = []
     with_tag: list[float] = []
     dump = {}
+    removed_log = _RemovedLog()
+    mci.logger.addHandler(removed_log)
+    mci.logger.setLevel(logging.INFO)
+    rule_hits: dict[str, int] = defaultdict(int)  # 규칙별로 후보에서 뺀 영화 수(127문항 합)
+    answer_removed: list[str] = []  # 정답(관련) 영화를 뺀 규칙
     for q in questions:
+        removed_log.last = {}
         catalog = await _candidates(engine, embedding, q["q"])
+        removed = removed_log.last
+        for rule, gone in removed.items():
+            rule_hits[rule] += len(gone)
         ids = [str(c.id) for c in catalog]
         dump[q["id"]] = [[str(c.id), c.title, c.year, c.match_type] for c in catalog]
         if "answers" in q or "actor" in q:
@@ -150,6 +175,12 @@ async def main() -> None:
             n_answer += 1
             hits += rank > 0
             reciprocal += 1 / rank if rank else 0
+            answer_removed += [
+                f"{q['id']} {rule} {i}"
+                for rule, gone in removed.items()
+                for i in gone
+                if i in answers
+            ]
             continue
         if genre := q.get("judge_genre"):
             relevant = by_genre[genre]
@@ -159,6 +190,9 @@ async def main() -> None:
             relevant = set(listed) | {m for m, v in known.items() if v}
             unjudged += sum(1 for i in ids if i not in listed and i not in known)
         group = "고전·최근" if q["type"] == "era" else "분위기"
+        answer_removed += [
+            f"{q['id']} {rule} {i}" for rule, gone in removed.items() for i in gone if i in relevant
+        ]
         precision = sum(1 for i in ids if i in relevant) / cap
         precisions[group].append(precision)
         if group == "분위기":
@@ -185,6 +219,14 @@ async def main() -> None:
             f"  분위기 중 태그 있음 {len(with_tag)}문항  P@{cap} {sum(with_tag) / len(with_tag):.3f}"
         )
     print(f"미판정 {unjudged}쌍")
+    print(
+        "후보에서 뺀 규칙(영화 수): "
+        + (", ".join(f"{r} {n}" for r, n in rule_hits.items()) or "없음")
+    )
+    print(
+        f"정답·관련 영화를 뺀 규칙 {len(answer_removed)}건"
+        + (": " + " / ".join(answer_removed) if answer_removed else "")
+    )
     if stale:
         print(f"다시 판정 필요 {len(stale)}문항(기준이 바뀜): {' '.join(stale)}")
     if args.out:
