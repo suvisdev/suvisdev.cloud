@@ -10,7 +10,7 @@
                                                     태그 검색이 하나도 못 넣은 문항은 따로도 집계한다(12-12)
   고전·최근 문항(`retrieval_eval_era.jsonl`)          같은 P — "고전"·"최근"을 연도 조건으로 바꾸는 기준값을 볼 때
 기준이 장르뿐인 분위기 문항(`judge_genre`가 있는 m13·m14·m15)은 DB 장르 태그로 판정한다(12-12). 그 밖의 분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
-더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
+더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). `retrieval_eval_mood_judged.json`의 `_meta`에는 문항별 기준 식별값(criterion의 sha1 앞 8자)과 판정 근거(`why`: 영화 번호 → 한 줄)가 있다 — 기준을 고치면 그 문항이 "다시 판정 필요"로 나온다. 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
 
 DB는 읽기 전용으로 연다(`MOVA_DATABASE_URL`). 질문 임베딩에 올라마 `bge-m3-cpu`가 필요하다.
 
@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -97,6 +98,16 @@ async def main() -> None:
         if line.strip()
     ]
     judged = {k: v for path in _JUDGED for k, v in json.loads(path.read_text("utf-8")).items()}
+    # `_meta`(12-12): 문항별로 판정할 때 쓴 기준(criterion)의 식별값과 판정 근거. 기준을 고치면 식별값이 달라져
+    # 그 문항만 "다시 판정 필요"로 나온다 — 옛 기준으로 한 판정을 새 기준의 점수로 읽지 않게.
+    meta = judged.pop("_meta", {})
+    stale = [
+        q["id"]
+        for q in questions
+        if q["type"] != "era" and "criterion" in q and "judge_genre" not in q
+        if meta.get(q["id"], {}).get("criterion")
+        != hashlib.sha1(q["criterion"].encode()).hexdigest()[:8]
+    ]
     engine = create_async_engine(
         os.environ["MOVA_DATABASE_URL"],
         connect_args={"options": "-c default_transaction_read_only=on"},
@@ -174,6 +185,8 @@ async def main() -> None:
             f"  분위기 중 태그 있음 {len(with_tag)}문항  P@{cap} {sum(with_tag) / len(with_tag):.3f}"
         )
     print(f"미판정 {unjudged}쌍")
+    if stale:
+        print(f"다시 판정 필요 {len(stale)}문항(기준이 바뀜): {' '.join(stale)}")
     if args.out:
         Path(args.out).write_text(json.dumps(dump, ensure_ascii=False, indent=1), encoding="utf-8")
 
