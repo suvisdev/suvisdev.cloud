@@ -27,6 +27,9 @@ spec:
         - name: auth
           image: suvisdev-app:latest
           imagePullPolicy: Never
+          resources:   # 12-12 실측 최대 112Mi
+            requests: { memory: 128Mi }
+            limits: { memory: 512Mi }
           command: ["uvicorn", "auth_main:app", "--host", "0.0.0.0", "--port", "9000"]
           ports:
             - containerPort: 9000

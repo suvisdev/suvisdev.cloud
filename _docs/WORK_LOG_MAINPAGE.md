@@ -28,6 +28,20 @@
 
 ---
 
+## 2026-12-12 — 서비스별 메모리 상한·WSL 22GB(ADR-0052)
+
+### 작업 내용
+- 사용자 "메모리 상한은 정해두고, 각각의 에이전트가 올라갈 수 있게". 실측(재부팅 50분 뒤): Ollama 3.7GB(7.8B RSS 2.0GB + bge-m3-cpu 1.1GB), k3s 0.66GB, backend 파드 493Mi(최대 872Mi), auth 87Mi(최대 112Mi), lora-server 0.4GB, WSL 전체 15.9GB 중 여유 7GB.
+- WSL: `C:\Users\suteagy\.wslconfig`에 `memory=22GB`·`swap=8GB`를 써 둠(Windows 31.7GB). WSL을 다시 켜야 적용 — 사이트가 꺼지므로 사용자가.
+- 상한: backend 3Gi·auth 512Mi·cloudflared 256Mi(k8s 매니페스트), lora-server `MemoryMax=4G`·스왑 0(`systemctl --user set-property`, 재시작 없이 적용). Ollama 9G는 sudo라 설치 줄을 `k8s/README.md`에(12-10 프롬프트 캐시 512MiB 줄도 같이 옮김).
+- 운영 DB·Redis에는 상한을 안 둠(Postgres가 상한으로 죽으면 복구가 김). earlyoom은 안 씀(ADR-0045와 같은 이유).
+
+### 수정·구현
+- `k8s/backend.yaml`·`auth.yaml`·`cloudflared.yaml` resources, `k8s/README.md` "메모리 상한", ADR-0052.
+
+### 오류·막힌 점
+- Codex가 답하지 않아 서브에이전트 대체 리뷰. 지적: 처음 잡은 lora 2G·Ollama 7G가 "지금 값" 기준이라 모델 올릴 때 최대(lora 2.2GB, Ollama 6.8GB)보다 낮거나 같았다 → 4G·9G로 올리고 표의 실측을 최대치로 고침. 매니페스트·deploy.sh·네임스페이스 충돌은 문제 없음. 확인: 세 매니페스트 `kubectl apply --dry-run=server` 통과, lora-server 상한 적용 뒤 `:8200/health` 정상.
+
 ## 2026-12-11(밤) — 채팅 오케스트레이터 뼈대를 허브로(#421)
 
 ### 작업 내용

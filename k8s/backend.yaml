@@ -43,6 +43,10 @@ spec:
         - name: backend
           image: suvisdev-app:latest
           imagePullPolicy: Never   # 로컬 빌드 이미지만 사용(레지스트리 pull 금지)
+          # 노트북이 멈추지 않게 상한을 둔다(12-12 실측 최대 872Mi) — 넘으면 이 파드만 다시 뜬다
+          resources:
+            requests: { memory: 512Mi }
+            limits: { memory: 3Gi }
           ports:
             - containerPort: 8000
           envFrom:
