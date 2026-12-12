@@ -23,6 +23,12 @@ SRC="$AUTO/main"  # 에이전트가 근거를 읽는 origin/main 사본 — 메�
 KUMO="$HOME/projects/kumoniji"
 
 # 먼저 원격을 가져오고 DB를 한 번 본다 — 하나라도 실패하면 옛 값으로 세지 않게 이번 실행은 아무것도 안 하고 실패로 끝낸다
+# 성공 기록이 없는 대상은 처음 시도한 날 시작점(그로부터 이틀 전 커밋)을 남긴다 — 가져오기·DB 실패가 며칠 이어져도 범위가 밀리지 않게
+for t in $TARGETS; do
+  [ -f "$HOME/.docs_sync.last.$t" ] || [ -f "$HOME/.docs_sync.base.$t" ] || printf '%s\n%s\n' \
+    "$(git -C "$REPO" rev-list -1 --before='2 days ago' origin/main)" \
+    "$(git -C "$KUMO" rev-list -1 --before='2 days ago' origin/main 2>/dev/null)" > "$HOME/.docs_sync.base.$t"
+done
 git -C "$REPO" fetch -q origin || { echo "--- 모노레포 가져오기 실패 — 건너뜀"; exit 1; }
 # 이번 실행이 보는 커밋을 고정한다 — 도는 동안 누가 fetch해 origin/main이 나아가도 보지 못한 커밋을 처리한 것으로 적지 않게
 HEAD_REPO=$(git -C "$REPO" rev-parse origin/main)
@@ -49,7 +55,8 @@ range_of() {  # $1 = 저장소, $2 = 지난번 커밋(없으면 최근 이틀), 
 
 facts() {  # $1 = 대상 이름. 실측 값과 지난 성공 뒤 커밋 목록
   local last_repo last_kumo
-  { read -r last_repo; read -r last_kumo; } < "$HOME/.docs_sync.last.$1" 2>/dev/null || true
+  { read -r last_repo; read -r last_kumo; } < "$HOME/.docs_sync.last.$1" 2>/dev/null \
+    || { read -r last_repo; read -r last_kumo; } < "$HOME/.docs_sync.base.$1" 2>/dev/null || true
   echo "# 실측 값 ($NOW, 스크립트가 읽기 전용으로 모음)"
   echo; echo "## 운영 DB (mova)"
   echo "- 영화(movies): $(qn 'select count(*) from movies')"
@@ -140,28 +147,63 @@ for f in sys.stdin.read().split():
 #    사람이 쓰는 폴더(~/projects/suvisjk)는 건드리지 않는다: origin/main에서 에이전트 전용 작업 폴더를 새로 만들어 고치고
 #    거기서 main으로 푸시한다 — 사람의 초안·로컬 커밋이 섞이지 않고, 실패하거나 중간에 꺼져도 다음 실행이 새로 만든다
 J="$HOME/projects/suvisjk"; JW="$AUTO/jekyll"
-# 푸시한 커밋의 Pages 빌드를 기다린다(최대 20분). 실패하면 그 커밋을 되돌려 푸시하고 실패로 남긴다 — YAML 검사로는 Liquid 오류를 못 본다
-pages_ok() {
-  local sha id="" i
-  sha=$(git -C "$JW" rev-parse HEAD)
+# 푸시한 커밋의 Pages 빌드를 기다린다(최대 20분). 확실히 실패하면 그 커밋을 되돌려 푸시하고 실패로 남긴다 — YAML 검사로는 Liquid 오류를 못 본다
+UNVERIFIED="$HOME/.docs_sync.unverified.jekyll"  # 푸시했지만 빌드를 아직 확인 못 한 커밋 — 다음 실행이 먼저 확인한다
+pages_ok() {  # $1 = 확인할 커밋. 0 = 배포 성공(기록 정리는 부른 쪽이 성공 지점을 쓴 뒤에)
+  local sha=$1 id="" i c
   for i in $(seq 20); do
     id=$(gh run list -R suvisdev/suvisjk --commit "$sha" --json databaseId -q '.[0].databaseId // ""' 2>/dev/null); [ -n "$id" ] && break; sleep 15
   done
-  if [ -n "$id" ] && timeout 1200 gh run watch -R suvisdev/suvisjk "$id" --exit-status >/dev/null 2>&1; then return 0; fi
-  echo "--- jekyll: Pages 빌드 실패·확인 못 함 — 커밋 되돌림"
-  git -C "$JW" revert --no-edit HEAD >/dev/null && git -C "$JW" push -q origin HEAD:main
+  [ -n "$id" ] && timeout 1200 gh run watch -R suvisdev/suvisjk "$id" >/dev/null 2>&1
+  c=$(gh run view -R suvisdev/suvisjk "${id:-0}" --json conclusion -q .conclusion 2>/dev/null)
+  case "$c" in
+    success) return 0 ;;
+    "") echo "--- jekyll: Pages 빌드 결과를 아직 모름 — 기록을 남기고 다음 실행이 다시 확인" ;;
+    failure)
+      # 그 뒤 main 배포가 성공했으면(사람이 고침) 되돌리지 않는다 — 고친 문서까지 지우지 않게
+      local later
+      if ! later=$(gh run list -R suvisdev/suvisjk --branch main -L 1 --json conclusion,headSha -q '.[0] | select(.headSha != "'"$sha"'") | .conclusion'); then
+        echo "--- jekyll: 뒤 배포 조회 실패 — 되돌리지 않고 다음 실행이 다시 확인"   # 모르는 채로 되돌리면 사람이 고친 문서까지 지울 수 있다
+      elif [ "$later" = success ]; then
+        echo "--- jekyll: 빌드 실패였지만 뒤 배포가 성공 — 되돌리지 않음"; rm -f "$UNVERIFIED"
+      else
+        echo "--- jekyll: Pages 빌드 실패 — 커밋 되돌림"
+        [ "$(git -C "$JW" rev-parse HEAD)" = "$sha" ] || git -C "$JW" checkout -q --detach origin/main
+        if ! git -C "$JW" revert --no-edit "$sha" >/dev/null 2>&1; then  # 이미 되돌렸거나 충돌 — 같은 되돌림을 매일 반복하지 않게
+          git -C "$JW" revert --abort 2>/dev/null; echo "--- jekyll: 되돌림 불가(이미 되돌렸거나 충돌) — 사람이 확인"; rm -f "$UNVERIFIED"
+        else git -C "$JW" push -q origin HEAD:main && rm -f "$UNVERIFIED"; fi
+      fi ;;
+    *) # cancelled(새 배포가 대신함)·timed_out 등 다시 봐도 안 바뀌는 끝 상태 — 기록을 지워 매일 멈추지 않게, 결과는 사람이 Actions에서 본다
+      echo "--- jekyll: Pages 실행이 $c 로 끝남 — 확인 기록만 지움"; rm -f "$UNVERIFIED" ;;
+  esac
   return 1
 }
 if want jekyll; then
   git -C "$J" worktree remove --force "$JW" 2>/dev/null; rm -rf "$JW"; git -C "$J" worktree prune
+  # 지난번 푸시를 확인 못 하고 끝났으면 그것부터 본다(실패면 되돌림, 아직 모르면 이번은 건너뜀)
+  [ -s "$UNVERIFIED" ] || rm -f "$UNVERIFIED"   # 비었으면(기록 중 꺼짐) 없는 것으로
+  # 푸시 전에 적으므로 푸시가 안 된 커밋일 수도 있다 — 원격에 없으면 지운다
+  if [ -f "$UNVERIFIED" ] && git -C "$J" fetch -q origin; then
+    git -C "$J" merge-base --is-ancestor "$(head -1 "$UNVERIFIED")" origin/main 2>/dev/null || rm -f "$UNVERIFIED"
+  fi
+  if [ -f "$UNVERIFIED" ]; then
+    uv_range=$(tail -n +2 "$UNVERIFIED")   # 그 푸시가 다룬 범위(성공이면 지금 확정)
+    if git -C "$J" fetch -q origin && git -C "$J" worktree add -q --detach "$JW" origin/main 2>/dev/null \
+       && pages_ok "$(head -1 "$UNVERIFIED")"; then
+      { [ -z "$uv_range" ] || { printf '%s\n' "$uv_range" > "$HOME/.docs_sync.last.jekyll.tmp" && mv "$HOME/.docs_sync.last.jekyll.tmp" "$HOME/.docs_sync.last.jekyll"; }; } \
+        && rm -f "$UNVERIFIED"   # 성공 지점을 쓴 뒤에 지운다
+    else echo "--- jekyll: 지난 푸시 확인 안 됨 — 건너뜀"; jekyll_hold=1; fail=1; fi
+    git -C "$J" worktree remove --force "$JW" 2>/dev/null
+  fi
   # 쿠모니지는 비공개 저장소라 폴더도 커밋 제목도 주지 않는다 — 쿠모니지 글은 사람이 쓴다
-  if git -C "$J" fetch -q origin && git -C "$J" worktree add -q --detach "$JW" origin/main \
+  if [ -n "${jekyll_hold:-}" ]; then :
+  elif git -C "$J" fetch -q origin && git -C "$J" worktree add -q --detach "$JW" origin/main \
      && run jekyll "$JW" --add-dir "$SRC" --allowedTools "$READ,$GIT"; then
     if changed "$JW"; then
       # 공개 커밋 메시지는 고정 문구 — 에이전트 요약("○○는 보안 세부라 안 씀" 같은 말)이 공개되지 않게. 요약은 로그에만
       { git -C "$JW" add -A && leak_check "$JW" && git -C "$JW" commit -q -m "docs: 자동 문서 맞춤 $(date +%F)" \
-        && git -C "$JW" push -q origin HEAD:main && echo "지킬 푸시 $(git -C "$JW" rev-parse --short HEAD)" \
-        && pages_ok && done_ok jekyll; } || fail=1
+        && printf '%s\n%s\n%s\n' "$(git -C "$JW" rev-parse HEAD)" "$HEAD_REPO" "$HEAD_KUMO" > "$UNVERIFIED" && git -C "$JW" push -q origin HEAD:main && echo "지킬 푸시 $(git -C "$JW" rev-parse --short HEAD)" \
+        && pages_ok "$(head -1 "$UNVERIFIED")" && done_ok jekyll && rm -f "$UNVERIFIED"; } || fail=1
     else done_ok jekyll; fi
   else fail=1; fi
   git -C "$J" worktree remove --force "$JW" 2>/dev/null
@@ -208,11 +250,12 @@ if want repo; then
   elif [ -n "$open_pr" ]; then
     echo "--- repo: 지난 문서 맞춤 PR이 아직 열려 있어 건너뜀"
   # 지난 PR이 닫혔으면: 머지됐으면 그 범위를 끝난 것으로 올리고, 머지 안 하고 닫았으면 버려서 같은 범위를 다시 본다
-  elif ! last_state=$(gh pr list -R suvisdev/suvisdev.cloud --state all --author @me -L 50 --json state,headRefName,createdAt -q '[.[] | select(.headRefName | startswith("docs/sync-"))] | sort_by(.createdAt) | last | .state // ""'); then
+  # 보류 파일 셋째 줄이 그 PR의 브랜치 — 다른 PR 상태와 섞이지 않게 그 브랜치의 PR만 본다
+  elif [ -f "$HOME/.docs_sync.pending.repo" ] && ! last_state=$(gh pr view -R suvisdev/suvisdev.cloud "$(sed -n 3p "$HOME/.docs_sync.pending.repo")" --json state -q .state); then
     echo "--- repo: 지난 PR 상태 조회 실패 — 건너뜀"; fail=1
   else
     if [ -f "$HOME/.docs_sync.pending.repo" ]; then
-      if [ "$last_state" = MERGED ]; then mv "$HOME/.docs_sync.pending.repo" "$HOME/.docs_sync.last.repo"
+      if [ "$last_state" = MERGED ]; then head -2 "$HOME/.docs_sync.pending.repo" > "$HOME/.docs_sync.last.repo" && rm -f "$HOME/.docs_sync.pending.repo"
       else rm -f "$HOME/.docs_sync.pending.repo"; fi
     fi
     # 에이전트 전용 폴더라 지난번 것(실패·중간에 꺼짐)은 지우고 새로 만든다
@@ -228,7 +271,8 @@ if want repo; then
           && git -C "$wt" commit -q -m "docs: 문서 맞춤 $(date +%F)" \
           && git -C "$wt" push -q -u origin "$br" \
           && (cd "$wt" && gh pr create --title "docs: 문서 맞춤 $(date +%F)" --body "$(printf '자동 문서 맞춤 에이전트(k8s/docsync)가 만든 PR — 머지는 사람이 확인한 뒤. 근거는 노트북 ~/docs_sync.log.\n\n바뀐 파일:\n'; git -C "$wt" diff --stat HEAD~1 | sed 's/^/    /')") \
-          && done_ok repo pending; } || fail=1  # PR 머지 전엔 끝난 것으로 치지 않는다
+          && { printf '%s\n%s\n%s\n' "$HEAD_REPO" "$HEAD_KUMO" "$br" > "$HOME/.docs_sync.pending.repo.tmp" \
+               && mv "$HOME/.docs_sync.pending.repo.tmp" "$HOME/.docs_sync.pending.repo"; }; } || fail=1  # 세 줄을 한 번에(브랜치 줄이 빠진 채 남지 않게)  # PR 머지 전엔 끝난 것으로 치지 않는다
       else done_ok repo; fi
     else fail=1; fi
   fi
