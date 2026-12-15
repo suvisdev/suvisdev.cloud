@@ -6,9 +6,9 @@
 
 상태: ✅ 해결 · 🔁 재발(한 번 고쳤는데 다시 남) · ⏳ 미결 · 📌 결정(고친 게 아니라 정책으로 정함)
 
-최초 추출: 2026-09-29, 워크로그 3개(11,257행)에서 328건. 영역별 최신 날짜가 위.
+영역별 최신 날짜가 위. 재발·미결만 보려면 🔁·⏳로 찾는다.
 
-## 먼저 볼 것 — 재발·미결 (67건)
+## 최근 기록 (여러 영역 — 해결·결정도 섞여 있다)
 
 | 상태 | 영역 | 최초 | 증상 | 원인 | 극복·현재 |
 |---|---|---|---|---|---|
@@ -214,7 +214,7 @@
 | ⏳ | mova | 09-28 | 같은 질의('비 오는 날 어울리는 영화')를 4번 반복하면 3번째부터 0건 안내 | 스레드 기추천 dedup이 소진되면 후보가 비는 구조 | 실패 채굴에서 발견만 하고 미수정(반복/'더 보기'는 순위 다음으로 주는 기준 2단계 몫) |
 | ⏳ | gildle | 09-28 | 경로 후보·반려동물 장소 기능이 웹에만 있고 Flutter 앱엔 미적용 | 작업 노트북에 flutter가 없어 앱 쪽 구현·검증 불가 | 같은 API로 앱 후속 구현 예정, 미착수 |
 
-## mova(영화 추천·채팅) (156건)
+## mova(영화 추천·채팅)
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
@@ -381,7 +381,7 @@
 | ✅ | 07-28 | 매 부팅마다 seed_assistants_if_empty ModuleNotFoundError가 try/except에 조용히 삼켜지고 있었다. | main.py가 존재하지 않는 모듈(assistants_pg_repository)을 import — 리네임이 아니라 애초에 구현된 적 없는 죽은 코드. | AssistantsPgRepository에 count/insert도 시드 데이터도 없음을 확인 후 해당 try/except 블록 통째로 제거. | MAINPAGE 2026-07-28 |
 | 🔁 | 07-28→09-17 | EXAONE 로드가 transformers 버전에 따라 TypeError·NotImplementedError·import 실패(07-28·09-01·09-17) | EXAONE 체크포인트 remote code가 transformers 5.x·gptqmodel·peft 조합과 비호환 | 로컬 체크포인트 최소 패치(07-28), AWQ 포기·hf fp16(09-01), 코랩은 transformers 5.5.0 고정+wte 보충(09-17) | MAINPAGE 2026-07-28 · MOVA 2026-09-01 · 2026-09-17 |
 
-## 인프라·배포 (102건)
+## 인프라·배포
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
@@ -502,7 +502,7 @@
 | 🔁 | 07-23→08-06 | 호스트에서 고친 스크립트·테스트가 컨테이너에서 옛 코드로 돌아 검증을 통과로 오판할 뻔함(07-23·08-06) | compose가 datasets 등 일부만 bind mount하고 scripts/·코드는 Dockerfile에 구워짐 | docker cp로 수동 동기화 후 실행; backend 컨테이너는 재빌드 또는 docker cp 없이는 코드 반영 안 됨을 명문화 | MAINPAGE 2026-07-23 · MOVA 2026-08-06 |
 | 📌 | 07-23 | 같은 lora-server 프로세스의 VRAM이 nvidia-smi에서 290MB와 ~7.9GB로 크게 다르게 측정됐다. | 재시작 로그가 없어 WSL2 GPU 패스스루 계측 불안정으로 판단. | 00_COMMON_conventions §1.1 VRAM 정책에 'free 수치만 믿지 말 것'을 명문화. | MAINPAGE 2026-07-23 |
 
-## 메인페이지·홈 채팅 (46건)
+## 메인페이지·홈 채팅
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
@@ -561,7 +561,7 @@
 | 🔁 | 07-23 | 새 진단 스크립트의 anomaly score가 0.98~1.0에 몰려 AUROC가 의미 없는 값으로 나왔다. | §5.1에서 이미 확인한 min-max 정규화 클리핑 문제인데 신규 스크립트에 PostProcessor(enable_normalization=False)를 빠뜨려 재도입. | 옵션 추가 후 raw score로 재실행(결론 불변). | MAINPAGE 2026-07-23 |
 | ✅ | 07-23 | TMDB 대체 포스터(비-en/ko 언어판) 수집이 항상 0건. | 요청 자체를 include_image_language=null,en,ko로 제한해 놓고 그 밖의 언어를 찾으려 함. | ja,zh,fr,de,es,it,ru를 파라미터에 추가해 15/15 확보. | MAINPAGE 2026-07-23 |
 
-## 인증 (20건)
+## 인증
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|
@@ -586,7 +586,7 @@
 | ✅ | 07-28→08-27 | /mail·/dispatch·/telegram 페이지는 공개인데 호출하면 관리자조차 401. | 백엔드는 require_admin인데 페이지가 세션 토큰을 안 보내는 반쪽 상태(프록시만 전달 중). | layout.tsx에 AdminAuthGate 신설 + 페이지 authHeader() 배선으로 3계층 토큰 전달 완성. 게이트 없는 /api 호출 전수 grep으로 확인. | MAINPAGE 2026-08-27 |
 | ✅ | 07-27→07-28 | dispatch·harvester·adress API가 프론트 게이트를 우회해 직접 호출하면 무인증 통과(adress는 다음 날 추가 발견) | 미들웨어가 /docs류만 막고 프록시가 Basic 서비스 자격증명만 써 사용자 Bearer가 백엔드까지 안 갔으며, 07-27엔 adress를 범위에서 뺌 | require_admin을 shared/security로 이동해 라우터 적용, 프록시 Authorization 전달, 클라 authHeader() 첨부(3계층 동시 수정) | MAINPAGE 2026-07-27 |
 
-## gildle(산책 경로) (38건)
+## gildle(산책 경로)
 
 | 상태 | 날짜 | 증상 | 원인 | 극복 | 근거 |
 |---|---|---|---|---|---|

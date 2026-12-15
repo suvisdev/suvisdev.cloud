@@ -28,6 +28,16 @@
 
 ---
 
+## 2026-12-15(밤) — CLAUDE.md·_docs 정리(Claude·Codex 교차 검토)
+
+### 작업 내용
+- 사용자: "너랑 코덱스 아스트라 모델이랑 둘이서 CLAUDE.md랑 docs 간추려줘, 필요 없는 거나 잘못된 부분 상의해서 수정" + "영어로 바꿔 써도 됨".
+- 범위: CLAUDE.md와 `_docs/`의 살아 있는 문서. 기록(WORK_LOG·INTERVIEW·decisions)은 제외.
+- 진행: Codex(gpt-6.3-astra)가 따로 검토(13개 문서, 근거 줄 포함) → Claude 초안과 비교, 다른 6가지를 상의 → 전부 합의 → 반영 → Codex가 실제 diff 재검토(7건 지적, 6건 반영).
+- 반영: CLAUDE.md·STATE·SPEC·OPERATIONS·README 영어로(답변·커밋 한국어 규칙은 유지). STATE 73 → 29줄(끝난 일 삭제, 사용자 대기·열린 일·고정 상태만). 끝난 계획 3개 삭제(NOTEBOOK_ONLY_PLAN·SUBDOMAIN_MIGRATION_PLAN·ARDA_AWS_DEPLOY_GUIDE). PROGRESS 641 → 446줄(완료 인덱스·운영 중복·AWS·덜미·길들·EC2·7월 감사). EXAONE 8장(옛 serve.py 서빙) 삭제·머리말 교체, 7-2절은 `train_mova_lora.py`가 참조해 유지. BLUEPRINT는 참고 템플릿 표기·titanic 예시 교체. SERVICE_STRUCTURE 틀린 상태 줄 수정. LESSONS는 첫 섹션 제목("재발·미결 67건"인데 해결 116건이 섞임)을 바로잡고 손으로 센 건수 삭제 — 열 구성이 달라 행 이동은 안 함(Codex 동의).
+- 바로잡은 사실: STATE 갱신 조건은 ".md 외 파일을 바꾼 PR"(`codex_gate.py`), 노트북에 pytest가 없어 테스트는 앱 이미지로, CI는 경로별 두 스택, 프론트 주소는 `BACKEND_URL` 우선, `.env.example`이 모든 키는 아님, 서버 켜기는 바탕화면만(어드민은 꺼진 동안 못 씀).
+- Codex 지적 중 안 받은 것 1건: "Ollama 9GB 상한 설치 대기"를 STATE에 남기라 — `systemctl show ollama -p MemoryMax` = 9663676416로 이미 설치돼 있어 대기 항목이 아님.
+
 ## 2026-12-15(밤) — 바탕화면 서버 끄기 바로가기
 
 ### 작업 내용

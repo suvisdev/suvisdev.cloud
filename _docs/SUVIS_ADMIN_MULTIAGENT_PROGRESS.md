@@ -1,121 +1,10 @@
-# SUVIS 어드민 대시보드 + 멀티에이전트 진행 상황
+# SUVIS 백로그 (STATE에 다 못 담는 긴 할 일)
 
-컨텍스트가 끊길 경우를 대비한 재개용 메모. 완료된 작업은 상세 로그 대신
-**위치만** 남긴다(중복 기록 방지). 관련 상세 지시서:
-- `suvisdev/_docs/RBAC_agent_dashboard.md` (RBAC + 어드민 대시보드 H0~H4)
-- `suvisdev/apps/ontology/_docs/00_COMMON_conventions.md` + `01~08_*.md` (에이전트별 지시서)
-
-2026-09-03 정리: 완료 항목의 상세 서술은 전부 삭제하고 워크로그 포인터만
-남김(중복 제거). 상세는 `WORK_LOG_MOVA.md` / `WORK_LOG_MAINPAGE.md` /
-`WORK_LOG_GILDLE.md`의 해당 날짜 참고.
-
----
-
-## 완료됨 (워크로그 날짜 인덱스 — 상세는 재기록 안 함)
-
-- 스킬 자동 적용·Codex 관문·자동 머지 하네스: `WORK_LOG_MAINPAGE.md` 2026-11-06 (4)
-
-날짜 앞 표기: `[M]` = WORK_LOG_MOVA, `[P]` = WORK_LOG_MAINPAGE, `[G]` = WORK_LOG_GILDLE.
-
-- `[P]` 11-08 **하네스 점검**: 드리프트 감지 훅, 도메인 순수성·유스케이스→outbound 계약, 로컬 의도 판단 제거. ADR-0009, WORK_LOG_MAINPAGE 11-08 (3).
-- `[P]` 11-08 **mova 조건 질의 오분류 수정**: 평가 어휘·확정 제목 없고 장르·배경 근거 있는 evaluate → 추천. WORK_LOG_MOVA 11-08.
-- `[P]` 11-08 **노트북 단독 서빙 전환**: 집컴 DB 크래시 3회 → 앱·DB·Redis·lora·임베딩 전부 노트북, 집컴 완전히 내림(볼륨·덤프 보존). 끄기·켜기는 노트북 기준, failover·sync-standby 삭제. ADR-0008, WORK_LOG_MAINPAGE 11-08 (2).
-- `[P]` 11-08 **Codex 관문 충돌 머지 결함 수정**: 머지 중이면 `MERGE_HEAD`까지 넣어 기준점을 구함. WORK_LOG_MAINPAGE 11-08.
-- `[P]` 11-06 **어드민 노트북 서버 켜기·끄기**: 끄면 k3s·Arda·Ollama·도커·러너가 모두 멈추고 재부팅해도 꺼져 있음, 사이트는 집컴이 이어받음(DB 는 집컴 유지). 사용자 sudo 설치 필요. 바깥 응답이 느린 원인은 Cloudflare LA 경유(서버 위치 무관, 미해결).
-- `[P]` 11-06 **서버 전체 끄기**: 어드민 빨간 버튼으로 노트북·집컴(DB 포함) 전부 끔, 켜기는 노트북 바탕화면 `서버 켜기`. 남은 일: 집컴 `install-server-switch.sh home`(사용자 sudo 1회), 실제 끄기·켜기 시험(사용자 허락). WORK_LOG_MAINPAGE 11-06 (7).
-- `[P]` 11-06 **news 오늘의 핫한 소식 + 지어낸 요약 없애기**: HF Daily Papers 추천 수·HN 점수로 순위(모델 판단 없음), AI 첫 화면에 출처별 3건. 내용 없는 링크 글은 요약 없이 제목만 옮김. alembic `0004` 11-06 운영 적용 완료(#232).
-- `[P]` 11-05 **news 2단계 화면**: `suvis/app/news`(서버 컴포넌트 — 섹션 전환·검색·묶음 탭·주제 탭·배지 이유·AI 배지 글 숨기기·더 보기), `news.suvisdev.cloud` 의 `/` → `/news` rewrite, 허브 타일 `AI 소식`. 백엔드: 기사에 `sort_at`(다음 쪽 기준), 날짜 없는 한겨레 경제 피드 제외(경제 13곳), 두 번 인코딩된 제목 개체 풀기. **남은 것**: 운영 DB `alembic upgrade head`, Vercel 도메인·Cloudflare CNAME(사용자), 노트북 `.env` 스케줄러.
-- `[P]` 11-05 **news 섹션 개편 — 메인 AI 기술 · 부록 경제**: 목적이 "새 AI 기술·아키텍처 공부"로 확정돼 피드를 AI 22곳(연구소 블로그·arXiv·GitHub 릴리스·해설·커뮤니티·국내 AI 매체) + 경제 14곳으로 교체, `/sections`·`/latest?section=&group=`·`/search`, 검색어 탭 섹션별 RSS 매칭, AI 배지 판정은 국내 뉴스 기사 묶음만, alembic `20261105_0002`. **남은 것**: 운영 DB `alembic upgrade head`(0001·0002 둘 다 아직), 노트북 `.env` 스케줄러, 2단계 화면.
-- `[P]` 11-05 **news.suvisdev.cloud 1단계(수집 뼈대)**: `apps/news` — 검색어 탭(네이버 뉴스 검색 API)·최신 뉴스(언론사 RSS 13곳) 수집, 관련성 필터, AI 기사 규칙 판정(배지, 숨기지 않음), 공개 읽기 API·운영자 검색어 API, 스케줄러(노트북만, 기본 꺼짐), alembic `20261105_0001`. **남은 것**: 운영 DB `alembic upgrade head`·네이버 키·노트북 `.env` 는 사용자, 2~6단계(화면·방문자 검색·올라마 2차 판정·아침 메일·정답셋)는 newsdesk `docs/구현가이드.md` §7.
-- `[P]` 10-20 **Codex 전체 리뷰 → 6개 영역 수정(PR #209~#213 머지, 배포 성공)** · 디스코드 커밋 알림 웹훅 · Claude 수정/Codex 리뷰 분담(Codex OK 후 커밋). 덜미 #207은 머지 보류. 남은 사용자 작업은 아래 "10-20 리뷰 수정 후속".
-- `[P]` 10-20 **덜미(deolmi) 매크로 탐지 앱 신설(브랜치 `feat/deolmi-app` PR)**: 바탕화면 `매크로/botguard`를 `suvisdev/apps/deolmi` 스포크로 이식 — `/api/deolmi/score·verify·sdk.js·admin/*`, 테이블 2개(마이그레이션 `20261020_0001`), 테스트 45개·임시 DB E2E 통과. 남은 것은 아래 백로그 "덜미".
-- `[P]` 10-14 **/resume 를 PDF 이력서 v18 에 맞춤 · 홈 ARDA "본선 TOP 20"**: Experience 섹션(원티드 AI Championship 2026 본선 TOP 20, 투표 1위 10.05 기준) ·
-  Arda 카드 추가 · 교육·학력 정정 · 확인 안 된 숫자 제거 · 휴대폰 레이아웃 수정 · 전화 가짜 링크 제거 · `profile.md` 같은 사실로 갱신(**홈 채팅 재색인은 남음**, 아래 홈 채팅 잔여 ①).
-- `[P]` 10-07 **어드민 서빙 서버·챗봇 경로 / mova 채팅 속도·버그 / mova 랭킹(전부 배포)**: 어드민 홈 "서빙 서버" 배지(NODE_NAME)·챗봇 LLM 경로 카드(#196) ·
-  /mova/main 바깥 스크롤 제거·임베딩 keep_alive + 집컴 고정(`OLLAMA_EMBED_URL`)·추천 칩 실측 16개(#197) · 채팅 버그 5건(지어낸 제목 차단·상영작 안내·
-  유사작·제외 장르·근거 없는 별점 제거)+중복 저장 진단 `send_source`(#198) · ARDA "참가 공개 투표 1위"(#199) · mova 랭킹 = 최근 7일 상세 열람 수
-  (비로그인 포함, movie_views, 운영 DB 마이그레이션 20261007_0001)(#200) · lora llama.cpp 옵션 실측(현재가 최선, #201). 지킬 10-07 포스트·issues 갱신.
-- `[P]` 10-06 **집 밖에서도 노트북 GPU(Tailscale)**: 노트북 `ollama-tunnel`만 Tailscale(`100.91.129.31`), 앱 서빙은 집 밖이면 집컴 · 집컴 HAProxy 7.8B 전용 `:11436` · 집컴 `.env` exaone → 집컴 서빙 홈 채팅 200·8.8초 노트북 GPU. 홈 채팅 Gemini 재시도(#172)·7.8B 먼저(#173). 인수인계 바탕화면 `HANDOFF_suvisdev_2026-10-06.md`
-- `[P]`·`[M]`·`[G]` 10-06 **사이트 브랜딩·홈 정비(전부 배포)**: Suvisdev 마크(코드 꺾쇠 + 앰버 ✦) 탭 아이콘·헤더 이름 옆·로그인 메뉴(#187·#188) ·
-  Mova·Gildle 탭 아이콘(#179) · 홈 타일 4개 새 아이콘(#181·#184·#185·#186) + 팀 프로젝트 문구 줄맞춤·ARDA "인기 투표 1등"(#190·#191) ·
-  홈 배경 옅은 회색 선 격자(#192·#194, 바탕화면 `홈배경_시안/` 6안 중 선택) · 마이페이지 성별 미선택 숨김(#189) · `/contact`(#177)·`/resume`(#178) 현행화 ·
-  길들 런처 아이콘 + 번들 1.0.5+6(#182·#183, 바탕화면 AAB — **Play 업로드·실기기 확인은 사용자**). 지킬 두 대 운영 현행화 + 10-06 포스트
-- `[G]` 10-06 **gildle 도메인 레이어 계약**: `.importlinter` `gildle-domain-independence`(domain → app·adapter 금지) · 7 kept · 위반 주입 시 BROKEN 확인
-- `[P]` 10-05 **노트북 우선 서빙 · 꺼지면 집컴**: DB·Redis는 집컴 한 곳, 판단기 2개(serve-agent·standby-agent), 꺼짐 시 530 약 31초 · 복귀 자동 · 배포 러너 노트북 + `sync-standby.sh` · 감정분석 GPU 없으면 로드 안 함. 상세 `k8s/failover/README.md`
-- `[P]` 10-05 **올라마 중계기**: 집컴 HAProxy `:11435` → 노트북 GPU(역방향 SSH 터널) 우선, 꺼지면 집컴 CPU. 2.4B 5.40초→0.31초 · 장애 시험 통과 · 브랜치 `feat/ollama-laptop-gpu-proxy`(머지 시 CD가 `OLLAMA_BASE_URL` 반영). 상세 `k8s/ollama-proxy/README.md`
-- `[P]` 10-01 (11) **프로덕션 노트북→집컴(DESKTOP-T89E5ID) 이관·컷오버 완료**: 터널·CD 러너(prod) 집컴으로, DB LAN 직결 재복원(count 일치) ·
-  lora sm_75 GPU / Ollama CPU 고정 / 포트폴리오 챗봇 gemini · WSL 상시 가동(idle -1·로그온 작업) · 수동 배포 run 36874220807 성공.
-  노트북=개발 전용, 운영 `.env`는 집컴 `~/projects/suvisdev/suvisdev/.env`. 노트북 운영 구성은 ~10-15까지 롤백용 보존.
-
-- `[P]` 10-01 전체 코드 점검·정리(브랜치 `chore/code-cleanup`, 미푸시): pre-commit 게이트 복구(ruff rev·도커 실행·노트북 설치) ·
-  mypy 17→0(gildle 포트 `start_point` 계약 포함) · 고아 파일 8+연쇄 1 삭제 · 잔재 파일 5 · 집컴(DESKTOP-T89E5ID) 이관 런북 2종(바탕화면) ·
-  Flutter analyze 0/test 15 · 비전 S3 어댑터 삭제 · **CI/CD 신설**(3스택 CI + 백엔드 자동 배포, `k8s/README.md` "CI/CD").
-  러너 `teagy` 상시 서비스 등록 완료(사용자 실행, online·Listening). PR #152 머지(b63c4d9) → **첫 자동 배포 성공**(run 36815126361, 6분, api·auth 200, hostPath 실데이터 확인)
-
-- `[M]` 09-22 멀티턴 학습 데이터셋 구축(교사 470행이 전부 단일턴인데 서빙은 6턴 히스토리 주입 — 학습·서빙 불일치 규명 · `build_multiturn_dataset.py` 4패턴 231행 · 최종 607행 하드 체크 전 행 통과 · 코랩 노트북 평가셋에 멀티턴 포함 + `nopick_ok` 체크 추가 · 09-17 어댑터 폐기 결정 · 바탕화면 `colab/mova-colab-20260922/` 배치, **코랩 실행은 사용자 대기**)
-- `[M]`·`[P]` 09-17 f745447 노트북 프로덕션 배포(빌드 6m10s) + RAG 임베딩 bge-m3 컷오버 완주(`EMBEDDING_BACKEND` gemini→ollama 정정 · alembic `20260911_0001` · 파드 안 재색인 2,965건 실패 0 · 회귀 23/23 PASS · vector_search 1024 히트 실측)
-- `[P]` 09-09 노트북 프로덕션 컷오버 후 실사용 검증(API 전수 — backend·gildle 경로계산·auth·웹 카카오 OAuth 302 · 터널 530=WSL 미부팅 진단 · auth 게이트웨이 `AUTH_*_REDIRECT_URI` env drift 발견)
-- `[M]` 09-09 "정치 스릴러" 무관 픽 종결(교집합 메커니즘 규명 · 프로덕션 실측 2회 남산의 부장들·야당으로 교정 확인)
-- `[M]`·`[P]` 09-09 LoRA 재학습 배치 큐 소진 + 노트북 lora-server AWQ→GGUF 이전(교사 92→94건 재생성 · 3에폭 loss 0.52 `mova_20260909_025528` · GGUF Q5_K_M · 노트북 소스 CUDA 빌드 sm_89 · drop-in override 전환 · RTX 4060 256tok 2.38s · hook 캡 120→80 · evaluate 줄거리+리뷰 종합)
-- `[P]` 09-07 데스크톱 인프라 compose→k3s 전환 완주(`k8s/` 매니페스트 9종·deploy.sh · Docker Desktop `/Docker/host` 마운트發 kubelet 크래시 해결(systemd drop-in) · 구 compose 볼륨 DB 이전·검증)
-- `[P]` 09-07 노트북 프로덕션 k3s 1단계 컷오버(backend·auth·cloudflared 파드 · db·redis 도커 외부 연결 `external-db-redis.yaml` · `nginx-alias.yaml`로 502 복구 · 도커 backend·auth·nginx stop 보존)
-- `[M]` 09-03 무관 픽 '식객' RAG 연도 재검증 · 회귀 하네스 신설 · 키워드 사전 11엔트리 백필 · 분류기 추천 확정 가드 · general 429→200 강등
-- `[M]` 09-02 RAG∪태그 합집합 + `_FILLER` 정규식 수정 · booking 탐색형 질의 · 다중 장르 AND · "최신영화" booking 오분류 · 교사 데이터셋 92건 재학습 · llama.cpp GGUF 전환 · 전체 점검 + DB 정비 · lora-nb 터널
-- `[M]` 09-01 데스크톱 lora-server 재구축 + LoRA 재학습 · 컬렉션 v3 · 키워드 태그 백필 완주 · vote_count 베이지안 가중 정렬 · 터널 토큰 잠금 · 감정분석 프로덕션 백필
-- `[M]` 08-31 리뷰 유용성 투표 + 감정분석 스케줄러 · 감정분석 통합/자동별점/감정요약/신뢰도 배지 · 오타 허용 제목 검색 · booking Phase 2 롯데시네마 시간표
-- `[P]` 08-31 mypy 재활성화(415→0) · `google.genai` 마이그레이션 · 챗바 useCallback 리팩터링
-- `[M]` 08-28 채팅 응답 트랙 재설계 Phase 1(분류기 5종·evaluate·booking) · 클래식 시대 어휘 연도 매핑 · 폴백 정직 문구 · Gemini 백필 키 분리
-- `[G]` 08-27 여름 그늘 경로
-- `[P]` 08-27 LLM 챗 3종 require_admin 잠금 · EC2 auto-deploy 재작성(nginx reload) · `/mail` 관리자 전용 전환
-- `[M]` 08-26 zero-rec 실측 + 언어 허용목록 · RAG 부활(EMBEDDING_BACKEND=gemini, 재임베딩) · 불만 발화 general 라우팅 · dedup 소진 대안 · Gemini 자동 폴백 DI · 헤더 통합 · 검증 파이프라인 복구 · 지킬 블로그
-- `[M]` 08-25 대규모 정비(LoRA 재학습 등) · EC2 lora 복구 · EC2 이미지 통합 · Jekyll 배포 · 에디터 리뷰 배치 + 24h 스케줄러
-- `[G]` 08-25 서울 전역 확장 + OSM 나무/공원 점수 · 08-21 CSV→PostgreSQL + Leaflet · 08-20 소개 페이지 + 보행 그래프
-- `[M]` 08-19 멀티턴 필터 오염 수정 · 초성게임 외국 영화 혼입 수정
-- `[M]` 08-18 취향 벡터 재정렬 · 배우 인식 옵션 A · 컬렉션 배정 API/CLI · 컬렉션 v2 · 레거시 12편 정리 · 개봉예정 과거 필터 · cloudflared 24h 관찰 종결
-- `[M]` 08-14 채팅 3건 후속 · 푸터 + TMDB attribution + 약관/개인정보 · TMDB KR 356편 수집 + 성인물 130편 purge
-- `[M]` 08-13 사이클 A~J(초성 게임 정답·무제한 모드·랭킹·개봉예정·auth TTL·카탈로그 대량 확장)
-- `[M]` 08-12 만료 세션 fix · 대화 스레드 저장 v1 · 사용자 리포트 C~R
-- `[M]` 08-11 로그인 장애 · nginx stale DNS · HNSW 인덱스 + planner 힌트 · reviews.embedding · 취향 벡터 γ · movies.embedding 크론 백필 · 정식 이미지 재빌드
-- `[M]` 08-10 Gemini 호출 2→1회 + 429 재시도 · `.env` 단독 `1` 제거 + drift 탐지
-- `[M]` 08-07 하네스·문서 정비 · 마이페이지 3종 · 선호 장르 온보딩 · 무인증·IDOR 5건 수정 · `original_language`
-- `[M]` 08-06 카탈로그 확장 종결 · 홈 피드 배선 · 챗 502 수정 · synopsis · 필터 UI · `search_tag_catalog` 개선 · 랜딩 네비 · 컬렉션 시드 · hub_knowledge Phase 2 백필
-- `[M]` 08-05 수집 첫 실전 배치 · Tunnel 연동 · `character_name` truncation · 품질 검증 Phase 1 · 오귀속 수정 · UI 감사
-- `[P]` 08-04 EC2 S3 실연결 + OCR · 방문자 alembic 재확인 · Neo4j 노드 재확인 · credits 백필 재확인 · 리뷰 watched 게이트
-- `[P]` 08-03 susu 카카오 로그인 + JWT · 추천 챗 화면 · 네비게이션/로그아웃 · 폰 카메라→S3 · 원격 GPU 하드닝
-- `[P]` 08-02 로컬 개발 DB 세팅 · 수집 파이프라인 코드
-- `[P]` 07-31 리뷰 보안 Phase A · 리뷰 UX · 어드민 통계 방문자/크롤링 탭 · 레슨 메뉴 admin 전용
-- `[P]` 07-30 Neo4j provisioning + 스키마 · EC2 alembic 로그인 500 복구 · 어드민 미노출 + OAuth 닉네임 · TMDB credits 배선 · Sentinel 소프트 플래그 · execsuite 네이밍 정정
-- `[P]` 07-28~29 execsuite 이름 변경 + LangChain 채팅 · 테스트 수정 다수 · 인증 공백 감사 · `ENABLE_MOVA_STARTUP` · labs 03·04·08 · CLIP hang · lora-server 노트북 재세팅
-- `[P]` 07-27 alembic 베이스라인 · PDF 파이프라인 · 03 Loom 제외 확정
-- `[P]` ~07-27 어드민 대시보드 전 화면 · 01 이미지 분류 · 06 Sentinel · 07 Echo (H0~H6) · 02~08 H0 스캐폴딩
-
----
-
-## 진행 중 (현재 액티브)
-
-### 운영 구성 (현재 — 2026-11-08~, ADR-0008, 루트 `CLAUDE.md` "개인 배포 환경")
-- **노트북 `teagy` 한 대가 전부 맡는다** — k3s(backend·auth·cloudflared), 도커 DB·Redis, lora-server, Ollama, CD 러너, 이미지 빌드.
-  노트북이 꺼지거나 집 밖이면 사이트도 꺼진다. 집컴은 완전히 내렸고 DB 볼륨·덤프만 보존한다. 개인 EC2는 중지 보관.
-- 이전 두 대 구성(10-05~11-08) 관련 후속은 11-09에 백로그에서 지웠다. 이력은 `WORK_LOG_MAINPAGE.md`.
-
-### 서브도메인 이사 — seuk(팀 프로젝트)만 (2026-09-03 결정 변경)
-- **개인 앱(mova·gildle)은 이사 안 함** — 서빙 실익 없음(세션 분리·OAuth
-  복귀 갭·중복 URL). 리라이트 `0bef4f3` 되돌림(저녁 세션, 푸시 대기).
-- **팀 인프라 이전 완료(09-04, `[P]` 09-04 상세)**: 개인 AWS에 EC2
-  `arda-api`(t3.small, 16.184.62.242) + S3·SQS·SES·IAM 분리 + Caddy HTTPS
-  (`api.seuk.suvisdev.cloud`) + CD(2분 폴링) + DB alembic 0008 정합 +
-  Vercel `VITE_API_BASE` 전환. Seuk-Team/Arda main 동기화·PR #2 머지,
-  서버 remote 전환 완료.
-- **⛔ 09-28 사용자 지시: Arda는 해커톤이 끝날 때까지 손대지 않는다**(조회 포함). 아래는 종료 후 재개용.
-- **남은 것(Arda)**: ① SES 프로덕션 승인 → `MAIL_DRY_RUN=0` + api·worker
-  재기동 ② GPU 쿼터 승인 → `arda-gpu`(g4dn.xlarge) 생성 + CloudWatch 자동
-  중지(가이드 5단계) ③ 사용자 몫: main 보호 토글 복구·Team-Seuk/Arda 삭제
-  (Vercel이 Seuk-Team에 연결된 것 확인 후)·바탕화면 키 csv 삭제 ④ 팀 실데이터
-  UI 검증(공고→지원→메일) ⑤ 팀원 admin 계정 발급(`POST /api/v1/auth/signup`)
-  ⑥ 10/27 철거 체크리스트(가이드 맨 아래). 실행 기록·Q&A:
-  `_docs/ARDA_AWS_DEPLOY_GUIDE.md`.
-
----
+STATE.md는 30줄 안팎이라, 오래 남는 백로그는 여기에 둔다. 끝난 일은 지우고 위치만 워크로그에 남긴다.
+2026-12-15 정리: 완료 인덱스·운영 구성(→ OPERATIONS)·서브도메인·AWS 이전·덜미·길들·EC2·7월 감사 블록을 지웠다(git 기록에 남음).
+아래 개별 항목은 하나씩 확인하지 않았다 — 끝난 근거가 있을 때만 지운다.
+관련 지시서: `suvisdev/_docs/RBAC_agent_dashboard.md`, `suvisdev/apps/ontology/_docs/00_COMMON_conventions.md` + `01~08_*.md`.
+날짜 앞 표기: `[M]` = WORK_LOG_MOVA, `[P]` = WORK_LOG_MAINPAGE.
 
 ## 다음 / 남은 작업 (백로그)
 
@@ -149,11 +38,6 @@ http://127.0.0.1:31386`.
 8. Codex 확인 리뷰 새 지적 5건(10-20 (5), 미착수): 관리자 계정의 사용자 기능 호환성 보완, OAuth 로그인 시 이전 세션 정리 호출의 시간 제한, 모바일 세션 갱신 경합, 길들 산책 저장 응답 유실 후 중복 저장, mova 임베딩 작업 중 리뷰 수정 시 옛 벡터 저장.
 
 - **(11-09, 사용자) 덜미 사람 대조군**: 11-10 보완(SDK·규칙·학습 전 모델 상한) 뒤 측정할 차례. 공격 시험 결과는 `suvisdev/apps/deolmi/_docs/ATTACK_EVAL.md`. 사람 차단율을 재야 다음 판단이 가능하다.
-
-### 덜미(deolmi) 매크로 탐지 (2026-10-20, `[P]` 10-20, 설명 `suvisdev/apps/deolmi/_docs/CLAUDE.md`)
-1. 운영 반영(사용자): 커밋·머지 → `.env`에 `DEOLMI_TOKEN_SECRET` 추가 + `./k8s/deploy.sh --external-db`(Secret) → 운영 DB `alembic upgrade head` → 어드민으로 키 발급.
-2. 데모 화면 없음(botguard `demo/index.html` 상당) — 만들 위치(suvis 페이지 vs 백엔드 정적) 미정.
-3. 단계2 잔여: 특징 추가(스크롤·포커스·입력 교정), 신고 기반 정답·지도학습, 오탐/탐지율 지표, 이벤트 보관 기간·파기. 파드 늘리면 jti·속도 창 Redis로.
 
 ### 인프라·홈 채팅 후속 (11-09 정리: 집컴 전제 항목 삭제)
 1. **홈 채팅 답변 품질** — 자기소개·"무슨 모델이야"에 번역투 기술 나열. 사용자 판단: Gemini가 더 나쁨 → `apps/ontology/app/use_cases/portfolio_chat_interactor.py` `SYSTEM_PROMPT` 개선. 착수 시점 사용자 확인.
@@ -377,58 +261,6 @@ http://127.0.0.1:31386`.
   교체·`/reload` → `eval_chat_queries.py` 비교(**09-17 기준선 23/23 PASS**,
   09-09 어댑터). 절차는 노트북 8번 셀.
 
-### gildle 앱 출시·경로 알고리즘 (2026-09-27 갱신)
-- 완료(09-22): walks API·브이월드 건물 그늘 13슬롯(모델 B 적용)·합성 검증 하네스·자체 다익스트라/A*·
-  시간 의존 그늘·제약 최단경로·루프 `/gildle/loops`. 발급 3종(네이버 지도·google-services·FCM 키)·
-  릴리스 서명 키·디버그 APK. 설계 `apps/gildle/_docs/GILDLE_ROUTING_ALGORITHM.md`.
-- **완료(09-27, `[G]` 09-27)**: ① Flutter **지도 화면**(susu `features/gildle/` — 출발·도착 탭,
-  계절 모드, 그늘 색 폴리라인, 루프, 현재 위치) ② susu를 gildle 앱으로 정리(mova·media·스톱워치 삭제,
-  gildle 테마, 위치 권한) ③ `/routes`가 `/navigate`와 같은 여름 그늘 탐색·응답(`length_m` 포함) +
-  **좌표 방향 버그 수정** ④ 수관 데이터(숲·공원·나무열 OSM 6,457 피처)로 tree_score>0 **4.4%→19.3%**,
-  프로덕션 hostPath에 적용됨 ⑥ 모드별 A* 배율(겨울 방문 노드 41%→19%). 여름 가중치는
-  `max(건물 그늘, 수관)`으로 변경.
-- 09-27 백엔드 코드(③·가중치 규칙·⑥) **프로덕션 배포 완료**(같은 날 오후).
-- **완료(09-27 오후, `[G]` 09-27)**: 산책 중(포그라운드 추적·저장)·기록·상세·내 정보 3탭, access
-  토큰 자동 갱신(401→refresh→재시도), `push_tokens` 테이블·API(`20260927_0001`), `app/version`, 앱 FCM
-  토큰 등록, 디버그 APK(`바탕화면/길들/gildle-debug-20260927.apk`).
-- **완료(09-27 저녁)**: `susu`→`gildle` 개명(폴더·패키지·문서), 런처 아이콘(adaptive)·정적 스플래시,
-  graph-edges 이중 캐시 제거(파드 RSS −220MB), 릴리스 AAB `길들/gildle-release-20260927.aab`.
-  `scored_edges` DB 이전은 **보류**(RSS 안 줄고 워커 1개 — 근거 `[G]` 09-27 저녁).
-- **09-28 웹 지도를 네이버 SDK로 재작성, 앱 지도 화면과 동일 구성**(`[G]` 09-28): 탭 경로·계절 모드·
-  현재 위치·루프·산책 추적 저장. 웹 전용 그래프 시각화(레이어 토글·화면 간선)는 삭제, 장소 검색만 유지.
-  ~~Vercel 환경변수 등록~~ **불필요·검증 완료(09-29)** — 키는 `suvis/.env.production`(커밋 `2fbb10a`)으로 빌드에 들어가
-  운영 JS 청크에 포함 확인, 사용자 실화면 지도 정상. **09-29 산책 추천 목적지 슬롯**(`[G]` 09-29): "동물병원으로
-  가는 최단 경로" → 코드가 3km 안 가장 가까운 장소를 도착지로(장소 이름은 미지원). 커밋·이미지 재빌드 배포 대기.
-  앱 반영 후속. **그늘 표 월별화 코드 완료(09-29 오후)** — `--date`로 `shade_scores_MM.json`, 라우터가 오늘 달에 가장
-  가까운 표 선택. 12월 13분 완료 → 나머지 11개월 연속 실행 중(nice 19, ~2.5h). **실사용 지적 수정(09-29 오후 2)**:
-  산책 시작 fitBounds·화면 밖일 때만 따라가기, "내 위치로" FAB, 들를 곳 + 경로 성격 분리(`plan(via_node)` — 모든 후보가
-  장소 경유). **커밋·배포·운영 검증 완료(15:03)** — 군자역→자양 "동물병원 들렀다가 그늘로": 빠른·그늘·편한 길 3후보 전부 나래동물병원 경유, 그늘 추천. 후속: 웹 산책
-  기록 목록 화면(API `GET /walks`는 있음).
-- 09-28 저녁: 웹 산책 기록 화면 `/gildle/walks`(통계·목록·경로 지도). **경로 후보(빠른·그늘·푸른)+이유+반려동물
-  장소·들렀다 가기**(`/routes/options`·`/routes/via`, 웹 반영). 봄가을 수관 가중 반영.
-- 09-28 밤: **시간·거리로 돌아오는 산책 추천**(`/walk/plan`, 7.8B 이해+규칙 검증, 편한 길·언덕길=SRTM 고도),
-  "그늘 모드" 개명, 경로 안내 문구. `[G]` 09-28. 후속: Flutter 앱에 후보·산책 추천 반영(노트북에 flutter 없음),
-  겨울 결빙 데이터, 반려견 친화 점수 검증. **Play Console 인증 완료(09-28) → 앱 생성.**
-- 09-28 밤: 출시 준비 — 게스트 모드·이메일 가입(필수만)·앱/웹 계정 삭제·방침 개정, 앱 토큰 401 버그 수정,
-  AAB `gildle-release-20260928.aab`. `[G]` 09-28. **사용자 몫**: 가이드(`gildle/_docs/GILDLE_PLAY_CONSOLE_GUIDE.md`)대로
-  앱 콘텐츠 입력 → 내부 테스트 업로드·카카오 키 해시(Play 서명 키) → 스크린샷 → 비공개 테스트 12명·14일.
-- 남은 것: **실기기에서 APK 설치·확인**(지도 인증·위치 권한·산책 저장·아이콘) → 스토어
-  등록정보(스크린샷·설명에 서울 한정·콘텐츠 등급·데이터 보안 양식) + `GILDLE_APP_STORE_URL` →
-  FCM 발송(보낼 알림 결정 후) → ⑤ 그늘 실측(사진 5곳) → 모델 A(walks 쌓인 뒤) · 모델 D(DEM).
-  Play Console 인증·앱 생성은 09-28 완료 — 남은 사용자 몫은 새 AAB(1.0.6+7 이상)·실기기 확인·내부 테스트 업로드(위 "10-20 리뷰 수정 후속" 5번).
-  현재 상태 표: `gildle/_docs/GILDLE_PLAY_CONSOLE_GUIDE.md` "현재 상태", 준비 표: `gildle/_docs/GILDLE_APP_RELEASE_PLAN.md`.
-
-- 09-30 저녁: 경로 방향 화살표·후보별 색("코스 N")·선호 복수 선택(웹·앱·백엔드 `preferences`). `[G]` 09-30.
-  산책 중 다음 방향 한 줄 안내·경로 이탈 알림(진동)도 추가(클라이언트 계산, 웹·앱 같은 규칙).
-  이탈 시 기기 알림(앱, `flutter_local_notifications`)과 "새 길 찾기"(돌아오는 코스는 원래 코스로 합류)도 추가.
-  장소 마커 확대·"들를 곳" 표시(PR #150). **최신 AAB `gildle-release-20260930d.aab`(1.0.4+5)** — 이전 b·c는 올리지 않는다.
-- 10-02: 앱 내비형 안내 — 음성(꺾임 60m·25m·도착), 화면 꺼졌을 때 길 안내 알림, 진행 방향 지도 회전, 도착 시 끝내기 확인. `[G]` 10-02.
-  APK `길들/gildle-release-20261002-voice.apk`. **다음: 실기기로 걸어 보기 → 버전 올려 AAB.** 빌드는 WSL `source ~/.cache/gildle-build/env.sh`.
-- 10-02: 차도 수정 운영 반영 확인(빠른 길 차도 6% vs 순수 최단 51%). **길들 데이터 동기화**: `scripts/gildle_data_release.sh push` → Actions `gildle-data-sync` 실행(GitHub Release, 무료). 기준본 `gildle-data-20261002-1156`. `[G]` 10-02 (2).
-  **남은 것**: ① 실기기에서 앱 실행·알림 권한·이탈 알림·새 길 찾기 확인(새 네이티브 플러그인이라 업로드 전 필수)
-  ② 실제로 걸으며 꺾임·이탈 기준 조정 ③ ~~큰길 중심선 경로 수정~~ **구현 완료(10-01, `[G]` 10-01)** — 간선에 `highway`·`sidewalk` 싣고 차도 배율(보도 있음 ×2~4·없음 ×1.3),
-  데이터 파일 갱신 완료. **배포만 남음: 사용자가 `./k8s/deploy.sh --external-db --build`** → 운영 강남대로 확인. 보도 없는 차도 배율(1.3)은 조정 여지 ④ 음성 안내 미착수.
-
 ### RS 교사 루프(엑사온 데이터셋 v2) — 파이프라인 완성 (2026-09-11)
 - 학생(EXAONE) 온도 4종 후보 생성 → 그라운딩 하드 필터 → Gemini 루브릭
   심판(7점 미만은 교사 작성 폴백) 구조. `rs_mine_queries.py`(실질의 채굴) +
@@ -451,12 +283,6 @@ http://127.0.0.1:31386`.
 - **현재 큐(잔여)**: 이후 태그 사전 확장분. 잔여 교사 스킵 15건(배우명·형사물·
   정치 스릴러 등)은 실서비스 정상이라 태그 사전 확장 여지로만 남김. hook
   프롬프트 목표를 40자 미만으로 낮추려면 그때는 교사 completion 재생성 필요.
-
-### ~~EC2 전체 재빌드 불가~~ — 폐기(개인 백엔드 노트북 이전으로 무의미)
-- 09-03 노트북 이전 + 09-04 개인 EC2 중지 보관 확정으로 30GB 디스크·
-  파생 빌드 누적·auto-deploy 드리프트 이슈 전부 소멸. 노트북은 전체
-  재빌드 가능(09-03 pip 레이어 재설치 14.6GB 실증). "EBS 증설 vs 로컬 빌드
-  전송" 결정 건도 함께 폐기.
 
 ### lora-server 운영 수칙·감시 (2026-09-02)
 - 학습 직후 바로 start하면 VRAM 지연 반환과 겹쳐 5배 열화(31~34s) 재현 —
@@ -618,24 +444,3 @@ http://127.0.0.1:31386`.
   키 접근을 함께 이관(단독 실행 금지, WORK_LOG_MAINPAGE 2026-07-24).
 
 ---
-
-## 참고: 02~08 적합성 감사 (2026-07-23, `00_COMMON_conventions.md` §8)
-
-06의 실패(기법 먼저·용도 나중)를 기준으로 재감사한 결과.
-
-| # | 이름 | 상태 |
-|---|------|------|
-| 02 | Argus(객체 검출) | 보류 — 용도 위험/데이터 불확실, 제품 결정 전까지 착수 안 함 |
-| 03 | Loom(분할) | **제외**(2026-07-27) — 관문0 실측: 보도 신호가 서울 OSM에 없음(문서 배너) |
-| 04 | Atlas(자세 추정) | **제외** — mova/gildle에 용도 없음(문서 배너) |
-| 05 | Prisma(이미지 생성) | 보류 — 용도 불확실 + 하드웨어 위험(SD1.5 LoRA vs lora-server VRAM 겹침) |
-| 06 | Sentinel(이상 탐지) | **완료**(H0~H6, `/vision/upload` 게이트) |
-| 07 | Echo(감정분석) | **완료**(H0~H6) |
-| 08 | Chronos(영상 분류) | **제외** — mova/gildle에 용도 없음(문서 배너) |
-
-## 참고: VRAM 정책 (확정, `00_COMMON_conventions.md` §1.1)
-
-`lora-server`(mova 채팅용 EXAONE-2.4B, 현재 llama.cpp GGUF)가 상시 기동 →
-**모든 학습 전 `systemctl --user stop lora-server`**, 학습 후 VRAM 하강
-확인 → `start` + `:8200/health` 확인 필수. `nvidia-smi` free 수치만 믿지
-말 것(WSL2 계측 불안정, 290MB↔7975MB 편차 사례).
