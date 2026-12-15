@@ -4,8 +4,6 @@ from typing import Any
 
 from mova.domain.value_objects.companion_expansion import expand_companion_genres
 
-MAX_CHAT_KEYWORDS = 24
-
 INTENT_FILTER_AND = "filter_and"
 INTENT_SIMILAR_PERSON = "similar_person"
 INTENT_MOOD = "mood"
@@ -110,17 +108,18 @@ _DECADE_RE = re.compile(r"(\d{2,4})\s*년대")
 _YEAR_RE = re.compile(r"(19\d{2}|20\d{2})\s*년(?!대)")
 
 # "클래식 명작 처음 보는 사람용" 실사고(2026-08-28): 시대 어휘가 연도 조건으로
-# 해석되지 않아 하드 필터 0개 → 인기작 폴백(최근 15년 우선)이 클래식 요청에
+# 해석되지 않아 하드 필터 0개 → 인기작 폴백이 클래식 요청에
 # 최신작만 돌려줬다. 명시적 연대·연도가 없을 때만 상한 1999로 근사한다.
 _ERA_WORDS = ("클래식", "고전", "옛날")
 _ERA_YEAR_MAX = 1999
 
 # "최신영화 알려줘" 실사고(2026-09-02): 클래식과 대칭으로 최신 어휘도 연도
-# 조건으로 해석한다 — 최신·신작은 올해-1(진짜 신작 기대), 최근은 올해-5.
+# 조건으로 해석한다 — 최신·신작은 올해-1(진짜 신작 기대), 최근은 올해-3
+# (12-11 고전·최근 20문항: 3년 0.842 · 5년 0.425 · 10년 0.375, 고전 상한 1999는 0.808로 1989·2005·2010보다 높아 유지).
 _RECENT_STRICT_WORDS = ("최신", "신작")
 _RECENT_STRICT_SPAN = 1
 _RECENT_LOOSE_WORDS = ("최근",)
-_RECENT_LOOSE_SPAN = 5
+_RECENT_LOOSE_SPAN = 3
 
 
 def _guess_countries(text: str) -> list[str]:
@@ -153,7 +152,7 @@ def _guess_year_range(text: str) -> tuple[int | None, int | None]:
     return None, None
 
 
-def merge_keyword_lists(*lists: list[str] | None, limit: int = MAX_CHAT_KEYWORDS) -> list[str]:
+def merge_keyword_lists(*lists: list[str] | None, limit: int | None = None) -> list[str]:
     seen: set[str] = set()
     out: list[str] = []
     for lst in lists:
@@ -166,7 +165,7 @@ def merge_keyword_lists(*lists: list[str] | None, limit: int = MAX_CHAT_KEYWORDS
                 continue
             seen.add(key)
             out.append(k)
-            if len(out) >= limit:
+            if limit is not None and len(out) >= limit:
                 return out
     return out
 
@@ -178,6 +177,7 @@ def _empty_filters() -> dict[str, Any]:
         "match_mode": "any",
         "year_min": None,
         "year_max": None,
+        "newest_first": False,
     }
 
 
@@ -276,6 +276,13 @@ def build_search_filters(
         limit=4,
     )
     year_min, year_max = _guess_year_range(cleaned)
+    # "최신·신작"은 연도 하한만으로는 부족하다 — 평점순으로 자르면 작년작만 남는다(2026-12-11
+    # "최신영화 찾아줘"에 2025년작 3편). 명시한 연도·연대가 없을 때만 최신 연도부터 채운다.
+    newest_first = (
+        year_min is not None
+        and year_max is None
+        and any(word in cleaned for word in _RECENT_STRICT_WORDS)
+    )
 
     match_mode = "all" if intent_type == INTENT_FILTER_AND else "any"
     search_filters: dict[str, Any] = {
@@ -289,6 +296,7 @@ def build_search_filters(
         "match_mode": match_mode,
         "year_min": year_min,
         "year_max": year_max,
+        "newest_first": newest_first,
     }
     return intent_type, search_filters
 
@@ -299,7 +307,6 @@ def normalize_keywords(
     extracted: list[str] | None,
     *,
     search_filters: dict[str, Any] | None = None,
-    limit: int = MAX_CHAT_KEYWORDS,
 ) -> list[str]:
     parts: list[str] = list(extracted or [])
     must = (search_filters or {}).get("must") or {}
@@ -334,7 +341,7 @@ def normalize_keywords(
             if len(t) >= 2 and t.lower() not in _STOPWORDS:
                 parts.append(t)
 
-    return merge_keyword_lists(parts, limit=limit)
+    return merge_keyword_lists(parts)
 
 
 class IntentExtractionService:
@@ -387,7 +394,9 @@ class IntentExtractionService:
     def _fallback_raw(self, message: str) -> dict[str, Any]:
         cleaned = _FILLER.sub("", message).strip()
         cleaned = re.sub(r"\s+", " ", cleaned)
-        refined = cleaned[:40] if cleaned else message[:40]
+        # 40자에서 자르던 것을 없앴다(2026-12-11 측정): 긴 줄거리 질문의 뒷부분이 잘려 정답이 후보에 덜 들어왔다
+        # (95문항 정답 포함률 0.789 → 0.853). 255는 DB 칸 길이.
+        refined = (cleaned or message)[:255]
         # 불용어를 여기서 빼야 한다 — normalize_keywords는 이 목록(extracted)을 거르지 않고
         # 합친다. "영화"가 남으면 태그 검색 ILIKE가 "TV 영화" 10편을 실매칭으로 물어와
         # 분위기 질의가 같은 2025~26년 TV 영화로 채워졌다(2026-09-28 repeated_titles 4건 전부).

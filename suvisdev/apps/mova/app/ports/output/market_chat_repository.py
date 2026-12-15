@@ -24,6 +24,7 @@ class ChatRepositoryPort(ABC):
         year_min: int | None = None,
         year_max: int | None = None,
         title_terms: list[str] | None = None,
+        newest_first: bool = False,
     ) -> list[MovaSearchItemSchema]:
         """keywords(tags.label ILIKE)·actor_names(출연진/감독 이름) → 영화 후보.
 

@@ -4,7 +4,7 @@ mova_query_traces: 추천 채팅의 검색 1회 = 1줄(질문·최근 대화·�
 사람이 review(correct|wrong)·corrected_query를 달고, 학습에 넣은 줄은 trained_in에 학습 이름을 채운다.
 
 Revision ID: 20261209_0001
-Revises: 20261020_0001
+Revises: 20261212_0001
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "20261209_0001"
-down_revision: str | None = "20261020_0001"
+down_revision: str | None = "20261212_0001"
 branch_labels: str | None = None
 depends_on: str | None = None
 

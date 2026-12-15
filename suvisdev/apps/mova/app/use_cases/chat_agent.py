@@ -12,7 +12,7 @@
   taste_profile(취향 요약)도 터미널로 인터랙터가 처리한다. 서빙 v9 프롬프트는 이 도구들을 노출하지 않아
   부르지 않으므로 무해하고, v10 프롬프트를 `agent_prompt.py`로 교체하면 바로 작동한다(등록은 여기서 이미 끝냄).
 
-6칸 이해 단계(`ChatOrchestrator`)와의 차이·측정은 `apps/mova/_docs/MOVA_CHAT_ORCHESTRATOR.md` §8.
+6칸 이해 단계(허브 `ChatOrchestrator` + `MovaChatProfile`)와의 차이·측정은 `apps/mova/_docs/MOVA_CHAT_ORCHESTRATOR.md` §8.
 """
 
 from __future__ import annotations

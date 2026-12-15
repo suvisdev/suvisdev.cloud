@@ -53,7 +53,7 @@ from mova.app.ports.output.platform_user_taste_vector_repository import (
 )
 from mova.app.ports.output.user_preference_query_port import UserPreferenceQueryPort
 from mova.app.use_cases.chat_agent import MovaChatAgent
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator
+from mova.app.use_cases.chat_profile import MovaChatOrchestrator, mova_chat_orchestrator
 from mova.app.use_cases.market_chat_booking_interactor import BookingAssistService
 from mova.app.use_cases.market_chat_evaluation_interactor import MovieEvaluationService
 from mova.app.use_cases.market_chat_interactor import (
@@ -154,12 +154,12 @@ def get_booking_service(
 
 def get_chat_orchestrator(
     repository: ChatRepositoryPort = Depends(get_chat_repository),
-) -> ChatOrchestrator | None:
+) -> MovaChatOrchestrator | None:
     """MOVA_ORCHESTRATOR_ENABLED=0이면 미주입 → 기존 결정론+분류기 경로만 돈다(롤백 스위치)."""
     if not _orchestrator_enabled():
         return None
     shadow = _shared_shadow_understanding_adapter()
-    return ChatOrchestrator(
+    return mova_chat_orchestrator(
         understanding=_shared_understanding_adapter(),
         repository=repository,
         booking_lexicon=_BOOKING_LEXICON,
@@ -244,7 +244,7 @@ def get_chat_use_case(
     taste_vectors: UserTasteVectorRepositoryPort = Depends(get_user_taste_vector_repository),
     evaluation: MovieEvaluationService = Depends(get_evaluation_service),
     booking: BookingAssistService = Depends(get_booking_service),
-    orchestrator: ChatOrchestrator | None = Depends(get_chat_orchestrator),
+    orchestrator: MovaChatOrchestrator | None = Depends(get_chat_orchestrator),
     agent: MovaChatAgent | None = Depends(get_chat_agent),
 ) -> ChatUseCase:
     return ChatInteractor(

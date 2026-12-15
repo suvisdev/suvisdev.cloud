@@ -264,10 +264,17 @@ class MoviesPgRepository(MoviesRepositoryPort):
         await self._session.commit()
 
     async def list_missing_origin_country(self, limit: int | None) -> list[tuple[int, str]]:
-        """origin_country가 비어 있는 TMDB 원산 영화 (movie.id, slug) — 백필 순회 전용."""
+        """origin_country가 비어 있는 TMDB 원산 영화 (movie.id, slug) — 백필 순회 전용.
+
+        빈 배열도 대상이다 — 12-11 이전 목록 수집이 "모름"을 `[]`로 적어 뒀다(한국 영화 1,202편 전부).
+        TMDB에 정말 국가 정보가 없는 영화는 재실행마다 다시 조회된다(수동 스크립트라 감내).
+        """
         stmt = (
             select(MovaMovie.id, MovaMovie.slug)
-            .where(MovaMovie.origin_country.is_(None), MovaMovie.slug.like("tmdb-%"))
+            .where(
+                or_(MovaMovie.origin_country.is_(None), MovaMovie.origin_country == []),
+                MovaMovie.slug.like("tmdb-%"),
+            )
             .order_by(MovaMovie.id)
         )
         if limit is not None:

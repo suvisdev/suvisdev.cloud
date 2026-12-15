@@ -108,7 +108,9 @@ def _render_history(history: list[dict[str, str]]) -> str:
     return "\n".join(lines)
 
 
-_NUM_CTX = 2048  # warm() 도 같은 값을 써야 ollama 가 다시 올리지 않는다
+# warm() 도 같은 값을 써야 ollama 가 다시 올리지 않는다. 7.8B 를 홈 AI(ontology ExaoneLlmAdapter)·뉴스
+# (host_memory.NUM_CTX)와 한 벌로 같이 쓰므로 셋 다 8192 — 다르면 부를 때마다 다시 올린다(2026-12-10).
+_NUM_CTX = 8192
 
 
 class ExaoneChatUnderstandingAdapter(ChatUnderstandingPort):

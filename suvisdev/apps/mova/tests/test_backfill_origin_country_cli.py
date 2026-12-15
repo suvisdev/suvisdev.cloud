@@ -1,7 +1,6 @@
 """scripts/backfill_origin_country_cli.py — _backfill_one 유닛 테스트.
 
-빈 배열도 기록해야(NULL로 남기지 않아야) 재실행 시 같은 영화를 다시 조회하지
-않는다는 계약이 핵심이다.
+TMDB에 국가 정보가 없으면 `[]`를 적고, NULL·`[]` 로우는 다음 실행의 대상으로 남는다.
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ class BackfillOneTests(unittest.IsolatedAsyncioTestCase):
         movies_repo.update_origin_country.assert_awaited_once_with(1, ["US", "GB"])
 
     async def test_empty_country_is_still_written(self) -> None:
-        """NULL로 남기면 '백필 안 됨'과 구분이 안 돼 매번 재조회된다."""
+        """TMDB가 빈 배열을 주면 그대로 적는다(None을 적지 않는다)."""
         movies_repo = AsyncMock()
         catalog = AsyncMock()
         catalog.fetch_by_id.return_value = SimpleNamespace(origin_country=[])
@@ -74,3 +73,20 @@ class BackfillOneTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MissingTargetsQueryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_empty_array_rows_are_targets_too(self) -> None:
+        """목록 수집이 `[]`로 적어 둔 영화(한국 영화 1,202편 전부)도 다시 조회 대상이어야 한다."""
+        from unittest.mock import MagicMock
+
+        from sqlalchemy.dialects import postgresql
+
+        from mova.adapter.outbound.pg.movies_pg_repository import MoviesPgRepository
+
+        session = AsyncMock()
+        session.execute.return_value = MagicMock(__iter__=lambda self: iter([]))
+        await MoviesPgRepository(session).list_missing_origin_country(limit=None)
+
+        sql = str(session.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
+        self.assertIn("origin_country IS NULL OR movies.origin_country =", sql)

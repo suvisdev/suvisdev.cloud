@@ -15,7 +15,7 @@ from news.app.ports.output.news_summarizer_port import SummarizerUnavailableErro
 MODEL = "exaone3.5:7.8b"
 NUM_CTX = host_memory.NUM_CTX
 MODEL_MB = 4544  # /api/tags 의 7.8B 크기(가짜)
-# 7.8B 구조(실측 exaone3.5:7.8b /api/show) — 4096 토큰 KV 캐시 512MB
+# 7.8B 구조(실측 exaone3.5:7.8b /api/show) — 8192 토큰 KV 캐시 1,024MB(4096이면 512)
 SHAPE_78B = {
     "general.architecture": "exaone",
     "exaone.block_count": 32,
@@ -24,7 +24,7 @@ SHAPE_78B = {
     "exaone.attention.head_count_kv": 8,
     "exaone.context_length": 32768,
 }
-EXTRA = 512 + host_memory.RUNTIME_MB  # 파일 크기 위에 더 필요한 양
+EXTRA = 1024 + host_memory.RUNTIME_MB  # 파일 크기 위에 더 필요한 양
 OK = MODEL_MB + EXTRA
 LOW = OK - 1
 BUDGET = host_memory.WAIT_BUDGET.total_seconds()
@@ -241,9 +241,9 @@ async def test_budget_does_not_reopen_within_cycle(monkeypatch, clock):
 
 @pytest.mark.asyncio
 async def test_same_model_with_other_context_length_counts_as_not_loaded(monkeypatch, clock):
-    # 홈 AI 채팅이 같은 7.8B 를 num_ctx 8192 로 올려 둔 상태 — 뉴스(4096)가 부르면 ollama 가 다시 올리므로 메모리를 본다
+    # 다른 곳이 같은 7.8B 를 다른 num_ctx(4096)로 올려 둔 상태 — 뉴스(NUM_CTX)가 부르면 ollama 가 다시 올리므로 메모리를 본다
     _memory(monkeypatch, [LOW])
-    await _summarize_gives_up(clock, loaded=[MODEL], context_length=8192)
+    await _summarize_gives_up(clock, loaded=[MODEL], context_length=4096)
 
 
 @pytest.mark.asyncio
@@ -380,7 +380,7 @@ async def test_bigger_model_needs_its_size_even_above_default(monkeypatch, clock
 @pytest.mark.asyncio
 async def test_model_name_without_tag_matches_latest(monkeypatch, clock):
     # NEWS_SUMMARY_MODEL=gemma3 처럼 태그를 생략해도 ollama 의 gemma3:latest 로 크기·적재를 찾는다
-    _memory(monkeypatch, [3000])
+    _memory(monkeypatch, [1000 + EXTRA + 100])
     seen: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -489,7 +489,7 @@ async def test_loaded_old_weights_under_same_name_count_as_not_loaded(monkeypatc
 @pytest.mark.asyncio
 async def test_model_size_is_asked_every_time(monkeypatch, clock):
     # 같은 이름으로 더 큰 모델을 받아 바꿨을 수 있어 올리기 전에 매번 설치본 크기를 다시 본다
-    _memory(monkeypatch, [3000])
+    _memory(monkeypatch, [1000 + EXTRA + 100])
     sizes = [1000, 8000]
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -609,8 +609,8 @@ async def test_smaller_context_loaded_elsewhere_is_not_reused(monkeypatch, clock
 
 
 def test_kv_cache_from_model_shape():
-    # 실측 구조로 계산 — 7.8B 512MB, 13B(llama2: 40층·5120·KV 헤드 40)는 4096 토큰에 3,200MB
-    assert host_memory._kv_cache_mb(SHAPE_78B) == 512
+    # 실측 구조로 계산 — 7.8B 8192 토큰 1,024MB, 13B(llama2: 40층·5120·KV 헤드 40)는 학습 상한 4096 토큰에 3,200MB
+    assert host_memory._kv_cache_mb(SHAPE_78B) == 1024
     llama13b = {
         "general.architecture": "llama",
         "llama.block_count": 40,
@@ -662,7 +662,7 @@ async def test_unknown_model_shape_does_not_load(monkeypatch, clock):
 def test_kv_cache_scales_with_parallel_slots(monkeypatch):
     # ollama 가 병렬 슬롯 4개로 돌면 KV 캐시도 4배를 미리 잡는다
     monkeypatch.setattr(host_memory, "OLLAMA_NUM_PARALLEL", 4)
-    assert host_memory._kv_cache_mb(SHAPE_78B) == 2048
+    assert host_memory._kv_cache_mb(SHAPE_78B) == 4 * 1024
 
 
 def test_kv_cache_with_per_layer_kv_heads():
@@ -676,13 +676,13 @@ def test_kv_cache_with_per_layer_kv_heads():
         "qwen.attention.key_length": 256,
         "qwen.context_length": 262144,
     }
-    assert host_memory._kv_cache_mb(hybrid) == 4096 * 12 * 256 * 2 * 2 // 2**20  # 48MB
+    assert host_memory._kv_cache_mb(hybrid) == NUM_CTX * 12 * 256 * 2 * 2 // 2**20  # 8192 토큰 96MB
 
 
 def test_kv_cache_with_different_key_and_value_sizes():
     # K 192·V 128 처럼 다르면 각각 더한다
     shape = {**SHAPE_78B, "exaone.attention.key_length": 192, "exaone.attention.value_length": 128}
-    assert host_memory._kv_cache_mb(shape) == 4096 * 32 * 8 * (192 + 128) * 2 // 2**20
+    assert host_memory._kv_cache_mb(shape) == NUM_CTX * 32 * 8 * (192 + 128) * 2 // 2**20
 
 
 @pytest.mark.asyncio
@@ -750,7 +750,7 @@ def test_reads_text_model_keys_not_other_parts():
     # gemma4 처럼 오디오 부분 층 수가 함께 있어도 텍스트 모델(general.architecture) 키만 읽는다
     mixed = {"gemma4.audio.block_count": 12, **SHAPE_78B}
     mixed = {"general.architecture": "exaone", **mixed}
-    assert host_memory._kv_cache_mb(mixed) == 512
+    assert host_memory._kv_cache_mb(mixed) == 1024
     assert (
         host_memory._kv_cache_mb(
             {k: v for k, v in SHAPE_78B.items() if k != "general.architecture"}
@@ -785,7 +785,7 @@ async def test_show_asks_verbose_only_when_per_layer_array_is_empty(monkeypatch,
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         installed = await host_memory._installed(client, "http://o", MODEL)
-    assert installed is not None and installed[0] == 500 + 48 + host_memory.RUNTIME_MB
+    assert installed is not None and installed[0] == 500 + 96 + host_memory.RUNTIME_MB
     assert flags == [False, True]
 
 

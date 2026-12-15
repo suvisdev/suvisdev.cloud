@@ -39,8 +39,7 @@ async def run_news_collect_scheduler(
     않으려고 주입한다. 7.8B 를 썼는지 따지지 않는다: 이미 올라 있으면 ollama 는 아무것도 다시 올리지 않고
     (실측 0.000초, 다른 모델도 그대로), 내려가 있으면 다음 채팅이 어차피 올릴 모델이라 미리 올려도 손해가 없다.
     '썼는지' 판정은 시간 초과·후보 0건 같은 경우마다 빗나갔다(Codex 2·3차).
-    우선순위: mova 이해 모델은 상주가 원칙이고(OLLAMA_KEEP_ALIVE=-1m, CLAUDE.md VRAM 절), 홈 AI 채팅의 7.8B 는
-    요청 때 올렸다 5분 뒤 내리는 모델이라 올라올 때마다 어차피 2.4B 를 밀어낸다. 둘이 겹치면 상주 모델을 지킨다."""
+    12-10부터 mova 이해 모델도 7.8B 라(ADR-0044) 뉴스·홈 AI 와 한 벌을 같이 쓴다 — 보통은 이미 올라 있어 할 일이 없다."""
     loop = asyncio.get_running_loop()
     while True:
         started = loop.time()

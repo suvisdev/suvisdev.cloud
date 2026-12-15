@@ -28,6 +28,135 @@
 
 ---
 
+## 2026-12-15
+
+### 작업 내용
+- Codex 한도가 풀려 멈춰 있던 PR을 이어 감. CLAUDE.md 정리(12-10 저녁)를 origin/main에 맞춤 — 그사이 머지된 ADR-0046(Codex는 위험 경로만·무응답이면 대체 리뷰) 문구를 새 §6에 옮겨 넣음.
+- 사용자: 아르다 거짓말 탐지 컨테이너는 다시 켜지 않아도 됨. WSL 22GB 적용 확인(`free -g` 21GB). Ollama 상한은 아직 미설치(`MemoryMax=infinity`).
+
+## 2026-12-12(오후) — 지킬 전체 현행화, 문서 맞춤 에이전트
+
+### 작업 내용
+- 지킬 블로그 전체 페이지 현행화(실측: 영화 3,947·검색 색인 3,499·리뷰 778·태그 13,349, 커밋 1,482, 테스트 함수 1,062 — 함수 수 집계), 길들 "2026-12-06 보관", 쿠모니지 서버 클라우드 VM, 이해 모델 7.8B 표기. 새 포스트 "Mova 열흘"(12-03~12 RAG 평가).
+- 문서 맞춤 에이전트(`k8s/docsync/`): 대상마다 `claude -p`(sonnet, acceptEdits, 대상별 허용 도구)를 부르고, 커밋·푸시·PR은 스크립트가 한다.
+  - 1차 실패: 허용 도구를 공백으로 나눠 넘겨 claude가 시작 전에 멈춤 → 쉼표로 이은 값 하나로.
+  - 2차: 에이전트가 git 명령을 못 써서(승인 대기) 커밋이 안 된 채 "성공" → git은 스크립트가 맡도록 바꿈.
+  - 3차: 네 대상 실패 0. 지킬 푸시 444dc16(쿠모니지 재화·매일 보안 점검을 큰 틀로), PORTFOLIO.md 3개 수정(사본 `~/backups/portfolio_docs/docsync_20261212/`), 저장소 문서 "바뀐 것 없음", 이력서 출처표 덧붙임·세션 정리 3줄. 사실 원장(`.claude/` 아래)은 쓰기 거부 → 지시문을 출처표만으로.
+  - 5시간 사용 한도에 한 번 걸림(대상 셋이 바로 실패) — 실패면 실행 시각을 안 남겨 다음 실행이 다시 봄.
+  - 리뷰(대체 리뷰 1회 + Codex 16회차 승인)로 바뀐 설계: ① 지킬·저장소 문서는 사람 폴더가 아니라 `~/.cache/suvisdev-docsync/`에 origin/main에서 새로 만든 전용 폴더에서 고침(초안·로컬 커밋이 섞이지 않음) ② 공개 전 스크립트 검사 — 추가 줄의 `.env` 값·내부 IP·32자 넘는 hex·키 경로, 허용 파일(페이지·포스트·`_data`), YAML·머리말, 푸시 뒤 Pages 빌드(실패면 되돌림). PORTFOLIO.md·저장소 PR도 같은 검사 ③ 공개 커밋·PR 본문은 고정 문구(에이전트 요약은 로그에만) ④ 거부 규칙: 메인 폴더 쓰기·`.env`·`~/.config`·`~/.ssh` 읽기, 프로젝트 훅 안 읽음(`--setting-sources user`) — haiku로 실제 거부 확인 ⑤ PORTFOLIO·이력서는 고칠 파일 사본만 주고 스크립트가 되돌려 놓음(도중에 원본이 바뀌었으면 안 덮음) ⑥ 범위는 대상별로 지난번 본 커밋부터(커밋 시각으로 거르면 늦게 머지된 커밋이 빠짐), 저장소 PR은 머지돼야 확정 ⑦ 에이전트 끝 줄 `결과: 완료`가 아니면 실패 ⑧ 쿠모니지 커밋 제목은 이력서 대상에만.
+  - main(#430·#427) 합친 뒤 리뷰가 1회차부터 다시 — 10회차 승인. 그 사이 더한 것: 푸시 전 확인 기록(`~/.docs_sync.unverified.jekyll`, 다음 실행이 빌드를 먼저 확인), 빌드 끝 상태별 처리(성공·실패만 판단, 취소·시간 초과는 기록만 지움), 뒤 배포가 성공했거나 조회 실패면 되돌리지 않음, 첫 시작점(`~/.docs_sync.base.<대상>`), 저장소 PR은 브랜치 이름까지 적어 그 PR 상태로만 확정.
+  - 남긴 rare(10회차, 고치지 않음): 뒤 배포가 아직 도는 중이면 되돌릴 수 있음 · 되돌림 커밋 중 디스크 오류에도 기록을 지움 · `done_ok` 실패가 종료 코드 0(기록 실패에도 확인 기록 삭제) · 머지된 PR 범위 확정을 덮어쓰기로(디스크 오류 때 빈 파일) — 모두 디스크 가득·동시 배포처럼 드문 경우. 시간 초과로 끝난 빌드도 확인 기록만 지우므로 사이트가 옛 판일 수 있음(Actions 알림으로 사람이 봄).
+  - 다시 main(#428) 합친 뒤 또 1회차부터 — 10회차 승인. 그 사이: 실패·취소·시간 초과는 그 커밋이 아직 main 최신 배포일 때만 되돌리거나 다시 돌림(뒤 배포가 성공이어야 기록 삭제, 조회 실패면 손대지 않음), 되돌림 실패면 기록 유지, 기록 파일은 모두 바꿔 쓰기·실패면 그 대상 멈춤. 남긴 rare: 워크플로 실패를 빌드 오류로 봄(배포 단계 일시 장애에도 되돌림) · DB 대기가 최대 약 60분(서비스 180분 안) · PR 생성 직후 꺼지면 보류 기록 없음.
+
+### 산출물
+- `k8s/docsync/docs_sync.sh`·`prompts/*.md`·`docs-sync.{service,timer}`, `k8s/README.md` "문서 맞춤 에이전트".
+
+## 2026-12-12(오후) — 다른 프로젝트 보고 받기(보안 점검·일별 지표) 독립 스포크
+
+### 작업 내용
+- 쿠모니지 세션 요청 두 건(매일 보안 점검 결과를 어드민에서, 네 프로젝트 방문자·지표를 프로젝트별로)을 사용자 지시("합쳐도 되는 것은 묶어서")대로 스포크 하나로(ADR-0053).
+- `apps/reports`: `POST /api/v1/reports/security`(같은 project·ran_at 한 번만), `POST /api/v1/reports/metrics`(같은 project·day 덮어쓰기, 지표 JSON 8KB까지 그대로 저장), `GET /api/v1/reports/projects[/{project}]`(어드민만, 하루 반 넘게 점검이 없으면 stale). 토큰이 비면 받기 503.
+- 어드민 통계에 "프로젝트" 탭: 프로젝트를 골라 마지막 점검·최근 30건·일별 지표 선 그래프(중첩 키는 `games.multi`처럼 펴서 고름). 홈 AI·mova 방문자는 방문자 추적 PR(미머지) 뒤 연결.
+- 쿠모니지 보내는 쪽은 그 저장소 #140·#141(형식 그대로).
+
+### 수정·구현
+- `apps/reports/**`, `main.py`(라우터), `alembic/versions/20261212_0001`, `alembic/env.py`, `.importlinter`·`pytest.ini`·`pyproject.toml`(새 스포크 등록), `.env.example`(`PROJECT_REPORT_TOKEN`), `suvis/app/admin/stats/projects`, `suvis/lib/project-reports-api.ts`.
+
+## 2026-12-12 — 서비스별 메모리 상한·WSL 22GB(ADR-0052)
+
+### 작업 내용
+- 사용자 "메모리 상한은 정해두고, 각각의 에이전트가 올라갈 수 있게". 실측(재부팅 50분 뒤): Ollama 3.7GB(7.8B RSS 2.0GB + bge-m3-cpu 1.1GB), k3s 0.66GB, backend 파드 493Mi(최대 872Mi), auth 87Mi(최대 112Mi), lora-server 0.4GB, WSL 전체 15.9GB 중 여유 7GB.
+- WSL: `C:\Users\suteagy\.wslconfig`에 `memory=22GB`·`swap=8GB`를 써 둠(Windows 31.7GB). WSL을 다시 켜야 적용 — 사이트가 꺼지므로 사용자가.
+- 상한: backend 3Gi·auth 512Mi·cloudflared 256Mi(k8s 매니페스트), lora-server `MemoryMax=4G`·스왑 0(`systemctl --user set-property`, 재시작 없이 적용). Ollama 9G는 sudo라 설치 줄을 `k8s/README.md`에(12-10 프롬프트 캐시 512MiB 줄도 같이 옮김).
+- 운영 DB·Redis에는 상한을 안 둠(Postgres가 상한으로 죽으면 복구가 김). earlyoom은 안 씀(ADR-0045와 같은 이유).
+
+### 수정·구현
+- `k8s/backend.yaml`·`auth.yaml`·`cloudflared.yaml` resources, `k8s/README.md` "메모리 상한", ADR-0052.
+
+### 오류·막힌 점
+- Codex가 답하지 않아 서브에이전트 대체 리뷰. 지적: 처음 잡은 lora 2G·Ollama 7G가 "지금 값" 기준이라 모델 올릴 때 최대(lora 2.2GB, Ollama 6.8GB)보다 낮거나 같았다 → 4G·9G로 올리고 표의 실측을 최대치로 고침. 매니페스트·deploy.sh·네임스페이스 충돌은 문제 없음. 확인: 세 매니페스트 `kubectl apply --dry-run=server` 통과, lora-server 상한 적용 뒤 `:8200/health` 정상.
+
+## 2026-12-11(밤) — 채팅 오케스트레이터 뼈대를 허브로(#421)
+
+### 작업 내용
+- 사용자 "따로 분리하자, 오케스트레이터는 허브만 보게" → 순서(이해 호출·실패 폴백·섀도 비교)는 허브 `ontology/app/agent/chat_orchestrator.py`, mova 지식(제목 근거·카탈로그 대조·예매 가드)은 `mova/app/use_cases/chat_profile.py`로 나눔(ADR-0051). 동작은 그대로.
+- PR이 CI 통과 상태로 남아 있어 다음 세션에서 머지(위험 경로 변경 없음 → Codex 리뷰 대상 아님).
+
+### 수정/구현
+- 17개 파일(허브 뼈대·이해 포트 신설, mova 프로필·DI·테스트 이동, 문서 4개). 머지 전 검증: mova·허브 테스트 649 통과, ruff·mypy·import-linter 통과(PR 본문 기록).
+
+### 오류·막힌 점
+- 배포 뒤 하네스를 큐에 넣었으나 다른 세션의 pytest가 메모리 몫을 잡아 3분 미뤄졌다가 자동 시작(큐가 정한 대로 동작).
+
+### 산출물
+- #421 머지 `203313da`, main backend-ci·backend-deploy 성공. 배포 뒤 운영 하네스(큐 056, 266초): 단일턴 28/28 · 멀티턴 19/20 — 머지 전과 같고 남은 실패는 전부터 있던 "인셉션 봤어 4점"(비로그인 평가 오분류).
+
+## 2026-12-10(저녁) — 노트북 멈춤 원인: Ollama 프롬프트 캐시 8GB
+
+### 작업 내용
+- 사용자 "엑사원 항시 올리면 안 될 것 같다, 너무 멈춘다" → 원인부터 확인. 7.8B는 GPU 100%인데 RAM을 약 7.3GB(익명 RSS 5.5GB + 스왑 1.8GB) 잡고 있었다.
+- 원인: Ollama 0.32.5가 띄우는 llama-server의 프롬프트 캐시 기본 상한이 8192MiB(`--cache-ram`). 로그 `cache state: 91 prompts, 7293.736 MiB (limits: 8192.000 MiB)`가 RAM 수치와 일치. 14:37부터 3~6GB로 오르내렸고 그 전은 0~200MB. 18:36~19:05 로그가 30분 비고 스왑 93%.
+- 고침: `/etc/systemd/system/ollama.service.d/cache.conf`에 `Environment="LLAMA_ARG_CACHE_RAM=512"`(사용자가 sudo로 실행, 19:17 재시작). 임시 Ollama(포트 11999, CPU 2.4B, 상한 2.5GB)로 먼저 `size limit: 512 MiB`를 확인한 뒤 건넸다.
+- 확인: 재시작 뒤 로그 `prompt cache is enabled, size limit: 512 MiB`, 7.8B 프로세스 익명 RSS 0.4GB(캐시 4건 215MiB), 여유 메모리 4.9GB → 10GB. 상주(-1m)는 그대로 둔다.
+- 메모리 여유를 늘릴 방법 제안(결정 대기): Windows RAM 31.7GB인데 `.wslconfig`가 없어 WSL은 기본 15.9GB → `memory=22GB`·`swap=8GB`, `earlyoom`, backend·auth 파드 메모리 상한.
+
+### 오류·막힌 점
+- 처음엔 `--no-mmap` 때문이라 보고 mmap으로 다시 올려 RSS가 0.2GB로 준 것을 확인했으나, 운영과 같은 요청으로 다시 올린 `--no-mmap` 프로세스도 0.2GB였다 → 줄어든 건 프로세스를 새로 띄워서였고 mmap은 원인이 아니었다. 로그의 `cache state` 줄에서 진짜 원인을 찾음.
+- `!`로 건넨 sudo 명령은 터미널이 없어 실패 → 일반 터미널에서 실행.
+- 캐시가 512MiB에서 실제로 멈추는지(뉴스 수집 몇 번 뒤)와 응답 시간 영향은 아직 안 쟀다.
+
+### 산출물
+- 서비스 파일은 저장소 밖(`/etc/systemd`). 새 서버에서 다시 넣는 줄:
+  `printf '[Service]\nEnvironment="LLAMA_ARG_CACHE_RAM=512"\n' | sudo tee /etc/systemd/system/ollama.service.d/cache.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
+  (확인: `journalctl -u ollama | grep "prompt cache is enabled"` → `size limit: 512 MiB`). `k8s/README.md`에 옮기는 것은 관문 리뷰 대상이라 다음 코드 PR에서.
+
+## 2026-12-10 — 컴퓨터 꺼짐 조사, 방문자 추적 출처 지문
+
+### 작업 내용
+- 밤사이 꺼짐 조사: 12-10 05:05·05:07은 Windows 업데이트 자동 재시작(배터리 아님). 12-09 18:17~18:54 WSL 6번 재시작은 Windows 쪽 원인 미상. 19:00·10:12는 사용자 시작 메뉴 종료.
+- 메인 폴더 `news_use_cases.py` 손상(`HotRe`) 복구 후 main 당김(사용자 승인).
+- 방문자 추적(`suvisdev-wt-visitor`): 사용자 "저장부터, 차단까지 고려" → IP를 HMAC-SHA256 출처 지문(`source`, JWT_SECRET 파생 키, IPv6는 /64)으로 저장, 어드민에 출처 열·"이 출처만/빼기" 필터. 차단은 아직 안 만듦.
+- Codex 1~7회차 반영: 가운데 버튼 클릭(auxclick), 탈퇴 계정의 남은 토큰은 기록·접속 시각 안 남김(저장할 사건이 있을 때만 조회), 익명 IP 한도도 /64 단위, 브라우저 행동 시각(60초 안으로 자름)으로 순서 보존, 공용 BFF 프록시도 원 IP 전달, 방문 기록 경로 본문 16KB 상한(ASGI 미들웨어, 길이 없는 조각 본문도 끊음), bfcache 복원 때 페이지 조회.
+- 8회차는 Codex 사용 한도(17:01)로 못 돌림 — 전부 staged, 커밋 전.
+
+### 오류·막힌 점
+- Prettier가 `auth-bff.ts`의 관계없는 줄까지 고쳐 origin/main 판으로 덮었다가, 이 PR의 `isExpired(jwt, marginMs)` 변경까지 지워 타입 검사 실패(6회차가 잡음) → `git fsck`의 dangling blob에서 스테이징 판 복구.
+- 머지 명령을 다른 명령과 이어 쓰거나 `--repo`를 붙이면 관문이 막음 → 단독 실행.
+
+### 산출물
+- 방문자 추적: 머지 보류(마이그레이션 20261208_0001, `BFF_SHARED_SECRET`).
+
+
+### 오후: 테스트 중 노트북 멈춤 → 메모리 관문 (ADR-0045)
+- 계기: 15시 무렵 방문자 추적 검증 중 프론트 운영 빌드(`next build`)가 10분 넘게 돌며 메모리 압박이 왔는데, Claude가 멈추지 않고 캡처 준비 등 명령을 계속 넣어 노트북이 멈췄다. 사용자가 강제 종료·재부팅(16:06).
+- 원인: 큐 규칙은 평가 스크립트 경로에서만 읽혀 빌드·테스트엔 적용되지 않았고, 기계 자원을 지키는 규칙·장치가 없었다. 규칙 문서가 커서(매 세션 약 3만 자) 한 줄짜리 규칙을 놓쳤다.
+- `.claude/scripts/mem_guard.py`(PreToolUse·Bash): 남은 메모리 2GB 미만 또는 `/proc/pressure/memory` full avg10 > 10이면 새 명령을 막고 "멈추고 보고"를 돌려줌(상태 확인·kill 류만 통과). 빌드·pytest·uvicorn·크롬 등은 `systemd-run --user --scope -p MemoryMax=… -p MemorySwapMax=0` 또는 `docker run --memory` 없이 시작 못 함. 테스트 `test_mem_guard.py` 7개.
+- 실측: 상한 200MB에 400MB를 잡게 하면 그 명령만 137로 죽고 노트북은 멀쩡. 실제 /proc 값으로 `pnpm build`는 거부, 기준을 높이면 일반 명령도 거부되는 것 확인.
+- CLAUDE.md 주의사항에 자원 안전 규칙(무거운 작업 하나씩·상한·137이나 예상 두 배면 멈춤·`next build`는 CI) 추가.
+
+### 오류·막힌 점
+- 직전 세션에서 만든 `mem_guard.py`가 디스크에 없었다 — 스킬 라우터가 첫 Write를 거부(스킬 먼저 읽게)했는데 다시 쓰지 않은 채 재부팅됨. 이번엔 스킬을 읽고 다시 써서 확인.
+- 남은 일: CLAUDE.md·STATE·메모리 정리(규칙 다이어트)는 사용자와 합의한 다음 단계.
+- Codex 21회차 승인. 처음엔 정규식으로 명령 전체를 훑었는데 인자 속 글자를 오인하고(`git commit -m "next build"`) 이어 붙인 명령을 놓쳐(`free && pnpm build`) 셸 문법대로 나누는 파서(`shlex`, 따옴표·주석·heredoc·줄 연결·명령 치환·`bash -c`·감싸개)로 바꿨다. 도커는 데몬 cgroup이라 `systemd-run` 상한이 안 닿아 `--memory`+`--memory-swap` 같은 값 필수, 이미지 빌드는 여유 6GB 이상일 때만, 큐에는 도커 작업 금지.
+- 지금 도는 상한 스코프(`app.slice/run-*.scope`)·컨테이너(`system.slice/docker-*.scope`)가 상한까지 더 쓸 몫(상한 − anon)을 여유에서 뺀다 — 다른 호출·큐 작업까지 한 번에. `&`·`|`·`docker run -d`·`( … ) &`만 같이 도는 것으로 합산.
+- 큐(`exp_queue.py`): 작업을 `systemd-run --scope --expand-environment=no -p MemoryMax=4G -p MemorySwapMax=0`로 실행(같은 pid라 추적 그대로, 인자의 `$`도 그대로), 예약할 때의 상한 저장, 여유(남은 − 2GB − 도는 작업 몫)가 상한보다 작으면 그 자원만 잡고 대기.
+- 넘긴 rare 지적(ADR-0040): 큐가 메모리 압박 지표(PSI)를 안 봄(11·17·18회차), 파이프 오른쪽 `bash -c`/`{ }` 안 구분자가 왼쪽 예약을 지움, `wait` 뒤에도 `docker run -d` 컨테이너는 계속 돎, `docker build . &` 뒤 명령 몫을 빌드 여유 검사에 안 뺌(21회차).
+- 한계: heredoc으로 셸에 넘긴 명령(`bash <<EOF`)·스크립트 파일 안에서 띄우는 무거운 명령은 못 본다(큐 상한·여유 검사가 받침).
+
+### 저녁: Codex 리뷰는 위험 경로만 (ADR-0046)
+- 계기: Codex 주간 한도(12-15 11:14까지)로 CLAUDE.md 정리 PR이 멈춤. 사용자가 "위험 큰 변경만 Codex"를 고름.
+- `codex_gate.py`: 승인 대상 diff를 `RISKY_PATHS`(보안·인증·결제·DB·배포·인프라·훅)로 좁힘, `REVIEWED_DOCS`(SPEC) 뺌. Codex 실행 실패 시 그 변경 키를 `codex-unavailable`에 적고 `approve-fallback`이 그 키일 때만 승인.
+- 테스트 72개(기존 코드 경로 `a.py`를 CI 필터와 안 겹치는 위험 경로 `payment/a.py`로, SPEC 리뷰 테스트 2개·`_docs` 비문서 테스트를 새 방침 테스트로 교체, 대체 승인 테스트 2개). 새 테스트는 옛 관문에서 실패 확인.
+- 이 PR은 관문 코드라 Codex 대신 서브에이전트 리뷰 → `approve-fallback`. 머지 훅은 메인 폴더의 옛 관문이 돌려 사용자가 머지.
+
+### 저녁: CLAUDE.md 정리 (매 세션 읽히는 규칙 줄이기)
+- 계기: 규칙을 못 읽은 이유를 재 보니 CLAUDE.md가 359줄·2.6만 자에 지난 일과 규칙이 섞여 있었다(사용자: "Claude가 읽기 쉽게").
+- 359줄 → 약 120줄. 늘 지킬 규칙만 남김(언어·Karpathy·작업 기본·노트북 = 운영 서버·문서 배치·상태 파일·자동 마무리·명령어·하네스).
+- 옮김: 환경 변수·노트북 운영 구성·집컴·Tailscale·VRAM → 새 `_docs/OPERATIONS.md`, 파인튜닝·코랩 GGUF → 경로 규칙 `.claude/rules/model-training.md`.
+- 뺌(사용자 승인): PROGRESS 갱신 규칙(11-23 STATE가 대체, 11-28 이후 안 고침), 저장소 공유 메모리 표(08-28 이후 안 씀), pytest 마커(rules/testing.md에 있음), `_claude/` 문장, 관문·훅 동작 설명(훅이 스스로 알림).
+- 넣음: 스킬 라우터가 거부하면 스킬을 읽고 같은 도구를 다시 호출 — 직전 세션 파일이 안 생긴 원인.
+- 확인: 옛 문서 핵심 문구 41개를 새 세 문서와 대조해 빠진 것 없음. 면접 질문 규칙은 그대로(사용자 답 대기).
+
 ## 2026-12-09(밤) — 홈 AI 채팅 RAG PR #399 마무리(Codex 19+10회차)
 
 ### 작업 내용

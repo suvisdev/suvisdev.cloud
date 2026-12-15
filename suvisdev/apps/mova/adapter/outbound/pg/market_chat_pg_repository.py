@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import time
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, literal, or_, select
@@ -224,21 +224,26 @@ class ChatPgRepository(ChatRepositoryPort):
         return conds
 
     @staticmethod
-    def _recency_first_order() -> list[Any]:
-        """최근 15년 작품 우선, 그 안에서 평점순 — 콜드 스타트(취향 데이터 없음)
-        추천에 1950~70년대 작품이 뜬금없이 뜨는 것 방지(2026-08-25 사용자 지적).
-        연도 필터를 명시한 질의는 conds가 이미 좁혀서 이 정렬의 영향이 없다."""
-        cutoff = datetime.now(UTC).year - 15
-        # rating 단독 desc는 소수평가 5.0 노이즈가 후보를 오염 — 가중 평점 사용.
-        return [(MovaMovie.release_year >= cutoff).desc(), weighted_rating_expr().desc()]
+    def _rating_order() -> list[Any]:
+        """가중 평점순 — rating 단독 desc는 소수평가 5.0 노이즈가 후보를 오염시킨다.
+        "최근 15년 우선"은 뺐다(2026-12-11 측정: 평가 127문항에서 있으나 없으나 같고, 인기작 폴백 상위
+        16편도 가중 평점만으로 2016~2023년작이다 — 08-25의 1950~70년대 문제는 가중 평점이 이미 막는다)."""
+        return [weighted_rating_expr().desc()]
+
+    @staticmethod
+    def _newest_first_order() -> list[Any]:
+        """개봉 연도 최신순, 같은 해 안에서는 가중 평점순 — "최신·신작" 요청용.
+        ponytail: 개봉일 칼럼이 없어 연도 단위다. 연초에는 그해 영화가 적어 평가 수 적은 작품이 앞에
+        올 수 있다(가중 평점이 거른다) — 문제가 되면 개봉일을 수집해 날짜순으로."""
+        return [MovaMovie.release_year.desc(), weighted_rating_expr().desc()]
 
     async def _movies_by_ids(
-        self, movie_ids: set[int], limit: int, conds: list[Any]
+        self, movie_ids: set[int], limit: int, conds: list[Any], order: list[Any] | None = None
     ) -> list[MovaMovie]:
         rows = await self._session.execute(
             select(MovaMovie)
             .where(MovaMovie.id.in_(movie_ids), *conds)
-            .order_by(*self._recency_first_order())
+            .order_by(*(order or self._rating_order()))
             .limit(limit)
         )
         return list(rows.scalars().all())
@@ -253,8 +258,10 @@ class ChatPgRepository(ChatRepositoryPort):
         year_min: int | None = None,
         year_max: int | None = None,
         title_terms: list[str] | None = None,
+        newest_first: bool = False,
     ) -> list[MovaSearchItemSchema]:
         has_hard_filter = bool(countries) or year_min is not None or year_max is not None
+        order = self._newest_first_order() if newest_first else self._rating_order()
         if not keywords and not actor_names and not title_terms and not has_hard_filter:
             return []
 
@@ -264,7 +271,7 @@ class ChatPgRepository(ChatRepositoryPort):
         # 실제 어벤져스/스파이더맨을 물어오는 것이 정확하다.
         title_ids = await self._movie_ids_by_titles(title_terms or [])
         if title_ids:
-            rows = await self._movies_by_ids(title_ids, limit, conds)
+            rows = await self._movies_by_ids(title_ids, limit, conds, order)
             if rows:
                 return _to_search_items(rows, "title", await self._genres_for(rows))
 
@@ -304,11 +311,11 @@ class ChatPgRepository(ChatRepositoryPort):
             # mood 확장(동의어 OR)은 보충 경로가 살아 있어 그대로 동작한다.
             prio = (tag_and_ids & ids) if match_type == "keyword" else set()
             if prio and prio != ids:
-                rows = await self._movies_by_ids(prio, limit, conds)
+                rows = await self._movies_by_ids(prio, limit, conds, order)
                 if len(rows) < limit:
-                    rows += await self._movies_by_ids(ids - prio, limit - len(rows), conds)
+                    rows += await self._movies_by_ids(ids - prio, limit - len(rows), conds, order)
             else:
-                rows = await self._movies_by_ids(ids, limit, conds)
+                rows = await self._movies_by_ids(ids, limit, conds, order)
             if rows:
                 return _to_search_items(rows, match_type, await self._genres_for(rows))
 
@@ -317,7 +324,7 @@ class ChatPgRepository(ChatRepositoryPort):
         # enrich 단계에서 전부 드롭돼 "reply는 자신있는데 카드 0개"가 된다
         # (2026-08-06 실사용 재현: "주말에 몰아볼 시리즈 느낌 영화").
         fallback_rows = await self._session.execute(
-            select(MovaMovie).where(*conds).order_by(*self._recency_first_order()).limit(limit)
+            select(MovaMovie).where(*conds).order_by(*order).limit(limit)
         )
         fb = list(fallback_rows.scalars().all())
         # 연도·국가 조건이 있으면 이 인기작은 그 조건만 SQL로 맞춘 후보다(장르·주제·배우는 미확인).

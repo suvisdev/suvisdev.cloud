@@ -24,6 +24,8 @@ spec:
       containers:
         - name: cloudflared
           image: cloudflare/cloudflared:latest
+          resources:
+            limits: { memory: 256Mi }
           args: ["tunnel", "run", "--token", "$(TUNNEL_TOKEN)"]
           env:
             - name: TUNNEL_TOKEN
