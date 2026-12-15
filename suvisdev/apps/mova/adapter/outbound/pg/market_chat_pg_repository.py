@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from datetime import datetime
 from typing import Any
@@ -31,6 +32,30 @@ from mova.domain.value_objects.mood_expansion import POPULAR_GENRES
 from mova.domain.value_objects.movie_title import MovieTitle, loose_title_key
 
 logger = logging.getLogger(__name__)
+
+# 배우 이름 바로 뒤에 붙어도 이름으로 보는 말(조사·"나오는" 등). 그 밖의 한글이 붙으면 더 긴 낱말의
+# 일부다 — "크리스마스에 볼 영화"의 "크리스"가 배우로 잡혀 후보 12편이 모두 배우 매칭이었다(12-12 평가 s15).
+_AFTER_NAME = re.compile(
+    r"(?:이랑|하고|주연|출연|나오|나온|배우|영화|작품|[이가은는을를의와과랑도만님씨])"
+)
+
+
+def _name_as_word(name: str, text: str) -> bool:
+    """name이 text 안에서 다른 한글 낱말의 일부가 아니게 한 번이라도 나오는가."""
+    start = text.find(name)
+    while start != -1:
+        end = start + len(name)
+        before_ok = start == 0 or not ("가" <= text[start - 1] <= "힣")
+        after_ok = (
+            end == len(text)
+            or not ("가" <= text[end] <= "힣")
+            or bool(_AFTER_NAME.match(text, end))
+        )
+        if before_ok and after_ok:
+            return True
+        start = text.find(name, start + 1)
+    return False
+
 
 # (id, title) 전체 목록 TTL 캐시 — 리포지토리 인스턴스는 요청마다 새로
 # 만들어지므로 모듈 레벨에 둔다. 상세는 `_all_movie_titles` docstring.
@@ -163,6 +188,7 @@ class ChatPgRepository(ChatRepositoryPort):
 
         keywords에는 원문 전체가 한 항목으로 들어오므로 그걸 건초더미로 쓴다.
         2자 이름은 일반 어휘와 겹치므로("공유"·"고수"·"권율") 3자 이상만 본다.
+        이름이 더 긴 낱말의 일부면 빼고(`_name_as_word`) 남은 것 중 5명.
         """
         if not keywords:
             return []
@@ -175,9 +201,9 @@ class ChatPgRepository(ChatRepositoryPort):
                 literal(hay).ilike(func.concat("%", MovaActor.name, "%")),
             )
             .order_by(func.length(MovaActor.name).desc())
-            .limit(5)
+            .limit(50)
         )
-        return [r[0] for r in rows]
+        return [n for (n,) in rows if _name_as_word(n, hay)][:5]
 
     async def _movie_ids_by_actors(self, actor_names: list[str]) -> set[int]:
         if not actor_names:
