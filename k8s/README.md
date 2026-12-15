@@ -281,7 +281,9 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 - 설치: `install -Dm644 -t ~/.config/systemd/user k8s/reranker/mova-reranker.service && systemctl --user daemon-reload && systemctl --user enable --now mova-reranker`.
   확인 `curl -s localhost:8220/health`, 그다음 `./k8s/deploy.sh --external-db`(Secret 갱신)와 백엔드 재시작. 로그 `[HubRagInteractor] ... rerank 30편`.
 - 어드민 "서버 끄기·켜기"가 lora-server와 함께 끄고 켠다(설치 안 했으면 넘김, `k8s/ops-agent`). 설치 사본을 쓰므로 ops-agent도 다시 설치한다.
-- GPU: 평소 lora-server 2.5GB + 리랭커 0.7GB. 7.8B(뉴스·홈 AI)가 올라오는 몇 분만 빠듯하다(동시에 겹치는 일은 드묾, 사용자 12-09).
+- GPU: 7.8B가 계속 올라가 있어서(ADR-0044) 리랭커 자리는 7.8B KV 캐시를 8비트로 줄여 만든다(ADR-0054, 1,024 → 544MB).
+  리랭커보다 먼저 한 번 설치한다(sudo): `printf '[Service]\nEnvironment="OLLAMA_FLASH_ATTENTION=1"\nEnvironment="OLLAMA_KV_CACHE_TYPE=q8_0"\n' | sudo tee /etc/systemd/system/ollama.service.d/kv.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`.
+  확인: Ollama 로그 `llama_kv_cache: size = 544.00 MiB ... K (q8_0)`, 세 개(7.8B·lora·리랭커)가 다 올라간 뒤 `nvidia-smi` 약 7.8/8.2GB(12-15).
 
 ## Redis 비밀번호 (2026-11-28)
 
