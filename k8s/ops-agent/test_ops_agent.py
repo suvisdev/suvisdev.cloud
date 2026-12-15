@@ -180,6 +180,32 @@ def test_ai_mode_gpu_recreates_only_lie_detection_and_remembers(tmp_path):
     ]
 
 
+def test_ai_mode_off_removes_lie_detection_and_keeps_it_out_on_start(tmp_path):
+    seen = []
+    mode_file = tmp_path / "arda_ai_mode"
+    with (
+        mock.patch.object(oa, "AI_MODE_FILE", str(mode_file)),
+        mock.patch.object(
+            oa, "_run", side_effect=lambda args, timeout: seen.append(args) or ""
+        ),
+    ):
+        oa.act("/arda/ai-mode", {"mode": "off"})
+        assert mode_file.read_text() == "off"
+        assert seen[-1][-4:] == ["rm", "-s", "-f", "lie-detection"]  # Arda 나머지는 건드리지 않는다
+        seen.clear()
+        oa.act("/arda/start", {})  # 다음 켜기도 거짓말 탐지 없이
+    assert seen[0] == [
+        "docker",
+        "compose",
+        "-f",
+        oa.ARDA_COMPOSE,
+        "up",
+        "-d",
+        "--scale",
+        "lie-detection=0",
+    ]
+
+
 def test_ai_mode_defaults_to_cpu_when_file_missing_or_garbage(tmp_path):
     f = tmp_path / "m"
     with mock.patch.object(oa, "AI_MODE_FILE", str(f)):

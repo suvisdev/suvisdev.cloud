@@ -35,7 +35,8 @@
 - 확인: 부팅 때 lora-server·mova-reranker(사용자 서비스)와 Ollama(시스템)가 켜지고, 7.8B는 백엔드 첫 요청에 올라가 `keep_alive -1`로 남음. 이미 있는 어드민 "서버 끄기"가 전부(앱·DB·k3s·Ollama·lora·리랭커·도커·러너)를 disable까지 해서 재부팅해도 꺼진 채 남음 → 새 구조 없이 이걸 씀.
 - 설치된 ops-agent가 리랭커를 넣기 전 판(12-09 이전)이라 끄기 때 리랭커가 GPU를 쥔 채 남을 뻔함 → `install.sh`로 다시 설치.
 - `server_on.py off` + 바탕화면 `서버 끄기.cmd`(y로 확인). 대체 호출로 취소·끄기·켜기 경로 확인, 에이전트 테스트 43 통과, 설치 사본에서 취소 확인.
-- 남은 것: 실제 끄기 → 켜기 1회 시험(사이트·Arda가 내려감, 사용자 허락 뒤).
+- 실제 시험(사용자가 바로가기로): 끄기 뒤 서비스 전부 inactive·disabled, GPU 685MiB(윈도 화면), WSL 1GB/21GB, 사이트 530. 켜기 뒤 `/healthz`·`/health`·`/news/health`·`/portfolio/health` 200, 리랭커·lora 200, 채팅 10.6초(7.8B 첫 로드).
+- 켜기가 Arda를 `compose up -d`로 통째로 띄워 꺼 두기로 한 거짓말 탐지(상한 5GB)도 켜짐 → 에이전트 AI 모드에 `off`(`--scale lie-detection=0`, 모드 파일에 남아 다음 켜기에도) 추가(사용자) — 전환은 `rm -s -f lie-detection`만(Codex: 꺼 둔 Arda를 같이 켜지 않게), 켜기는 `--scale lie-detection=0`. dry-run으로 다른 컨테이너는 그대로인 것 확인 뒤 적용, 에이전트 테스트 44 통과. Arda `/health`는 llm fail 503 — Anthropic 키 401로 llm 확인을 빼는 Arda 쪽 PR이 노트북에 아직 반영 안 됨(이번 일과 무관).
 
 ## 2026-12-15(밤) — News 바깥 감시 주소 `/news/health`
 
