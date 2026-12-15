@@ -177,6 +177,13 @@ class TmdbAdapter:
         data = await self._get(f"/movie/{int(tmdb_id)}")
         return int(data.get("vote_count") or 0)
 
+    async def fetch_person_popularity(self, person_id: int) -> tuple[float, int, int | None]:
+        """인물의 (popularity, gender, 생년) — 주연 인기도 백필용(2026-12-15). gender 0 미상·1 여·2 남·3 논바이너리."""
+        data = await self._get(f"/person/{int(person_id)}")
+        birthday = str(data.get("birthday") or "")
+        birth_year = int(birthday[:4]) if birthday[:4].isdigit() else None
+        return float(data.get("popularity") or 0.0), int(data.get("gender") or 0), birth_year
+
     async def fetch_movie_keywords(self, tmdb_id: int) -> list[str]:
         """TMDB 키워드 이름 목록(영어 소문자) — 키워드 태그 백필용."""
         data = await self._get(f"/movie/{int(tmdb_id)}/keywords")

@@ -49,7 +49,7 @@ from mova.app.use_cases.market_chat_booking_interactor import (
 )
 from mova.app.use_cases.market_chat_evaluation_interactor import MovieEvaluationService
 from mova.app.use_cases.market_chat_ordinal import resolve_ordinal_reference
-from mova.app.use_cases.recommend_basis import recommendation_basis
+from mova.app.use_cases.recommend_basis import looks_notice, recommendation_basis
 from mova.domain.value_objects.genre_exclusion import (
     excluded_genres,
     has_excluded_genre,
@@ -189,6 +189,7 @@ def _is_synopsis_request(message: str) -> bool:
 # 프롬프트에 싣는 후보 수(chat_prompt의 hits[:12]와 같은 값). 후보를 16편까지 모아 놓고 12편만 보여 주면 모델이 못 본
 # 13~16번째도 허용 id에 남는다 — 16편을 다 보여 줘도 고른 카드가 나아지지 않아(12-11 측정) 12편으로 맞춘다.
 _PROMPT_CANDIDATES = 12
+_LEAD_CANDIDATES = 8  # 외모 질문에 앞세울 주연 인기도 후보 — 나머지는 장르·검색 후보로 채운다
 _MIN_VOTES = 30  # MOVA_RECOMMENDATION_CRITERIA §2-2
 _MIN_SOLID_CANDIDATES = 5
 
@@ -824,6 +825,26 @@ class ChatInteractor(ChatUseCase):
             search_wider = _search_catalog  # dedup 소진 시 재검색용 (폴백 경로만)
             catalog = await _search_catalog(16)
 
+        # 2.3. 외모를 물으면("아름다운 여배우") 미의 기준 대신 그 성별 주연의 인기도가 높은 영화를 앞에 둔다(2026-12-15
+        # 사용자). 장르·국가·연도 조건은 그대로 지키고, 나머지 자리는 기존 후보로 채운다.
+        if (looks := intent["search_filters"].get("lead_looks")) is not None:
+            leads = await self._repo.search_lead_popular(
+                must.get("genres") or [],
+                looks.get("gender"),
+                _LEAD_CANDIDATES,
+                countries=must.get("countries") or [],
+                year_min=intent["search_filters"].get("year_min"),
+                year_max=intent["search_filters"].get("year_max"),
+            )
+            lead_ids = {c.id for c in leads}
+            catalog = (leads + [c for c in catalog if c.id not in lead_ids])[:16]
+            logger.info(
+                "[ChatInteractor] trace=%s 주연 인기도 후보 %d편(성별 %s)",
+                trace_id,
+                len(leads),
+                looks.get("gender"),
+            )
+
         # 2.4. 싫다고 한 장르 제거 — 장르를 모르는 후보(태그 검색 결과 등)는 카탈로그에서 채워 판정한다.
         if excluded:
             described = {
@@ -944,7 +965,10 @@ class ChatInteractor(ChatUseCase):
         basis = recommendation_basis(
             [r for r in recs if r.id not in shown and str(r.movie_id) not in shown], catalog, intent
         )
-        if basis:
+        if basis and (looks := intent["search_filters"].get("lead_looks")) is not None:
+            # 모델 답은 "아름다운 여배우가 출연하는"처럼 외모를 판단한 듯 쓴다 — 돌려 말하는 안내로 바꾼다(12-15 사용자).
+            reply = f"{looks_notice(looks.get('gender'))}\n\n{basis}"
+        elif basis:
             reply = f"{reply}\n\n{basis}"
 
         # 4. chat + picks 저장

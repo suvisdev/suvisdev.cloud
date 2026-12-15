@@ -270,6 +270,8 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   옛 crontab 백필 줄이 남아 있으면 지운다(같이 돌면 잠금을 안 거쳐 같은 영화를 두 번 처리하고 Gemini 한도를 나눠 쓴다):
   `crontab -l | grep -vE 'backfill_(movie_embeddings|review_embeddings|taste_vectors)_cli\.py' | crontab -`(옮긴 세 개만).
   확인 `systemctl --user list-timers | grep backfill`, 손 실행 `systemctl --user start nightly-backfill.service`, 기록 `journalctl --user -u nightly-backfill`.
+- 12-15: 주연 배우 인기도(`scripts/backfill_lead_popularity_cli.py`, 로그 `~/backfill_lead_popularity.log`)가 4번째 단계로 붙었다 — 값이 없거나 7일 지난 주연만
+  TMDB에서 다시 받는다(처음 약 6,100명·30분 안쪽). 단계가 7개라 서비스 상한을 7시간으로 올렸다 — 단위 파일을 다시 설치한다(위 설치 줄).
 
 ## 검색 리랭커 (2026-12-09)
 
