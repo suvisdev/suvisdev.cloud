@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { backendFetch, BACKEND_DOWN } from "@/lib/backend-client"
+import { backendFetch, BACKEND_DOWN, clientIpHeaders } from "@/lib/backend-client"
 import { cookieBearer } from "@/lib/auth-bff"
 
 export async function POST(request: Request) {
@@ -10,6 +10,7 @@ export async function POST(request: Request) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...clientIpHeaders(request),
         ...(auth ? { Authorization: auth } : {}),
       },
       body: JSON.stringify(body),

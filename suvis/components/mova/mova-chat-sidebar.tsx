@@ -109,6 +109,7 @@ export function MovaChatSidebar({
                 <button
                   type="button"
                   onClick={() => onSelect(c.id)}
+                  data-track-label="지난 대화 열기"
                   className={cn(
                     "group flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-[13px] transition-colors",
                     active

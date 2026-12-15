@@ -10,7 +10,7 @@ import time
 import uuid
 
 import pytest
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from shared.security.rate_limit import RateLimit
 
@@ -73,3 +73,54 @@ def test_window_slides_instead_of_resetting_at_boundary():
 def test_redis_down_blocks_with_503():
     client = _client(RateLimit(_scope(), redis_url="redis://127.0.0.1:1/0"))
     assert _post(client, "5.5.5.5") == 503
+
+
+@needs_redis
+def test_check_counts_by_given_subject_not_ip():
+    limit = RateLimit(_scope(), max_requests=2, redis_url=REDIS_URL)
+    limit.check("visitor-a")
+    limit.check("visitor-a")
+    with pytest.raises(HTTPException) as exc:
+        limit.check("visitor-a")
+    assert exc.value.status_code == 429
+    limit.check("visitor-b")  # 다른 대상은 따로 센다
+
+
+@needs_redis
+def test_check_with_counts_both_or_neither():
+    visitor = RateLimit(_scope(), max_requests=1, redis_url=REDIS_URL)
+    site = RateLimit(_scope(), max_requests=2, redis_url=REDIS_URL)
+    visitor.check_with("a", site, "all")  # a 1/1, 전체 1/2
+    for _ in range(3):  # a는 꽉 참 — 거절된 요청은 전체 한도를 쓰지 않는다
+        with pytest.raises(HTTPException):
+            visitor.check_with("a", site, "all")
+    visitor.check_with("b", site, "all")  # 전체 2/2 — 위 거절이 전체를 썼다면 여기서 막혔다
+    with pytest.raises(HTTPException):
+        visitor.check_with("c", site, "all")  # 전체가 차서 거절
+
+
+def test_client_ip_trusts_relayed_ip_only_with_shared_secret(monkeypatch):
+    from shared.security.rate_limit import client_ip
+    from starlette.requests import Request
+
+    def req(headers: dict[str, str]) -> Request:
+        raw = [(k.encode(), v.encode()) for k, v in headers.items()]
+        return Request({"type": "http", "headers": raw, "client": ("10.0.0.1", 1)})
+
+    relayed = {"cf-connecting-ip": "76.76.21.1", "x-client-ip": "1.2.3.4"}
+    monkeypatch.delenv("BFF_SHARED_SECRET", raising=False)
+    assert client_ip(req({**relayed, "x-bff-secret": ""})) == "76.76.21.1"  # 비밀값 미설정: 무시
+    monkeypatch.setenv("BFF_SHARED_SECRET", "s3cret")
+    assert client_ip(req({**relayed, "x-bff-secret": "s3cret"})) == "1.2.3.4"
+    assert client_ip(req({**relayed, "x-bff-secret": "wrong"})) == "76.76.21.1"
+    assert client_ip(req(relayed)) == "76.76.21.1"
+    # 비ASCII 비밀값 헤더(latin-1로 풀림)도 500 없이 기존 IP 판정으로 넘어간다
+    raw = [
+        (b"cf-connecting-ip", b"76.76.21.1"),
+        (b"x-client-ip", b"1.2.3.4"),
+        (b"x-bff-secret", b"\xe9"),
+    ]
+    assert (
+        client_ip(Request({"type": "http", "headers": raw, "client": ("10.0.0.1", 1)}))
+        == "76.76.21.1"
+    )

@@ -21,6 +21,7 @@ from auth.schemas import (
     MobileEmailRequest,
     OAuthExchangeRequest,
     RefreshRequest,
+    SessionSubjectResponse,
     SignupRequest,
     TokenResponse,
 )
@@ -84,6 +85,16 @@ async def refresh(body: RefreshRequest) -> TokenResponse:
         raise HTTPException(status_code=409, detail="refresh_superseded") from e
     except ReuseDetected as e:
         raise HTTPException(status_code=401, detail=str(e)) from e
+
+
+@router.post("/auth/session/subject", response_model=SessionSubjectResponse)
+async def session_subject(body: RefreshRequest) -> SessionSubjectResponse:
+    # 회전하지 않고 "이 refresh가 살아 있는 세션의 것인가, 누구인가"만 답한다 — 방문 기록 BFF가 access가 만료된
+    # 회원의 행동을 그 순간의 계정에 붙일 때 쓴다. 토큰을 가진 사람만 자기 sub를 알 수 있다.
+    sub = await _service.session_subject(body.refresh_token)
+    if sub is None:
+        raise HTTPException(status_code=401, detail="invalid_session")
+    return SessionSubjectResponse(sub=sub)
 
 
 @router.get("/auth/login/{provider}")

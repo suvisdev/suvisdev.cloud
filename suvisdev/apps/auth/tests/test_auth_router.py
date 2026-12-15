@@ -465,3 +465,30 @@ def test_login_works_for_account_created_via_signup(client):
     )
     assert login_resp.status_code == 200
     assert login_resp.json()["access_token"]
+
+
+def test_session_subject_answers_without_rotating(client, monkeypatch):
+    # 방문 기록 귀속용 — 회전하지 않고 sub만 답한다. 로그아웃·유예 지난 옛 토큰은 401
+    a = _login_admin_refresh_token(client)
+    first = client.post("/auth/session/subject", json={"refresh_token": a})
+    assert first.status_code == 200 and first.json()["sub"]
+    # 회전되지 않았다 — 같은 토큰으로 정상 refresh가 된다
+    b = client.post("/auth/refresh", json={"refresh_token": a}).json()["refresh_token"]
+    # 막 회전된 옛 토큰은 유예(10초) 안이면 아직 같은 세션
+    assert client.post("/auth/session/subject", json={"refresh_token": a}).status_code == 200
+    real_now = refresh_module._now
+    monkeypatch.setattr(refresh_module, "_now", lambda: real_now() + 11)
+    assert client.post("/auth/session/subject", json={"refresh_token": a}).status_code == 401
+    assert client.post("/auth/session/subject", json={"refresh_token": b}).status_code == 200
+    assert client.post("/auth/logout", json={"refresh_token": b}).status_code == 204
+    assert client.post("/auth/session/subject", json={"refresh_token": b}).status_code == 401
+    assert client.post("/auth/session/subject", json={"refresh_token": "nope"}).status_code == 401
+
+
+def test_session_subject_rejects_deleted_account(client, user_repo):
+    # 다른 브라우저에서 탈퇴한 뒤 남은 refresh로는 탈퇴 계정의 신원을 답하지 않고, 그 세션도 끊는다
+    a = _login_admin_refresh_token(client)
+    del user_repo.accounts["1"]
+    assert client.post("/auth/session/subject", json={"refresh_token": a}).status_code == 401
+    user_repo.accounts["1"] = [Role.ADMIN]  # 계정이 돌아와도 끊긴 세션은 살아나지 않는다
+    assert client.post("/auth/session/subject", json={"refresh_token": a}).status_code == 401
