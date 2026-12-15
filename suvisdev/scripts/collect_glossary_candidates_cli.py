@@ -5,6 +5,9 @@
 2. 표준 낱말 목록(우리말샘에서 속어·줄임말을 뺀 것)·영화 제목·배우 이름·기존 사전·이미 기록한 후보에 있으면 아는 말.
 3. 모르는 말은 공개 자료(내려받아 둔 사전 자료 → 풀이 사이트)에서 뜻풀이를 찾는다. 활용 꼴("야르한")은
    뒤에서부터 한 글자씩 줄여 가며 찾고, 근거가 나온 꼴을 낱말로 삼는다. 근거가 없으면 발화에 나온 꼴 그대로 기록만 한다.
+   풀이 사이트(밖)에는 서로 다른 회원 2명 이상이 쓴 말만 묻는다 — 한 사람만 쓴 말(사람 이름 등)은 밖에 보내지 않는다.
+   사이트가 응답하지 않으면 그 말은 기록하지 않고 다음 밤에 다시 묻는다(근거 없음으로 굳지 않게).
+4. 후보에는 발화 원문을 옮기지 않고 그 메시지 번호만 둔다. 대화·계정을 지우면 메시지가 지워지며 연결도 끊긴다.
 
 자료 파일(파드의 datasets 는 노트북 `suvisdev/datasets` 마운트 — 만드는 법 `_docs/SCRIPTS_EXECUTION_GUIDE.md`):
   datasets/mova_glossary/words.txt      한 줄에 낱말 하나
@@ -28,6 +31,7 @@ import json
 import re
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable, Iterable
@@ -42,17 +46,21 @@ for _p in (_BACKEND, _APPS):
 _DATA = _BACKEND / "datasets" / "mova_glossary"
 _WORD = re.compile(r"[가-힣]{2,}")
 MAX_TOKEN_CHARS = 8  # 더 긴 한글 덩어리는 띄어쓰기 없는 문장이다
-EXAMPLE_CHARS = 120
+WEB_MIN_USERS = 2  # 이보다 적은 회원만 쓴 말은 풀이 사이트에 묻지 않는다
 Source = dict[str, str | None]
 
 
-def tokens_by_example(messages: Iterable[str]) -> dict[str, str]:
-    """발화들 → {한글 낱말: 그 낱말이 처음 나온 발화}."""
-    out: dict[str, str] = {}
-    for message in messages:
-        for token in _WORD.findall(message):
+class LookupUnavailableError(Exception):
+    """풀이 사이트가 응답하지 않음 — "근거 없음"과 다르다."""
+
+
+def tokens_by_message(rows: Iterable[tuple[int, int, str]]) -> dict[str, tuple[int, set[int]]]:
+    """(메시지 번호, 회원 번호, 발화)들 → {한글 낱말: (처음 나온 메시지 번호, 쓴 회원 번호들)}."""
+    out: dict[str, tuple[int, set[int]]] = {}
+    for message_id, user_id, content in rows:
+        for token in _WORD.findall(content):
             if len(token) <= MAX_TOKEN_CHARS:
-                out.setdefault(token, message[:EXAMPLE_CHARS])
+                out.setdefault(token, (message_id, set()))[1].add(user_id)
     return out
 
 
@@ -94,11 +102,12 @@ def fetch_yugawiki(term: str) -> Source | None:
     try:
         with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310 — 고정된 https 주소
             page = response.read().decode("utf-8", "replace")
-    except (
-        OSError,
-        http.client.HTTPException,
-    ):  # 끊김·시간 초과·404 — 한 낱말 때문에 그날 수집을 버리지 않는다
-        return None
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise LookupUnavailableError(str(e)) from e
+    except (OSError, http.client.HTTPException) as e:  # 끊김·시간 초과 — 다음 밤에 다시 묻는다
+        raise LookupUnavailableError(str(e)) from e
     match = re.search(r'<meta name="description" content="([^"]*)"', page)
     meaning = html.unescape(match.group(1)).split(" 육아위키에서")[0].strip() if match else ""
     # 없는 낱말도 200 으로 안내 문구를 주고, 낱말이 본문에 없으면 다른 글의 요약이다
@@ -149,15 +158,18 @@ async def _run(args: argparse.Namespace) -> int:
 
     factory = get_mova_session_factory()
     async with factory() as session:
-        messages = (
-            await session.scalars(
+        messages = [
+            (row.id, row.user_id, row.content)
+            for row in await session.execute(
                 text(
-                    "SELECT content FROM chat_messages WHERE role = 'user' "
-                    "AND created_at >= now() - make_interval(days => :days) ORDER BY id"
+                    "SELECT m.id, c.user_id, m.content FROM chat_messages m "
+                    "JOIN chat_conversations c ON c.id = m.conversation_id "
+                    "WHERE m.role = 'user' "
+                    "AND m.created_at >= now() - make_interval(days => :days) ORDER BY m.id"
                 ),
                 {"days": args.days},
             )
-        ).all()
+        ]
         names = (
             await session.scalars(
                 text("SELECT title FROM movies UNION ALL SELECT name FROM actors")
@@ -166,7 +178,7 @@ async def _run(args: argparse.Namespace) -> int:
         recorded = await GlossaryCandidatesPgRepository(session).known_terms()
 
     # 여기부터는 DB 를 잡지 않는다 — 풀이 사이트에 묻는 동안(1초 간격) 트랜잭션을 열어 두지 않게
-    tokens = tokens_by_example(messages)
+    tokens = tokens_by_message(messages)
     candidates = [t for t in tokens if not find_terms(t)]
     wanted = {p for t in candidates for p in prefixes(t)}
     known = words_in_file(words_path, wanted) | recorded
@@ -180,13 +192,20 @@ async def _run(args: argparse.Namespace) -> int:
         return fetch_yugawiki(term)
 
     new: dict[str, NewGlossaryCandidate] = {}
+    retry = 0
     for token in unknown:
-        term, found = resolve(token, offline, None if args.no_web else web)
+        shared = len(tokens[token][1]) >= WEB_MIN_USERS
+        try:
+            term, found = resolve(token, offline, web if shared and not args.no_web else None)
+        except LookupUnavailableError as e:
+            retry += 1
+            print(f"  (다음에 다시) 풀이 사이트 응답 없음: {e}")
+            continue
         if term in recorded or term in new or find_terms(term):
             continue
         new[term] = NewGlossaryCandidate(
             term=term,
-            example=tokens[token],
+            example_message_id=tokens[token][0],
             sources=tuple(
                 GlossarySourceDto(
                     source=str(s["source"]), meaning=str(s["meaning"]), url=s.get("url")
@@ -195,7 +214,7 @@ async def _run(args: argparse.Namespace) -> int:
             ),
         )
     for c in new.values():
-        print(f"  {c.term} | 근거 {len(c.sources)} | {c.example}")
+        print(f"  {c.term} | 근거 {len(c.sources)}")
     added = 0
     if not args.dry_run:
         async with factory() as session:
@@ -204,7 +223,7 @@ async def _run(args: argparse.Namespace) -> int:
     with_source = sum(1 for c in new.values() if c.sources)
     print(
         f"[glossary_candidates] 완료 messages={len(messages)} tokens={len(tokens)} "
-        f"unknown={len(unknown)} with_source={with_source} added={added} failed=0"
+        f"unknown={len(unknown)} with_source={with_source} added={added} retry={retry} failed=0"
     )
     return 0
 

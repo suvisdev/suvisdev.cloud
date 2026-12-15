@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, String, Text, func
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -24,7 +24,10 @@ class MovaGlossaryCandidate(MovaModel):
     sources: Mapped[list[dict[str, Any]]] = mapped_column(
         JSONB, nullable=False, server_default="[]", default=list
     )
-    example: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # 이 말이 처음 나온 사용자 발화. 원문은 옮기지 않고 번호만 둔다 — 대화·계정을 지우면 메시지와 함께 연결이 끊긴다
+    example_message_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("chat_messages.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )

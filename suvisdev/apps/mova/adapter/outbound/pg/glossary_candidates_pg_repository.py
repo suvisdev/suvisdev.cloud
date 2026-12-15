@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from mova.adapter.outbound.orm.market_conversations_orm import MovaConversationMessage
 from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
 from mova.app.dtos.glossary_candidates_dto import (
     STATUS_NO_SOURCE,
@@ -18,8 +19,17 @@ from mova.app.dtos.glossary_candidates_dto import (
 )
 from mova.app.ports.output.glossary_candidates_repository import GlossaryCandidateRepositoryPort
 
+EXAMPLE_CHARS = 120
+# 어드민에 보이는 발화는 원문 메시지에서 그때 읽는다 — 지워진 메시지면 None
+_WITH_EXAMPLE = select(
+    MovaGlossaryCandidate, func.left(MovaConversationMessage.content, EXAMPLE_CHARS)
+).outerjoin(
+    MovaConversationMessage,
+    MovaConversationMessage.id == MovaGlossaryCandidate.example_message_id,
+)
 
-def _to_dto(row: MovaGlossaryCandidate) -> GlossaryCandidateDto:
+
+def _to_dto(row: MovaGlossaryCandidate, example: str | None) -> GlossaryCandidateDto:
     return GlossaryCandidateDto(
         id=row.id,
         term=row.term,
@@ -29,7 +39,7 @@ def _to_dto(row: MovaGlossaryCandidate) -> GlossaryCandidateDto:
             GlossarySourceDto(source=s["source"], meaning=s["meaning"], url=s.get("url"))
             for s in row.sources
         ),
-        example=row.example,
+        example=example,
         created_at=row.created_at,
     )
 
@@ -39,17 +49,20 @@ class GlossaryCandidatesPgRepository(GlossaryCandidateRepositoryPort):
         self._session = session
 
     async def list_by_status(self, status: str, *, limit: int) -> list[GlossaryCandidateDto]:
-        rows = await self._session.scalars(
-            select(MovaGlossaryCandidate)
-            .where(MovaGlossaryCandidate.status == status)
+        rows = await self._session.execute(
+            _WITH_EXAMPLE.where(MovaGlossaryCandidate.status == status)
             .order_by(MovaGlossaryCandidate.id.desc())
             .limit(limit)
         )
-        return [_to_dto(r) for r in rows]
+        return [_to_dto(r, example) for r, example in rows.tuples()]
 
     async def get(self, candidate_id: int) -> GlossaryCandidateDto | None:
-        row = await self._session.get(MovaGlossaryCandidate, candidate_id)
-        return _to_dto(row) if row else None
+        found = (
+            await self._session.execute(
+                _WITH_EXAMPLE.where(MovaGlossaryCandidate.id == candidate_id)
+            )
+        ).first()
+        return _to_dto(*found) if found else None
 
     async def decide(
         self, candidate_id: int, status: str, meaning: str | None
@@ -61,8 +74,7 @@ class GlossaryCandidatesPgRepository(GlossaryCandidateRepositoryPort):
         row.meaning = meaning
         row.decided_at = func.now()
         await self._session.commit()
-        await self._session.refresh(row)
-        return _to_dto(row)
+        return await self.get(candidate_id)
 
     async def known_terms(self) -> set[str]:
         return set(await self._session.scalars(select(MovaGlossaryCandidate.term)))
@@ -76,7 +88,7 @@ class GlossaryCandidatesPgRepository(GlossaryCandidateRepositoryPort):
                 [
                     {
                         "term": c.term,
-                        "example": c.example,
+                        "example_message_id": c.example_message_id,
                         "sources": [asdict(s) for s in c.sources],
                         "status": STATUS_PENDING if c.sources else STATUS_NO_SOURCE,
                     }

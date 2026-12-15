@@ -26,7 +26,11 @@ from mova.adapter.inbound.api.schemas.market_chat_schema import MovaChatRequest 
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema  # noqa: E402
 from mova.app.dtos.chat_understanding_dto import ChatUnderstanding, VerifiedSlots  # noqa: E402
 from mova.app.dtos.market_box_office_dto import BoxOfficeEntryDto  # noqa: E402
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator, _title_grounded  # noqa: E402
+from mova.app.use_cases.chat_profile import (  # noqa: E402
+    MovaChatOrchestrator,
+    _title_grounded,
+    mova_chat_orchestrator,
+)
 from mova.app.use_cases.market_chat_booking_interactor import (  # noqa: E402
     _DISCOVERY_PATTERN,
     BookingAssistService,
@@ -61,12 +65,14 @@ def _item(mid: int, title: str, genres: str = "") -> MovaSearchItemSchema:
 class TitleGroundingTests(unittest.IsolatedAsyncioTestCase):
     """1) 모델이 다른 제목을 골랐을 때 — 카탈로그에 실재해도 발화 근거가 없으면 버린다."""
 
-    def _orch(self, u: ChatUnderstanding, items: list[MovaSearchItemSchema]) -> ChatOrchestrator:
+    def _orch(
+        self, u: ChatUnderstanding, items: list[MovaSearchItemSchema]
+    ) -> MovaChatOrchestrator:
         port = AsyncMock()
         port.understand.return_value = u
         repo = AsyncMock()
         repo.search_movies_by_title.return_value = items
-        return ChatOrchestrator(
+        return mova_chat_orchestrator(
             port, repo, booking_lexicon=_BOOKING_LEXICON, recommend_word=_RECOMMEND_WORD
         )
 
@@ -111,7 +117,7 @@ class BoxOfficeRoutingTests(unittest.IsolatedAsyncioTestCase):
     async def test_box_office_question_overrides_general_intent(self) -> None:
         port = AsyncMock()
         port.understand.return_value = ChatUnderstanding(intent="general")
-        orch = ChatOrchestrator(
+        orch = mova_chat_orchestrator(
             port, AsyncMock(), booking_lexicon=_BOOKING_LEXICON, recommend_word=_RECOMMEND_WORD
         )
         slots = await orch.plan("이번 주 박스오피스 순위", [], trace_id="t")
@@ -161,6 +167,40 @@ class GenreExclusionTests(unittest.TestCase):
         self.assertTrue(has_excluded_genre("공포, 스릴러", ex))
         self.assertFalse(has_excluded_genre("스릴러, 미스터리", ex))
         self.assertFalse(has_excluded_genre("", ex))  # 장르를 모르면 남긴다
+
+
+class ExcludedGenreIntentTests(unittest.IsolatedAsyncioTestCase):
+    """싫다고 한 장르 구절은 의도 추출 전에 지운다 — 추출 뒤에 지우면 "공포는"·원문 구절이 태그 키워드에,
+    "공포"가 필수 장르에 남았다(2026-12-11 규칙 전수 조사)."""
+
+    async def test_negated_genre_never_reaches_keywords_or_must_genres(self) -> None:
+        from mova.adapter.outbound.llm.intent_extraction import IntentExtractionService
+
+        repo = AsyncMock()
+        repo.search_tag_catalog.return_value = []
+        repo.get_catalog_items.return_value = []
+        hub_rag = AsyncMock()
+        hub_rag.search_movies.return_value = []
+        recommender = AsyncMock()
+        recommender.extract_intent = lambda m, h=None: IntentExtractionService().extract(
+            m, history=h
+        )
+        recommender.generate_recommendation.return_value = ("답", [])
+        interactor = ChatInteractor(
+            repository=repo,
+            recommender=recommender,
+            preferences=AsyncMock(),
+            hub_rag=hub_rag,
+            classifier=AsyncMock(),
+            general=AsyncMock(),
+        )
+        await interactor._reply_recommend(
+            MovaChatRequest(message="공포는 싫고 긴장감 있는 영화"), "t"
+        )
+        intent = recommender.generate_recommendation.await_args.kwargs["intent"]
+        self.assertFalse([k for k in intent["keywords"] if "공포" in k], intent["keywords"])
+        self.assertNotIn("공포", intent["search_filters"]["must"]["genres"])
+        self.assertEqual(hub_rag.search_movies.await_args.args[0], "긴장감 있는 영화")
 
 
 def _interactor(slots: VerifiedSlots) -> ChatInteractor:

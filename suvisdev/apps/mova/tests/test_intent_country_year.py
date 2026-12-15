@@ -69,7 +69,7 @@ class GuessYearRangeTests(unittest.TestCase):
 
     def test_loose_recent_vocab_maps_to_wider_year_min(self) -> None:
         this_year = datetime.now(UTC).year
-        self.assertEqual(_guess_year_range("최근 코미디 영화"), (this_year - 5, None))
+        self.assertEqual(_guess_year_range("최근 코미디 영화"), (this_year - 3, None))
 
     def test_explicit_year_wins_over_recent_vocab(self) -> None:
         self.assertEqual(_guess_year_range("2015년 최신 리마스터"), (2015, 2015))
@@ -84,6 +84,21 @@ class BuildSearchFiltersTests(unittest.TestCase):
         self.assertEqual(filters["year_min"], 2020)
         self.assertEqual(filters["year_max"], 2029)
         self.assertIn("액션", filters["must"]["genres"])
+
+    def test_newest_vocab_asks_for_newest_first(self) -> None:
+        """ "최신영화 찾아줘"에 작년작만 나온 실사고(2026-12-11): 최신·신작은 최신 연도부터 채운다.
+        "최근"(느슨한 3년)과 연도를 명시한 요청은 기존 정렬 그대로."""
+        for message, expected in [
+            ("최신영화 찾아줘", True),
+            ("완전 최신 영화 찾아줘", True),
+            ("신작 공포 영화", True),
+            ("최근 코미디 영화", False),
+            ("2015년 최신 리마스터", False),
+            ("액션 영화 추천해줘", False),
+        ]:
+            with self.subTest(message=message):
+                _, filters = build_search_filters(message, [], {})
+                self.assertIs(filters["newest_first"], expected)
 
     def test_llm_supplied_country_is_kept(self) -> None:
         _, filters = build_search_filters(
@@ -164,6 +179,17 @@ class StopwordTokenTests(unittest.TestCase):
         keywords = self._extract("좀비 영화 추천해줘")["keywords"]
         self.assertIn("좀비", keywords)
         self.assertIn("송강호", self._extract("송강호 나오는 영화")["keywords"])
+
+
+class RefinedQueryLengthTests(unittest.TestCase):
+    def test_long_question_is_not_cut_at_40_chars(self) -> None:
+        """긴 줄거리 질문의 뒷부분도 검색어에 남는다(2026-12-11 측정 — 40자 자르기 삭제)."""
+        from mova.adapter.outbound.llm.intent_extraction import IntentExtractionService
+
+        message = "시력을 잃어가는 사진작가가 마지막으로 찍고 싶은 사람을 찾아 고향으로 돌아가는 이야기였는데 제목이 뭐였지"
+        refined = IntentExtractionService().extract(message, history=[])["refined_query"]
+        self.assertGreater(len(message), 40)
+        self.assertIn("고향으로 돌아가는 이야기", refined)
 
 
 if __name__ == "__main__":

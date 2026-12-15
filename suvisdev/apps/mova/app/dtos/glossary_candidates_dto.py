@@ -35,5 +35,5 @@ class GlossaryCandidateDto:
 @dataclass(frozen=True)
 class NewGlossaryCandidate:
     term: str
-    example: str
+    example_message_id: int  # 발화 원문은 옮기지 않는다 — 메시지가 지워지면 연결이 끊긴다
     sources: tuple[GlossarySourceDto, ...] = field(default=())
