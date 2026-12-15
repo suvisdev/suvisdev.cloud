@@ -409,7 +409,7 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 | 122 | `_RECENT_LOOSE_WORDS` | `tuple[1] '최근'` |
 | 123 | `_RECENT_LOOSE_SPAN` | `5` |
 
-### `apps/mova/adapter/outbound/llm/llm_safety.py` — 프롬프트 주입 방어
+### `apps/mova/app/llm_safety.py` — 프롬프트 주입 방어
 
 | 줄 | 이름 | 값 |
 |---|---|---|

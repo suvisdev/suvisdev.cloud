@@ -3,12 +3,12 @@ from typing import Any
 
 from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItemSchema
 from mova.adapter.outbound.llm.chat_reply import ChatReplyService
-from mova.adapter.outbound.llm.llm_safety import (
+from mova.adapter.outbound.orm.market_chat_orm import MovaChat
+from mova.app.llm_safety import (
     INJECTION_GUARD,
     fence_user_text,
     sanitize_user_text,
 )
-from mova.adapter.outbound.orm.market_chat_orm import MovaChat
 
 logger = logging.getLogger(__name__)
 
