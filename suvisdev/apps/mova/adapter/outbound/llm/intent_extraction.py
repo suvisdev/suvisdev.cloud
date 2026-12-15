@@ -220,6 +220,9 @@ def _guess_actors(text: str) -> list[str]:
         name = m.group(1).strip()
         if name.lower() in _STOPWORDS or name.lower() in _GENRE_SET:
             continue
+        # "여자배우가 나오는"·"남자 배우" — '배우'로 끝나면 이름이 아니라 사람을 가리키는 말이다(12-15).
+        if name.endswith("배우"):
+            continue
         found.append(name)
     return merge_keyword_lists(found, limit=8)
 
