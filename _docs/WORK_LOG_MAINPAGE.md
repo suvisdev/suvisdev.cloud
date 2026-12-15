@@ -28,6 +28,27 @@
 
 ---
 
+## 2026-12-15 (바깥 감시용 /health)
+
+### 작업 내용
+- Zabbix가 1분마다 `https://api.suvisdev.cloud/health`를 부르는데 그 주소가 없어(404) 첫 화면만 보고 있었다 — DB가 죽어도 "정상". 사용자 요청으로 의존성을 실제로 확인하는 상태 주소를 만들고, 홈 AI·아르다도 같이(사용자 추가 요청).
+
+### 수정/구현
+- `suvisdev/shared/health.py`: 확인 함수(Redis PING, Ollama `/api/version` — 생성 없음)와 응답(`{"status","checks"}`, 하나라도 fail이면 503, `Cache-Control: no-store`). 확인은 동시에, 각각 2초 제한. 실패 이유는 로그(`[health] <항목> 실패`)에만.
+- `suvisdev/main.py`: `GET /health`(Mova — mova DB·Redis·Ollama 이해+임베딩 주소), `GET /portfolio/health`(홈 AI — 기본 DB·Redis·임베딩+`PORTFOLIO_LLM_OLLAMA_URL`, gemini 모드면 임베딩만). 로그인·점검 모드와 무관.
+- `/healthz`는 그대로: 배포 확인·ops-agent 터널 판단이 쓰는데, Ollama까지 보는 `/health`로 바꾸면 모델 서버만 죽어도 터널을 내린다(10-29 사고와 같은 유형).
+- lora-server는 안 봄: 꺼지면 Gemini 폴백으로 서비스가 산다 — 넣으면 오경보.
+- readinessProbe에는 안 씀(의견): 지금 tcpSocket. `/health`를 쓰면 Ollama·Redis 장애 때 파드가 Service에서 빠져 mova 밖 API(로그인·뉴스·어드민)까지 502가 된다.
+
+### 오류·막힌 점
+- 다른 세션 pytest 두 개가 메모리 관문 몫을 써서 테스트를 기다림 → 1GB 상한으로 돌림.
+
+### 데이터
+- 운영 파드 안에서 새 확인 코드를 읽기 전용으로 돌림: mova 200 ok(0.58초), portfolio 200 ok(0.03초).
+
+### 산출물
+- 테스트 `shared/tests/test_health.py`(전부 ok 200·하나 실패 503·오류 내용 비노출·2초 제한·동시 실행·실제 Redis/Ollama 경로). 아르다는 `Seuk-Team/Arda` 별도 PR.
+
 ## 2026-12-15
 
 ### 작업 내용
