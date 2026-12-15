@@ -42,4 +42,7 @@
 - **`MOVA_CHAT_AGENT`(기본 0)**: 운영은 0(ADR-0010). 1이면 학습한 판단 모델(`MOVA_AGENT_MODEL`, 기본 `mova-agent-v9`, Ollama CPU)이 도구를 골라 답한다.
   설명 `suvisdev/apps/mova/_docs/MOVA_CHAT_ORCHESTRATOR.md` §8.
 - **`MOVA_ORCHESTRATOR_SHADOW_MODEL`**: 학습한 이해 모델을 응답에 영향 없이 백그라운드로 비교해
-  `suvisdev/datasets/understanding/shadow_log.jsonl`에 쌓는다. 비우면 꺼짐. 설명 같은 문서 §7.
+  `suvisdev/datasets/understanding/shadow_log.jsonl`에 쌓는다. 비우면 꺼짐. **운영은 10-02부터 꺼져 있다**(값 빈 문자열, 12-12 확인 —
+  Ollama에는 `mova-understand-v7`만 있다). 설명 같은 문서 §7.
+- **리뷰 감성 분석은 운영에서 안 돈다**(GPU 없는 파드, 10-05부터 — 스케줄러·리뷰 작성 경로 모두). 감성 값이 빈 리뷰가 쌓인다
+  (12-12 778건 중 266건). 채울 때는 GPU가 빈 때 `suvisdev/scripts/backfill_review_sentiment_cli.py`를 손으로 돌린다.

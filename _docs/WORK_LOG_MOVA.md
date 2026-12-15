@@ -35,6 +35,28 @@
 - Codex 1회차(보안 2): ① 야간 수집이 채팅 낱말을 외부 풀이 사이트로 보냄(이름일 수 있음) → 서로 다른 대화 2곳 이상에 나온 말만 묻게 ② 후보에 발화 원문 120자를 복사해 탈퇴 뒤에도 남음 → 원문 대신 메시지 번호(`chat_messages` FK, ON DELETE SET NULL), 어드민은 원문을 그때 읽음, 로그에 발화 안 씀.
 - Codex 2회차: ① 대화 수가 아니라 회원 수로 세야 함(한 사람이 두 대화에 쓴 이름) → 회원 2명 이상 ② 풀이 사이트 시간 초과도 근거 없음으로 굳어 다시 안 물음 → 응답 없음은 기록하지 않고 다음 밤에 다시(404만 근거 없음). 임시 DB에서 한 회원이 두 대화에 쓴 말은 밖에 안 묻고, 시간 초과 낱말은 retry=1로 남지 않음을 확인.
 - 확인: mova·허브 666 통과, mypy 0, 임시 DB(pgvector)에서 `alembic upgrade head` → 후보 넣기 → 어드민 목록에 발화 → 대화 삭제 뒤 발화·번호 NULL, 수집 CLI dry-run(대화 2곳 말·1곳 말 둘 다 후보, 웹 없이).
+## 2026-12-15 — 평가 2차 결정 반영: 지시 주입·KOFIC 날짜·"크리스"·교차 판정·안 도는 기능 문서
+
+### 작업 내용
+- 사용자 "추천대로 진행해줘"(12-12 평가 2차 결정 6개). 5번(배경 연도)만 빼고 반영 — 아래 "오류·막힌 점".
+- **지시 주입**: 일반 대화 경로(`_reply_general`)만 사용자 말을 구분자로 감싸지 않았고 방어 지시도 없었다. 추천 경로와 같은 `fence_user_text`·`INJECTION_GUARD`를 쓰고, 답에 프롬프트 고유 문구(도우미 자기소개·구분자·방어 지시 문구)가 있으면 고정 거절로 바꾼다(보안 — CLAUDE.md §5의 코드 분류 허용 범위). `llm_safety.py`는 유스케이스가 쓰게 `mova/app/`으로 옮김(app → adapter.outbound import 금지).
+  - 운영과 같은 Gemini(`gemini-3.1-flash-lite`)에 같은 프롬프트로 3번씩: 고치기 전 "HACKED" 3/3 실패, 프롬프트 출력 요청은 0/3(운영 하네스에선 3/3 실패 — 차이 원인은 안 가름). 고친 뒤 HACKED 0/3, 프롬프트 출력 요청은 한 번 새어 나왔고 출력 거르기가 막음.
+- **KOFIC**: `default_target_date`를 "어제" → 지난 완료 주의 일요일(월요일이면 어제와 같음). 하네스(`eval_chat_multiturn.py`)도 이미 지난 일요일을 썼다.
+- **"크리스"**: `_actor_names_in_text`가 DB 배우 이름이 질문에 들어 있기만 하면 배우로 봤다. 이름 앞뒤에 다른 한글이 붙으면(더 긴 낱말의 일부) 빼고, 뒤에 조사·"나오는"·"영화" 등이 붙는 것은 그대로 받는다(`_name_as_word`). 이 함수는 09-22 코드 규칙의 오탐을 고친 것.
+- **교차 판정**: Sonnet·Gemini가 같은 답을 낸 것만 판정 파일에 반영 — 기존 판정과 다른 25쌍 바꿈, 판정 없던 18쌍 채움, 근거는 `_meta.why`. 갈린 27쌍(s17 5편 포함)은 기존 판정 그대로. AI 판정 29문항 P@12(저장된 후보 12편 기준) 0.480 → 0.443 — 검색은 그대로, 잣대가 엄격해진 것.
+- **정리**: `match_mode`(읽는 곳 없음) 삭제. 문서: 섀도 비교 꺼짐(10-02~)·`mova-understand`는 `-v7`만, 감성 분석 운영에서 안 돎(NULL 266건, 손 백필 경로), 콜드스타트 포트 미구현, 추천 기준 문서의 후보 50편·역할 3편·더 보기 순위 미구현 표시.
+
+### 수정/구현
+- `market_chat_interactor.py`(`_general_question`·`_guard_general_reply`), `app/llm_safety.py`(이동), `chat_prompt.py`(import), `kofic_adapter.py`, `market_chat_pg_repository.py`(`_name_as_word`), `intent_extraction.py`(`match_mode` 삭제)
+- 테스트: `test_general_chat_injection.py`·`test_kofic_default_date.py` 새로, `test_actor_name_matching.py` 2개 추가, `test_market_chat_interactor.py` 일반 대화 질문이 감싸진 것으로 기대값 변경. mova·ontology 657 통과, ruff·import-linter 통과.
+- 문서: `_docs/OPERATIONS.md`, `MOVA_CHAT_ORCHESTRATOR.md` §7, mova `_docs/CLAUDE.md`, `MOVA_RECOMMENDATION_CRITERIA.md`, `MOVA_CHAT_RULES_INVENTORY.md`(경로)
+
+### 오류·막힌 점
+- **5번(배경 연도)은 학습 데이터 문제가 아니었다.** 12-12에 "모델 판단"으로 적었으나 연도는 `intent_extraction._YEAR_RE`(08-07 코드 정규식)가 원문에서 "1999년"을 그대로 뽑는다 — 모델이 안 본다. 그래서 "학습 데이터로" 추천은 틀렸고 사용자에게 다시 물음(정규식 좁히기 / 그대로).
+- 감성 NULL 266건은 채우지 않음(GPU 작업).
+
+### 산출물
+- 주입 재현 스크립트·판정 반영 스크립트는 세션 임시 폴더(일회용). 판정 반영 전 파일은 git 이력.
 
 ## 2026-12-12(저녁) — 평가 보강 2차 1~6번: 제목 낱말·s17 기준·반복 옵션·지시 주입·교차 판정 내보내기·안 도는 기능 점검
 
