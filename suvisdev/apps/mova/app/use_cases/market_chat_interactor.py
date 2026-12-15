@@ -33,7 +33,7 @@ from mova.app.use_cases.chat_agent import (
     parse_rating,
     wants_review_summary,
 )
-from mova.app.use_cases.chat_orchestrator import ChatOrchestrator
+from mova.app.use_cases.chat_profile import MovaChatOrchestrator
 from mova.app.use_cases.market_chat_booking_interactor import (
     BookingAssistService,
     BookingResult,
@@ -141,6 +141,9 @@ def _is_synopsis_request(message: str) -> bool:
     return bool(_SYNOPSIS_WORDS.search(message)) and not _RECOMMEND_WORDS.search(message)
 
 
+# 프롬프트에 싣는 후보 수(chat_prompt의 hits[:12]와 같은 값). 후보를 16편까지 모아 놓고 12편만 보여 주면 모델이 못 본
+# 13~16번째도 허용 id에 남는다 — 16편을 다 보여 줘도 고른 카드가 나아지지 않아(12-11 측정) 12편으로 맞춘다.
+_PROMPT_CANDIDATES = 12
 _MIN_VOTES = 30  # MOVA_RECOMMENDATION_CRITERIA §2-2
 _MIN_SOLID_CANDIDATES = 5
 
@@ -417,7 +420,7 @@ class ChatInteractor(ChatUseCase):
         taste_vectors: UserTasteVectorRepositoryPort | None = None,
         evaluation: MovieEvaluationService | None = None,
         booking: BookingAssistService | None = None,
-        orchestrator: ChatOrchestrator | None = None,
+        orchestrator: MovaChatOrchestrator | None = None,
         agent: MovaChatAgent | None = None,
     ) -> None:
         self._repo = repository
@@ -625,17 +628,18 @@ class ChatInteractor(ChatUseCase):
         # 1. 의도 추출 (CPU-bound → 스레드 위임). LLM 출력 포트 경유.
         # 대화 히스토리를 함께 넘겨 후속 발화("최근영화로")가 이전 조건("코미디")을
         # 삼키지 않게 한다 — 각 턴이 독립 추천이 되던 문제 대응(2026-08-14).
-        intent = await asyncio.to_thread(
-            self._llm.extract_intent, request.message, request.history_dicts()
-        )
+        # "공포는 싫고 …" — 싫다고 한 장르 구절은 의도 추출 전에 지운다(2026-10-07, 12-11 순서 바꿈). 추출 뒤에 지우면
+        # "공포는"·원문 구절이 태그 키워드에, "공포"가 필수 장르(프롬프트)에 남았다.
+        excluded, wanted = excluded_genres(request.message)
+        # 후보에서 영화를 뺀 규칙별 영화 번호 — 끝에 로그 한 줄로 남긴다(평가가 "정답을 뺀 규칙"을 읽는다).
+        removed: dict[str, list[str]] = {}
+        intent = await asyncio.to_thread(self._llm.extract_intent, wanted, request.history_dicts())
 
         # 2. RAG 시맨틱 검색(ontology Hub) + 사용자 컨텍스트 (병렬). 0건이면 기존 태그
         #    키워드 검색으로 폴백 — Hub/Ollama 임베딩 장애 시에도 채팅 자체는 계속 동작해야 한다.
-        rag_query = intent["refined_query"] or request.message
-        # "공포는 싫고 …" — 싫다고 한 장르는 검색어·태그 키워드에서 지우고 후보에서도 뺀다(2026-10-07).
-        excluded, _ = excluded_genres(request.message)
+        rag_query = intent["refined_query"] or wanted
         if excluded:
-            rag_query = excluded_genres(rag_query)[1]
+            # 부정 구절뿐인 발화("공포 말고")는 지울 게 없어 원문이 그대로 온다 — 그 장르 낱말만은 키워드에서 뺀다.
             intent["keywords"] = [
                 k for k in intent["keywords"] if not has_excluded_genre(str(k), excluded)
             ]
@@ -680,6 +684,7 @@ class ChatInteractor(ChatUseCase):
                 countries=must.get("countries") or [],
                 year_min=intent["search_filters"].get("year_min"),
                 year_max=intent["search_filters"].get("year_max"),
+                newest_first=bool(intent["search_filters"].get("newest_first")),
                 # "마블" 같은 프랜차이즈 언급 → 대표작 제목 매칭 (2026-08-25)
                 title_terms=expand_franchise_titles(intent["keywords"]),
             )
@@ -718,7 +723,9 @@ class ChatInteractor(ChatUseCase):
                 hit_ids = [int(c.id) for c in catalog if str(c.id).isdigit()]
                 valid_ids = await self._repo.filter_movie_ids_by_year(hit_ids, year_min, year_max)
                 before = len(catalog)
-                catalog = [c for c in catalog if str(c.id).isdigit() and int(c.id) in valid_ids]
+                kept = [c for c in catalog if str(c.id).isdigit() and int(c.id) in valid_ids]
+                removed["연도 재검증"] = [str(c.id) for c in catalog if c not in kept]
+                catalog = kept
                 if len(catalog) != before:
                     logger.info(
                         "[ChatInteractor] trace=%s RAG 연도 필터 %d→%d편 (%s~%s)",
@@ -781,11 +788,13 @@ class ChatInteractor(ChatUseCase):
                 )
             }
             before = len(catalog)
-            catalog = [
+            kept = [
                 c
                 for c in catalog
                 if not has_excluded_genre((described.get(c.id) or c).genres, excluded)
             ]
+            removed["싫은 장르"] = [str(c.id) for c in catalog if c not in kept]
+            catalog = kept
             logger.info(
                 "[ChatInteractor] trace=%s 제외 장르 후보 %d→%d", trace_id, before, len(catalog)
             )
@@ -796,7 +805,8 @@ class ChatInteractor(ChatUseCase):
         # 2.6. 로그인 사용자가 "봤어요"로 표시한 영화도 같은 제외 집합에 넣는다 — 본 영화를
         #      또 추천하지 않는다(2026-09-28 사용자: "본 거 또 볼 순 없잖아"). 아래 dedup
         #      소진·재검색·최종 recs 필터가 그대로 이 집합을 쓴다.
-        already_shown_slugs = already_shown_slugs | await self._watched_slugs(request)
+        watched_slugs = await self._watched_slugs(request)
+        already_shown_slugs = already_shown_slugs | watched_slugs
         if already_shown_slugs:
             filtered = [c for c in catalog if c.id not in already_shown_slugs]
             if not filtered and search_wider is not None:
@@ -822,14 +832,21 @@ class ChatInteractor(ChatUseCase):
                         len(filtered),
                         len(already_shown_slugs),
                     )
+                gone = [str(c.id) for c in catalog if c not in filtered]
+                removed["봤어요"] = [i for i in gone if i in watched_slugs]
+                removed["이미 소개"] = [i for i in gone if i not in watched_slugs]
                 catalog = filtered
 
-        # 2.7. 품질 하한 — 투표 30 이상이 충분하면 미만을 빼고, 모자라면 뒤로(MOVA_RECOMMENDATION_CRITERIA §2-2).
-        catalog = _quality_floor(catalog)
+        # 품질 하한(_quality_floor)은 조건 추천에서 뺐다(2026-12-11 측정, ADR-0050): 투표 적은 신작 정답을 후보에서
+        # 빼고(줄거리 문항 정답 선택 31 → 35), 분위기 문항의 고른 카드 관련 비율은 같았다. 취향·유사 추천에는 남아 있다.
         # 2.8. 다양성 — 시리즈를 직접 원한 요청("○○ 시리즈", 프랜차이즈 제목 매칭)은 제외.
         wants_series = "시리즈" in request.message or any(c.match_type == "title" for c in catalog)
         if not wants_series:
-            catalog = _one_per_series(catalog)
+            kept = _one_per_series(catalog)
+            removed["시리즈 1편"] = [str(c.id) for c in catalog if c not in kept]
+            catalog = kept
+        if removed := {rule: ids for rule, ids in removed.items() if ids}:
+            logger.info("[ChatInteractor] trace=%s 후보에서 뺀 규칙 %s", trace_id, removed)
 
         return await self._finish_recommend(
             request,
@@ -857,6 +874,7 @@ class ChatInteractor(ChatUseCase):
         """후보 목록 → LLM 픽 → 취향 재정렬 → 저장 → 응답. 조건 추천(`_reply_recommend`)과
         취향·유사 추천(`_reply_personal_recommend`)이 공유한다(2026-09-29 분리)."""
         # 3. 추천 생성 (프롬프트·Gemini·파싱·DB 보강은 포트 구현체 내부)
+        catalog = catalog[:_PROMPT_CANDIDATES]
         reply, recs = await self._llm.generate_recommendation(
             history=request.history_dicts(),
             message=request.message,
@@ -907,7 +925,23 @@ class ChatInteractor(ChatUseCase):
         # 2차 안전망 — 후보 필터가 완벽하지 않아도(LLM이 카탈로그 밖 자유 응답,
         # slug 오해 등) 최종 반환에서 한 번 더 이미 소개한 영화를 제거.
         if already_shown_slugs:
-            recs = [r for r in recs if r.id not in already_shown_slugs]
+            # 추천의 id는 slug, movie_id는 영화 번호다. 집합에는 둘이 섞여 있다(대화 기록은 둘 다,
+            # "봤어요"는 번호만) — 번호로도 봐야 후보가 바닥나 원본을 넘긴 경우에 본 영화가 안 샌다.
+            fresh = [
+                r
+                for r in recs
+                if r.id not in already_shown_slugs and str(r.movie_id) not in already_shown_slugs
+            ]
+            if len(fresh) != len(recs):
+                # 여기서 걸렸다면 후보 필터(2.5)를 지나온 것이다 — 후보와 이 집합의 식별자가 어긋났거나
+                # 모델이 후보 밖 영화를 골랐다. 조용히 지우면 원인이 가려진다(2026-08-12~12-11).
+                logger.warning(
+                    "[ChatInteractor] trace=%s 이미 소개한 영화가 추천에 다시 나옴 %d→%d편",
+                    trace_id,
+                    len(recs),
+                    len(fresh),
+                )
+            recs = fresh
 
         # 추천할 영화가 실제로 0건이면 reply 텍스트도 그에 맞춰 정직하게 안내.
         # LLM이 "추천해 드릴게요"라고 말해놓고 카드가 안 뜨는 어긋남 방지.

@@ -36,7 +36,8 @@ class TmdbMovieSnapshotDto:
     overview: str = ""
     cast: list[str] = field(default_factory=list)
     original_language: str = ""
-    origin_country: list[str] = field(default_factory=list)
+    # 목록 응답에는 없다 — None은 "모름", []는 "TMDB에 국가 정보 없음".
+    origin_country: list[str] | None = None
     # release_dates/watch-providers는 영화 상세(append_to_response) 응답에만 있다 —
     # popular/discover 같은 목록 엔드포인트에서 온 row는 이 키 자체가 없어 기본값(None/[])으로 남는다.
     age_rating: str | None = None

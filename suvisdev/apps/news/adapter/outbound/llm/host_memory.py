@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -33,8 +34,13 @@ logger = logging.getLogger(__name__)
 # ollama 는 병렬 슬롯마다 KV 캐시를 미리 잡는다. API 로는 알 수 없어 노트북 ollama 설정을 그대로 적는다 —
 # 12-07 실측 OLLAMA_NUM_PARALLEL:1(llama-server -np 1). ollama 설정을 바꾸면 같이 바꾼다.
 OLLAMA_NUM_PARALLEL = 1
-RUNTIME_MB = 1100  # 모델 파일·KV 캐시 밖의 실행 여유(계산 버퍼 등) — 7.8B 는 4,549 + KV 512 + 1,100 = 6,161MB
-NUM_CTX = 4096  # 뉴스 어댑터 3개가 보내는 컨텍스트 길이 — 올라 있는 모델과 이 값이 같아야 다시 올리지 않는다
+RUNTIME_MB = 1100  # 모델 파일·KV 캐시 밖의 실행 여유(계산 버퍼 등) — 7.8B 는 4,549 + KV 1,024(8192 토큰) + 1,100 = 6,673MB
+# 뉴스 어댑터 3개가 보내는 컨텍스트 길이 — 올라 있는 모델과 이 값이 같아야 다시 올리지 않는다. 7.8B 를 홈 AI·
+# mova 이해 단계와 한 벌로 같이 쓰므로 그쪽과 같은 8192(2026-12-10, 홈 AI 근거가 4096에 안 들어감).
+NUM_CTX = 8192
+# 뉴스 요청이 보내는 상주 시간 — 7.8B 를 mova·홈 AI 와 같이 쓰므로 운영 상주 설정(OLLAMA_KEEP_ALIVE, 운영 -1m)을
+# 그대로 따른다. 짧게(2m) 보내면 ollama 가 이미 올라 있는 공용 모델의 상주 시간까지 덮어써 2분 뒤 내린다(2026-12-10).
+KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "2m")
 WAIT_SECONDS = 60
 WAIT_BUDGET = timedelta(minutes=9)
 PS_TIMEOUT_SECONDS = 5.0
@@ -146,10 +152,10 @@ async def _trained_context(client: httpx.AsyncClient, base_url: str, model: str)
 
 
 def _kv_cache_mb(info: dict[str, object]) -> int | None:
-    """뉴스 설정(4096, 학습 상한이 작으면 그만큼)의 KV 캐시 — 병렬 슬롯 × 층 × 토큰 × KV 헤드 × 헤드 크기 × (K·V) × f16 2바이트.
+    """뉴스 설정(NUM_CTX, 학습 상한이 작으면 그만큼)의 KV 캐시 — 병렬 슬롯 × 층 × 토큰 × KV 헤드 × 헤드 크기 × (K·V) × f16 2바이트.
     모델이 커지면 KV 캐시도 커져 파일 크기만으로는 모자란다(13B 면 4096 토큰에 약 3GB). 구조를 모르면 None.
     한계(받아들임): 순환 상태 층·슬라이딩 윈도우처럼 일부 층만 KV 를 쓰는 구조를 정수 메타데이터로 주는 모델은 크게 잡는다 —
-    괜히 기다리는 쪽 오차라 메모리를 고갈시키지 않는다. 운영 모델(exaone 표준 구조)은 실측과 맞다(7.8B 512MB)."""
+    괜히 기다리는 쪽 오차라 메모리를 고갈시키지 않는다. 운영 모델(exaone 표준 구조)은 실측과 맞다(7.8B 4096 토큰 512MB, 8192 토큰 1,024MB)."""
     layers, embd = _info_int(info, ".block_count"), _info_int(info, ".embedding_length")
     heads, kv_heads = (
         _info_int(info, ".attention.head_count"),

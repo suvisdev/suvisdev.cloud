@@ -5,6 +5,7 @@ root_packages =
     mova
     viewer
     analytics
+    reports
     news
     portfolio
     core
@@ -21,6 +22,7 @@ forbidden_modules =
     mova
     viewer
     analytics
+    reports
     news
     portfolio
 # 아래 예외 (a)(Rule 2 주석 참고)와 동일: ontology가 DB 세션을 위해 core를
@@ -40,6 +42,7 @@ modules =
     mova
     viewer
     analytics
+    reports
     news
     portfolio
     auth
@@ -128,6 +131,7 @@ source_modules =
     ontology
     viewer
     analytics
+    reports
     news
     portfolio
 forbidden_modules =
@@ -145,6 +149,7 @@ forbidden_modules =
     ontology
     viewer
     analytics
+    reports
     auth
     news
     portfolio

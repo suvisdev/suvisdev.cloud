@@ -266,7 +266,7 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 - mova 백필 3종(영화 임베딩 `--limit 950` → 리뷰 임베딩 → 취향 벡터)을 `k8s/backfill/nightly_backfill.sh`가 차례로 돈다. 로그는 `~/backfill_embeddings.log`·`~/backfill_review_embeddings.log`·`~/backfill_taste_vectors.log`.
 - systemd 사용자 타이머 03:00, `Persistent=true` — 그 시각에 노트북이 꺼져 있었으면 다음에 켜질 때 한 번 돈다(옛 crontab은 그날을 건너뛰었다). 켜진 직후엔 백엔드가 `available`이 될 때까지 최대 30분 기다린다.
 - 설치(백업과 같은 방식, 저장소 판이 바뀌면 다시):
-  `install -Dm700 k8s/backfill/nightly_backfill.sh ~/.local/bin/suvisdev-nightly-backfill.sh && install -Dm644 -t ~/.config/systemd/user k8s/backfill/nightly-backfill.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now nightly-backfill.timer`.
+  스크립트 사본은 main 배포(backend-deploy)가 매번 갱신한다. 처음 설치·단위 파일이 바뀔 때: `install -Dm700 k8s/backfill/nightly_backfill.sh ~/.local/bin/suvisdev-nightly-backfill.sh && install -Dm644 -t ~/.config/systemd/user k8s/backfill/nightly-backfill.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now nightly-backfill.timer`.
   옛 crontab 백필 줄이 남아 있으면 지운다(같이 돌면 잠금을 안 거쳐 같은 영화를 두 번 처리하고 Gemini 한도를 나눠 쓴다):
   `crontab -l | grep -vE 'backfill_(movie_embeddings|review_embeddings|taste_vectors)_cli\.py' | crontab -`(옮긴 세 개만).
   확인 `systemctl --user list-timers | grep backfill`, 손 실행 `systemctl --user start nightly-backfill.service`, 기록 `journalctl --user -u nightly-backfill`.
@@ -336,3 +336,51 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   (먼저 `disable --now`로 옛 판의 자동 시작 연결을 지우고 멈춘다. `start`를 `enable`보다 먼저 — `RequiredBy` 연결이 생긴 뒤 이 유닛을
   `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊긴다. 운영 중에는 이 유닛을 restart하지 않는다). 확인 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING`에 `-i tailscale0 … --dports 5432,5433,5434,6379 -j DROP`.
   첫 판(11-29 오전 설치)이 넣은 `DOCKER-USER`의 `-i tailscale0 -j DROP`은 남아도 해가 없다(재부팅 때 사라짐).
+
+## 메모리 상한 (2026-12-12, ADR-0052)
+
+노트북 한 대에 다 올라가므로 서비스마다 상한을 둔다 — 하나가 넘치면 그것만 죽고 다시 뜬다.
+
+| 대상 | 상한 | 넣는 곳 | 12-12 실측 최대(부팅 뒤 1시간) |
+|------|------|---------|-----------|
+| WSL 전체 | 22GB + 스왑 8GB | Windows `C:\Users\suteagy\.wslconfig`(`[wsl2]` 아래 `memory=22GB`·`swap=8GB` 한 줄씩) — `wsl --shutdown` 뒤 적용 | 전에는 기본값 15.9GB |
+| backend 파드 | 3Gi | `k8s/backend.yaml` | 최대 872Mi |
+| auth 파드 | 512Mi | `k8s/auth.yaml` | 최대 112Mi |
+| cloudflared 파드 | 256Mi | `k8s/cloudflared.yaml` | 34Mi |
+| lora-server | 4G, 스왑 0 | `systemctl --user set-property lora-server.service MemoryMax=4G MemorySwapMax=0` | 2.2GB(모델 올릴 때, 평소 0.4GB) |
+| Ollama(7.8B·임베딩) | 9G | 아래 설치 줄(sudo) — WSL 22GB 적용 뒤에 | 6.8GB(모델 올릴 때, 평소 3.7GB) |
+| 아르다 거짓말 탐지 | 5g | 아르다 저장소 compose(`mem_limit`) | — |
+
+Ollama 설치 줄(터미널에서, 프롬프트 캐시 512MiB는 12-10에 넣은 것 — 기본 8GB가 RAM을 7.3GB까지 먹었다):
+`sudo mkdir -p /etc/systemd/system/ollama.service.d && printf '[Service]\nEnvironment="LLAMA_ARG_CACHE_RAM=512"\n' | sudo tee /etc/systemd/system/ollama.service.d/cache.conf && printf '[Service]\nMemoryMax=9G\n' | sudo tee /etc/systemd/system/ollama.service.d/memory.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`
+확인: `systemctl show ollama -p MemoryMax`, 모델을 한 번 내렸다 올린 뒤 `cat /sys/fs/cgroup/system.slice/ollama.service/memory.events`의 `oom_kill 0`, `kubectl -n suvisdev get pods`(재시작 횟수가 늘면 상한이 낮은 것 — `kubectl -n suvisdev describe pod <이름>`의 `OOMKilled`).
+
+## 문서 맞춤 에이전트 (2026-12-12)
+
+하루 한 번(06:30, 꺼져 있던 날은 켜질 때) Claude Code 헤드리스가 그날 바뀐 사실을 바깥 문서에 반영한다. 설명은 `docsync/docs_sync.sh` 머리 주석.
+
+| 대상 | 하는 일 | 올리는 방식 |
+|---|---|---|
+| 지킬 블로그(`~/projects/suvisjk`) | 페이지 숫자·상태, 의미 있는 날은 포스트 하나 | 에이전트 전용 작업 폴더(`~/.cache/suvisdev-docsync/jekyll`, origin/main에서 새로 만듦)에서 고친 뒤 스크립트가 커밋·푸시(공개) — 사람 폴더의 초안·로컬 커밋은 섞이지 않는다. 비밀값·내부 주소·미수정 취약점·쿠모니지 보안 세부는 안 씀 |
+| `apps/*/_docs/PORTFOLIO.md` | 바뀐 사실만 | 무시 파일이라 커밋 없음, 고치기 전 `~/backups/docsync_portfolio/<시각>/`에 사본(야간 백필이 바꾸는 `portfolio_docs` 밖) |
+| 저장소 문서·사이트 이력서 | 낡은 문장·숫자 | 에이전트 전용 작업 폴더(`~/.cache/suvisdev-docsync/repo`)에서 PR만(지난 PR이 열려 있으면 건너뜀), 머지는 사람 |
+| 바탕화면 이력서 폴더 | 수치 출처표 덧붙이기, `00_세션_정리.md`에 "다음 판에 반영할 것" | 에이전트는 그 두 파일의 사본만 고치고(폴더는 읽기만) 스크립트가 되돌려 놓는다 — 제출 문서는 손댈 수 없음 |
+
+- 에이전트는 파일만 고친다(git·DB 권한 없음, 프로젝트 훅은 안 읽음). 메인 폴더 쓰기와 `.env`·`~/.config`·`~/.ssh` 읽기는 거부 규칙으로 막는다. 숫자는 스크립트가 읽기 전용으로 모아(`default_transaction_read_only`) 지시문 끝에 붙인다.
+- 지킬은 푸시 전에 스크립트가 직접 검사한다: 추가된 줄에 `.env` 값·내부 IP(100.x·10.42.x·192.168.x)·32자 넘는 hex·키 경로가 있거나, 페이지·포스트·`_data` 밖의 파일(그림 등 바이너리 포함)이 바뀌면 푸시하지 않는다. 공개 커밋 메시지는 고정 문구(에이전트 요약은 로그에만). 바뀐 `_data` YAML·글 머리말이 안 읽히면 푸시하지 않고, 푸시 뒤 Pages 빌드(최대 20분)가 실패하면 그 커밋을 되돌린다(Liquid 오류 대비).
+- 저장소 문서 PR은 머지돼야 그 범위가 끝난 것으로 친다(`~/.docs_sync.pending.repo` → 다음 실행에서 머지 확인 뒤 `last`로, 머지 안 하고 닫았으면 버리고 같은 범위를 다시 본다).
+- 성공 기록이 없는 대상은 첫 시도 때 시작점(`~/.docs_sync.base.<대상>`)을 남겨 실패가 이어져도 범위가 밀리지 않는다. Pages 빌드를 확인 못 하면(연결·대기) 되돌리지 않고 실패로만 남긴다.
+- 쿠모니지 커밋 제목은 바탕화면 이력서 대상에만 준다(공개되는 지킬·PORTFOLIO·저장소 PR에는 안 줌). 에이전트는 마지막 줄을 `결과: 완료`/`결과: 건너뜀`으로 끝내고, 완료가 아니면 그 대상은 실패로 남아 다음에 같은 범위를 다시 본다.
+- 시작할 때 원격 가져오기·운영 DB 조회가 실패하면 아무것도 안 하고 끝낸다. 지난 성공 지점은 대상마다(`~/.docs_sync.last.<대상>`, 모노레포·쿠모니지 origin/main 커밋 — 커밋 시각이 아니라 범위로 세어 늦게 머지된 옛 커밋도 빠지지 않는다) — 성공한 대상만 나아가고, 건너뛰거나 실패한 대상은 다음에 같은 범위를 다시 본다. 로그 `~/docs_sync.log`.
+
+```bash
+# 설치(저장소 판이 바뀌면 다시)
+D=~/.local/share/suvisdev-docs-sync; mkdir -p $D/prompts
+cp k8s/docsync/docs_sync.sh $D/ && cp k8s/docsync/prompts/*.md $D/prompts/
+cp k8s/docsync/docs-sync.{service,timer} ~/.config/systemd/user/
+systemctl --user daemon-reload && systemctl --user enable --now docs-sync.timer
+# 한 대상만 손으로(Claude Code 안에서 돌릴 때는 커밋 관문이 걸리지 않게 env -u CLAUDECODE):
+#   env -u CLAUDECODE DOCS_SYNC_TARGETS=jekyll ~/.local/share/suvisdev-docs-sync/docs_sync.sh
+# 끄기: systemctl --user disable --now docs-sync.timer
+```
+

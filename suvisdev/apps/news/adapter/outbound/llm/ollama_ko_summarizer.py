@@ -4,7 +4,7 @@
 2.4B 는 1~5초로 빠르지만 영어 제목을 옮기지 않고 1건은 요약이 비어 나와 쓰지 않는다.
 주소는 노트북 올라마를 직접 가리킨다(NEWS_SUMMARY_OLLAMA_URL → PORTFOLIO_LLM_OLLAMA_URL → OLLAMA_BASE_URL) —
 중계기를 거치면 노트북 올라마가 죽었을 때 집컴 CPU(8.9GB)에 7.8B 를 올리게 된다(exaone_llm_adapter 와 같은 이유).
-keep_alive 를 짧게 둬 mova 모델에 VRAM 을 돌려준다.
+상주 시간은 운영 설정을 따른다(host_memory.KEEP_ALIVE — 7.8B 를 mova·홈 AI 와 같이 쓴다, ADR-0044).
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ import os
 
 import httpx
 
-from news.adapter.outbound.llm.host_memory import NUM_CTX, room_for_model
+from news.adapter.outbound.llm.host_memory import KEEP_ALIVE, NUM_CTX, room_for_model
 from news.app.dtos.news_dtos import SummaryTarget
 from news.app.ports.output.news_summarizer_port import (
     ArticleSummarizerPort,
@@ -105,7 +105,7 @@ class OllamaKoSummarizer(ArticleSummarizerPort):
             "model": self._model,
             "stream": False,
             "format": "json",
-            "keep_alive": "2m",
+            "keep_alive": KEEP_ALIVE,
             "options": {"temperature": 0.2, "num_predict": num_predict, "num_ctx": NUM_CTX},
             "messages": [
                 {"role": "system", "content": system},

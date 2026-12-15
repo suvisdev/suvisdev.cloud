@@ -13,7 +13,7 @@ from typing import Any
 
 import httpx
 
-from news.adapter.outbound.llm.host_memory import NUM_CTX, room_for_model
+from news.adapter.outbound.llm.host_memory import KEEP_ALIVE, NUM_CTX, room_for_model
 from news.adapter.outbound.llm.ollama_ko_summarizer import _base_url
 from news.app.ports.output.news_digest_ports import (
     ArticleExplainerPort,
@@ -94,7 +94,7 @@ class OllamaArticleExplainer(ArticleExplainerPort):
             "model": self._model,
             "stream": False,
             "format": "json",
-            "keep_alive": "2m",
+            "keep_alive": KEEP_ALIVE,
             "options": {"temperature": 0.2, "num_predict": num_predict, "num_ctx": NUM_CTX},
             "messages": [
                 {"role": "system", "content": system},

@@ -9,3 +9,8 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .git/
+# 홈 AI 근거 문서 원본(git에 없음, 비공개 주석 포함) — `deploy.sh --build`를 메인 폴더에서 돌려도 이미지에 넣지 않는다.
+# 파드는 datasets/ hostPath 마운트로 읽는다(ADR-0037).
+_docs/PORTFOLIO.md
+apps/*/_docs/PORTFOLIO.md
+datasets/portfolio_docs/

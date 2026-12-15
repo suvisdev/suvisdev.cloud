@@ -162,9 +162,11 @@ def map_tmdb_row(
         overview=str(row.get("overview") or "").strip(),
         cast=map_cast_names(row.get("credits")),
         original_language=str(row.get("original_language") or "").strip().lower(),
-        origin_country=[
-            str(c).strip().upper() for c in (row.get("origin_country") or []) if str(c).strip()
-        ],
+        # 목록 응답(popular·discover)에는 이 칸이 없다 — 없으면 "모름"(None)으로 둬야 다시 수집할 때
+        # 채워 둔 값을 덮지 않고 백필 대상에 남는다.
+        origin_country=[str(c).strip().upper() for c in row["origin_country"] if str(c).strip()]
+        if row.get("origin_country") is not None
+        else None,
         age_rating=map_kr_certification(row.get("release_dates")),
         platforms=map_kr_watch_providers(row.get("watch/providers")),
         trailer_key=map_youtube_trailer(row.get("videos")),

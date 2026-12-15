@@ -7,7 +7,7 @@
 > 09-01 데스크톱 이전 + EXAONE-3.5-2.4B fp16 재구축, 09-02 **llama.cpp
 > GGUF 전환**(`serve_gguf.py`, 재학습 후 `export_mova_gguf.py` 필수)으로
 > 서빙 경로가 바뀜(구 `serve.py`는 롤백용 보존). 최신 상태는 루트
-> `CLAUDE.md` "주의사항"과 `WORK_LOG_MOVA.md` 09-01·09-02 참고.
+> `_docs/OPERATIONS.md` "VRAM"과 `WORK_LOG_MOVA.md` 09-01·09-02 참고.
 > Router/Worker(Ollama)·AWQ 설치 절차 자체는 여전히 유효.
 
 ## 0. 아키텍처 개요

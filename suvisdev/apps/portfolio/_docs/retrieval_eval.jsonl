@@ -1,0 +1,53 @@
+{"q": "진수택은 어떤 개발자야", "kind": "기본", "relevant": ["profile"]}
+{"q": "학력이 어떻게 돼", "kind": "기본", "relevant": ["profile"]}
+{"q": "연락처 알려줘", "kind": "기본", "relevant": ["profile"]}
+{"q": "Suvisdev 이름 뜻이 뭐야", "kind": "기본", "relevant": ["profile"]}
+{"q": "주로 쓰는 기술 스택이 뭐야", "kind": "기본", "relevant": ["profile"]}
+{"q": "쿠모니지는 뭐야", "kind": "기본", "relevant": ["profile", "project/kumoniji"]}
+{"q": "AI 소식은 어떤 서비스야", "kind": "기본", "relevant": ["profile", "project/news"]}
+{"q": "mova는 뭐야", "kind": "기본", "relevant": ["mova", "project/mova"]}
+{"q": "ARDA는 어떤 프로젝트야", "kind": "기본", "relevant": ["arda/about", "arda/overview", "arda/index"]}
+{"q": "이 사이트 백엔드는 어떤 구조야", "kind": "사이트", "relevant": ["about", "overview", "guidelines", "project/suvisdev"]}
+{"q": "이 사이트는 어디에 어떻게 배포돼", "kind": "사이트", "relevant": ["about", "overview", "project/suvisdev"]}
+{"q": "이 사이트 개발할 때 지킨 아키텍처 원칙은", "kind": "사이트", "relevant": ["guidelines", "project/suvisdev"]}
+{"q": "이 사이트 개발 일정은 어떻게 진행됐어", "kind": "사이트", "relevant": ["schedule", "devlog"]}
+{"q": "mova 추천은 어떻게 동작해", "kind": "세부", "relevant": ["mova", "2026-08-05-sprint3-ai-recommendation", "2026-08-09-mova-recommendation-pipeline", "project/mova"]}
+{"q": "mova 추천 모델은 어떻게 학습했어", "kind": "세부", "relevant": ["2026-08-25-mova-lora-retrain-db-cleanup", "2026-09-01-mova-lora-desktop-rebuild", "2026-08-05-sprint3-ai-recommendation", "project/mova"]}
+{"q": "좀비 영화 추천이 이상했던 문제는 어떻게 고쳤어", "kind": "세부", "relevant": ["2026-09-02-mova-zombie-triple-fix", "project/mova"]}
+{"q": "클래식 명작을 물었는데 엔드게임이 나온 이유는", "kind": "세부", "relevant": ["2026-08-28-mova-classic-recommendation-fix"]}
+{"q": "mova 리뷰 감정분석은 어떻게 했어", "kind": "세부", "relevant": ["2026-08-31-mova-review-sentiment-voting", "2026-09-01-mova-data-quality-sprint"]}
+{"q": "박스오피스 랭킹은 어떻게 만들었어", "kind": "세부", "relevant": ["2026-08-18-mova-rankings-boxoffice"]}
+{"q": "mova 채팅을 슬롯 방식에서 도구 호출 에이전트로 바꾼 이유는", "kind": "세부", "relevant": ["2026-09-29-agent-brain-and-naming"]}
+{"q": "mova 멀티턴 대화에서 주제 전환은 어떻게 처리해", "kind": "세부", "relevant": ["2026-08-14-mova-chat-multimodal", "2026-08-19-mova-intent-bugfix"]}
+{"q": "IDOR 보안 취약점은 어떻게 찾고 고쳤어", "kind": "세부", "relevant": ["2026-08-13-idor-security", "2026-08-07-mova-idor-security-onboarding"]}
+{"q": "mypy 오류를 0건으로 만든 과정은", "kind": "세부", "relevant": ["2026-08-31-mypy-reactivation"]}
+{"q": "EC2 배포하다 생긴 문제는 뭐였어", "kind": "세부", "relevant": ["2026-08-12-ec2-deploy-debug"]}
+{"q": "문서가 낡아서 생긴 문제는 어떻게 정리했어", "kind": "세부", "relevant": ["2026-09-08-docs-consistency-audit"]}
+{"q": "ARDA 기술 스택 알려줘", "kind": "세부", "relevant": ["arda/about", "arda/overview"]}
+{"q": "ARDA에서 어려웠던 점과 극복은", "kind": "세부", "relevant": ["arda/challenges"]}
+{"q": "ARDA 인프라는 어떻게 옮기고 안정화했어", "kind": "세부", "relevant": ["arda/2026-09-04-suvisdev-infra-migration", "arda/2026-09-07-suvisdev-infra-hardening"]}
+{"q": "ARDA 인적성 설문 검증은 어떻게 했어", "kind": "세부", "relevant": ["arda/2026-09-03-suvisdev-aptitude-e2e-haiku"]}
+{"q": "ARDA 팀은 어떻게 구성되고 일정은 어땠어", "kind": "세부", "relevant": ["arda/schedule", "arda/2026-08-26-team-progress"]}
+{"q": "홈 AI 채팅은 어떻게 동작해", "kind": "프로젝트", "relevant": ["project/portfolio"]}
+{"q": "AI 소식은 기사를 어떻게 요약해", "kind": "프로젝트", "relevant": ["project/news"]}
+{"q": "Mova RAG 검색은 어떻게 평가했어", "kind": "프로젝트", "relevant": ["project/mova"]}
+{"q": "기술 스택은?", "kind": "멀티턴", "history": ["mova는 뭐야"], "relevant": ["mova", "project/mova"]}
+{"q": "그거 어떤 기술로 만들었어", "kind": "멀티턴", "history": ["mova는 뭐야"], "relevant": ["mova", "project/mova"]}
+{"q": "어려웠던 점은?", "kind": "멀티턴", "history": ["쿠모니지는 뭐야"], "relevant": ["project/kumoniji"]}
+{"q": "지금은 어떤 상태야", "kind": "멀티턴", "history": ["AI 소식은 어떤 서비스야"], "relevant": ["project/news"]}
+{"q": "어떤 모델 써?", "kind": "멀티턴", "history": ["홈 화면 AI 비서는 어떻게 만들었어"], "relevant": ["project/portfolio"]}
+{"q": "거기서 진수택은 뭘 맡았어", "kind": "멀티턴", "history": ["ARDA는 어떤 프로젝트야"], "relevant": ["arda/about", "arda/overview", "arda/challenges", "profile"]}
+{"q": "배포는 어떻게 해", "kind": "멀티턴", "history": ["이 사이트 백엔드는 어떤 구조야"], "relevant": ["about", "overview", "project/suvisdev"]}
+{"q": "추천은 어떻게 동작해", "kind": "멀티턴", "history": ["mova는 뭐야", "기술 스택은?"], "relevant": ["mova", "2026-08-05-sprint3-ai-recommendation", "2026-08-09-mova-recommendation-pipeline", "project/mova"]}
+{"q": "쿠모니지는?", "kind": "멀티턴", "history": ["mova 기술 스택 알려줘"], "relevant": ["project/kumoniji"]}
+{"q": "AI 소식은 어떤 서비스야", "kind": "멀티턴", "history": ["mova는 뭐야", "추천은 어떻게 동작해"], "relevant": ["project/news"]}
+{"q": "쿠모니지는 어떻게 배포해", "kind": "꼬리표", "relevant": ["project/kumoniji"]}
+{"q": "AI 소식 기술 스택은 뭐야", "kind": "꼬리표", "relevant": ["project/news"]}
+{"q": "홈 AI 채팅에서 어려웠던 문제는", "kind": "꼬리표", "relevant": ["project/portfolio"]}
+{"q": "mova는 지금 어떤 상태야", "kind": "꼬리표", "relevant": ["mova", "project/mova"]}
+{"q": "ARDA 배포는 어떻게 했어", "kind": "꼬리표", "relevant": ["arda/2026-09-04-suvisdev-infra-migration", "arda/2026-09-07-suvisdev-infra-hardening", "arda/overview"]}
+{"q": "쿠모니지 기술 스택 알려줘", "kind": "꼬리표", "relevant": ["project/kumoniji"]}
+{"q": "AI 소식에서 진수택은 뭘 했어", "kind": "꼬리표", "relevant": ["project/news"]}
+{"q": "쿠모니지 문제는 어떻게 해결했어", "kind": "꼬리표", "relevant": ["project/kumoniji"]}
+{"q": "홈 AI 채팅은 어떻게 평가했어", "kind": "꼬리표", "relevant": ["project/portfolio"]}
+{"q": "mova 기술 스택 알려줘", "kind": "꼬리표", "relevant": ["mova", "project/mova"]}
