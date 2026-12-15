@@ -49,6 +49,7 @@ from mova.app.use_cases.market_chat_booking_interactor import (
 )
 from mova.app.use_cases.market_chat_evaluation_interactor import MovieEvaluationService
 from mova.app.use_cases.market_chat_ordinal import resolve_ordinal_reference
+from mova.app.use_cases.recommend_basis import recommendation_basis
 from mova.domain.value_objects.genre_exclusion import (
     excluded_genres,
     has_excluded_genre,
@@ -937,6 +938,14 @@ class ChatInteractor(ChatUseCase):
         #      배치와 저장 순서가 일치하게 한다. 별점 결합(alpha 튜닝)은
         #      별도 백로그.
         recs = await self._rerank_recommendations(request.user_id, recs, trace_id)  # type: ignore[arg-type,assignment]
+
+        # 3.6. 고른 근거를 코드가 사실대로 덧붙인다(2026-12-15 사용자) — 모델 답은 반영 못 한 조건도 반영한 듯 쓴다.
+        shown = already_shown_slugs or set()
+        basis = recommendation_basis(
+            [r for r in recs if r.id not in shown and str(r.movie_id) not in shown], catalog, intent
+        )
+        if basis:
+            reply = f"{reply}\n\n{basis}"
 
         # 4. chat + picks 저장
         batch_at = datetime.now(UTC)
