@@ -176,7 +176,7 @@ from core.matrix.grid_oracle_database_manager import get_mova_db
 | Phase | 내용 | 상태 |
 |-------|------|------|
 | 1 | 영화 카탈로그 (movies·actors·characters·tags·search) | ✅ 백엔드 |
-| 2 | Chat 추천 + LLM 포트 + picks + 콜드스타트 포트 | ✅ |
+| 2 | Chat 추천 + LLM 포트 + picks (콜드스타트 포트는 만들지 않음 — 코드 0건, 12-12 점검) | ✅ |
 | 3 | reviews · rankings(`chat_trend`) · **collections 풀스택** | ✅ 백엔드 |
 | Import | TMDB 자동 시드 + `POST /import/tmdb` | ✅ B1 |
 | 프론트 | `/mova` 랜딩·메인·movies·title·collections·채팅 UX | ✅ 연결됨 |

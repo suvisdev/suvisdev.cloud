@@ -91,15 +91,21 @@ class ChatInteractorGeneralRoutingTests(unittest.IsolatedAsyncioTestCase):
         command = general.ask.await_args.args[0]
         self.assertIn("[이전 대화]", command.question)
         self.assertIn("코미디 추천해줘", command.question)
-        self.assertIn("[현재 발화]\n똑같은 말 반복하지마", command.question)
+        self.assertIn(
+            "[현재 발화]\n<<<USER_INPUT>>>똑같은 말 반복하지마<<<END_USER_INPUT>>>",
+            command.question,
+        )
 
-    async def test_general_without_history_sends_message_as_is(self) -> None:
+    async def test_general_without_history_sends_fenced_message(self) -> None:
+        """사용자 말은 구분자로 감싼다 — 감싸지 않으면 구분자 흉내 지시를 따랐다(12-12 하네스)."""
         interactor, _repo, general = _build_interactor(classifier_destination="general")
         request = MovaChatRequest(message="안녕", history=[])
 
         await interactor.chat(request)
 
-        self.assertEqual(general.ask.await_args.args[0].question, "안녕")
+        self.assertEqual(
+            general.ask.await_args.args[0].question, "<<<USER_INPUT>>>안녕<<<END_USER_INPUT>>>"
+        )
 
     async def test_crud_destination_also_calls_mycroft_with_system_prompt(self) -> None:
         """ea167b5에서 crud도 general과 동일 처리로 통합된 구조를 유지하는지 확인."""

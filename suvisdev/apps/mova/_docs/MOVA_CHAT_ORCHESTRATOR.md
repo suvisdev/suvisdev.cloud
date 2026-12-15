@@ -80,6 +80,9 @@ intent=recommend → 추천 트랙은 슬롯 제목을 쓰지 않고 의도를 �
 
 ## 7. 섀도 비교 — 학습한 이해 모델 v6→v7 (2026-09-28 가동, 09-29 v7 교체)
 
+> **지금은 꺼져 있다(10-02부터, 12-12 운영 값 빈 문자열 확인).** 아래 `mova-understand`(v6)는 Ollama에서 지워졌고
+> `mova-understand-v7`만 남아 있다. 다시 켤 때는 모델 이름을 `-v7`로 준다.
+
 `MOVA_ORCHESTRATOR_SHADOW_MODEL=mova-understand`(Ollama, `~/models/mova-understand-v6/`)이면 주 모델(7.8B)로
 응답한 뒤 같은 발화를 v6에 백그라운드로 한 번 더 읽혀 필드별로 비교해
 `datasets/understanding/shadow_log.jsonl`(hostPath)에 쌓는다. 응답엔 영향 없음, 비우면 꺼짐.
