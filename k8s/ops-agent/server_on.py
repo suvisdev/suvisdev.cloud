@@ -1,4 +1,7 @@
-"""전체 끄기 뒤 서버를 다시 켠다. 어드민을 쓸 수 없을 때 노트북 바탕화면 '서버 켜기'가 부른다."""
+"""노트북 바탕화면 '서버 켜기'·'서버 끄기'(인자 off)가 부른다 — 끈 뒤에는 어드민을 쓸 수 없어 켜기는 여기로만 한다.
+
+끄기는 게임·부팅 속도 때문에 평소엔 꺼 두고 쓸 때만 켜려고 붙였다(2026-12-15 사용자).
+"""
 
 import json
 import os
@@ -29,12 +32,24 @@ def call(path: str, token: str, post: bool = False) -> dict:
         return json.load(r)
 
 
-def main() -> int:
+def main(off: bool = False) -> int:
+    verb = "끄" if off else "켜"
+    if (
+        off
+        and input(
+            "사이트·DB·Arda·모델을 모두 끕니다. 재부팅해도 꺼져 있습니다. 끌까요? (y/N) "
+        )
+        .strip()
+        .lower()
+        != "y"
+    ):
+        print("취소했습니다.")
+        return 1
     with open(ENV_FILE, encoding="utf-8") as f:
         token = read_token(f.read())
     try:
-        print("켜는 중입니다. 몇 분 걸릴 수 있습니다.")
-        call("/server/start", token, post=True)
+        print(f"{verb}는 중입니다. 몇 분 걸릴 수 있습니다.")
+        call("/server/stop" if off else "/server/start", token, post=True)
         while True:
             time.sleep(5)
             job = call("/status", token)["job"]
@@ -50,11 +65,11 @@ def main() -> int:
         )
         return 1
     if job["state"] == "ok":
-        print("켜졌습니다.")
+        print("꺼졌습니다." if off else "켜졌습니다.")
         return 0
     print("실패:", job["error"])
     return 1
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(off=sys.argv[1:] == ["off"]))
