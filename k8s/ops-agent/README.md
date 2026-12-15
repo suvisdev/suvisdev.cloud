@@ -12,7 +12,7 @@ systemd 유저 서비스로 돈다. 1단계는 노트북(Arda 온프레미스 + 
 | `GET /status` | 노트북 서버 켜짐·꺼짐, Arda 컨테이너 상태, GPU(VRAM·사용률), Ollama 올라간 모델·설치된 모델 |
 | `POST /server/stop` · `/server/start` | 서버 전체 끄기·켜기(아래 "서버 켜기·끄기") |
 | `POST /arda/start` · `/arda/stop` | `docker compose -f infra/onprem/docker-compose.yml up -d` · `stop` (Arda 저장소) |
-| `POST /arda/ai-mode` `{"mode": "gpu"|"cpu"}` | 거짓말 탐지만 GPU 덮어쓰기(infra/onprem/docker-compose.gpu.yml) 포함·제외로 다시 띄움. 모드는 `~/.config/ops-agent/arda_ai_mode` 에 남아 다음 켜기에도 씀 |
+| `POST /arda/ai-mode` `{"mode": "gpu"|"cpu"|"off"}` | 거짓말 탐지만 GPU 덮어쓰기(infra/onprem/docker-compose.gpu.yml) 포함·제외로 다시 띄우거나, off 면 뺌(`--scale lie-detection=0`). 모드는 `~/.config/ops-agent/arda_ai_mode` 에 남아 다음 켜기·서버 켜기에도 씀. 노트북은 12-15부터 off(사용자) — 어드민엔 gpu·cpu 버튼만 있어 off 는 에이전트에 직접 보낸다 |
 | `POST /ollama/load` · `/ollama/unload` `{"model": ...}` | keep_alive -1 / 0. 임베딩 모델은 `/api/embed` 로 |
 
 ## 서버 켜기·끄기 (2026-11-08 노트북 단독으로 바꿈)
