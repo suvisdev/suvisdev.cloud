@@ -25,6 +25,8 @@ for _p in (_BACKEND, _APPS):
         sys.path.insert(0, str(_p))
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:\t%(message)s")
+# 요청 주소에 TMDB api_key가 실려 로그에 남지 않게
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 from sqlalchemy import or_, select, update  # noqa: E402
 
