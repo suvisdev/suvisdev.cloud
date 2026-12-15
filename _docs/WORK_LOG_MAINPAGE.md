@@ -28,6 +28,17 @@
 
 ---
 
+## 2026-12-15(밤) — News 바깥 감시 주소 `/news/health`
+
+### 작업 내용
+- 사용자 요청: Mova `/health`·홈 AI `/portfolio/health`처럼 News 전용 감시 주소, News가 실제로 기대는 것만.
+- 읽기 화면(`news_router` 6개 GET)은 모두 `get_db`(기본 DB) 세션 하나로 `news_topics`·`news_articles`·`news_topic_articles`·`news_verdicts`만 읽는다. Redis(아침 메일 장부)·Ollama(분류·요약·풀이)·네이버·RSS·HN·HF는 수집·요약·메일 때만 쓰고, 끊겨도 모아 둔 기사는 그대로 보이므로 넣지 않음.
+- 확인은 한 쿼리로 네 테이블에 `LIMIT 1` — 테이블이 없거나 권한이 없으면 fail. 모델 호출 없음. 점검 모드는 `/mova`만 막아 영향 없음, Ingress가 `/`를 백엔드로 보내 바깥 주소 `https://api.suvisdev.cloud/news/health`로 닿음.
+- 확인(운영 DB 읽기 전용, 앱을 TestClient로): 200 `{"status":"ok","checks":{"db":"ok"}}`·`no-store`, 첫 호출 0.22초·이후 0.005초. 없는 테이블을 넣으면 503 `{"db":"fail"}`, 이유는 로그에만.
+
+### 수정/구현
+- `suvisdev/main.py`(`_NEWS_TABLES`·`_news_db`·`GET /news/health`).
+
 ## 2026-12-15(밤) — 클러스터 DNS 간헐 실패 수정
 
 ### 작업 내용

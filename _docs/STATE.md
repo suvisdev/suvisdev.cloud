@@ -7,6 +7,7 @@ CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머
 마지막 갱신: 2026-12-15
 
 ## 진행 중
+- 공통 12-15(밤): News 바깥 감시 `/news/health`(이 PR) — 기사 화면이 읽는 네 테이블만 확인(Redis·Ollama·수집처는 화면과 무관해 뺌), 0.005초. 배포 뒤 Zabbix에 주소 추가(사용자).
 - 공통 12-15(밤) 클러스터 DNS(이 PR): CoreDNS가 파드에서 못 닿는 Tailscale IPv6 DNS로 넘겨 약 5% SERVFAIL(예매 지역 찾기 실패) → k3s `resolv-conf` 고정 파일(사용자 sudo 적용), 이름 조회 460번 실패 0·멀티턴 19/20.
 - mova 12-15(밤) 추천 근거(#439 배포, 사용자 "추천했을 때 이런 부분에서 추천했다고"): "아름다운 여자배우 … 액션 스릴러"에 존 윅 4 — 후보 앞 10편이 액션·스릴러 태그 인기작이고 외모 조건은 반영할 데이터가 없는데 모델 답은 "아름다운 여자배우가 출연하는"이라 씀. 답 끝에 후보가 들어온 검색으로 근거 문장을 코드가 붙이고, "여자배우"를 배우 이름으로 뽑던 것 수정. mova·ontology 670 통과. 리랭커 #395 머지·배포(운영 rerank 30회 실패 0). DNS: CoreDNS가 파드에서 못 닿는 Tailscale IPv6 DNS로 넘겨 약 5% SERVFAIL — 위 줄에서 고침.
 - 공통 12-15: 바깥 감시용 `/health`(Mova)·`/portfolio/health`(홈 AI) — DB·Redis·Ollama 2초씩, 하나라도 실패면 503, 본문엔 ok/fail만(이 PR). `/healthz`(배포·ops-agent)는 그대로. 아르다는 `Seuk-Team/Arda` PR(사용자 머지).

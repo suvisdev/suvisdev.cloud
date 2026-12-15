@@ -518,6 +518,23 @@ async def portfolio_health() -> JSONResponse:
     )
 
 
+# News 화면(news.suvisdev.cloud)은 기본 DB의 이 네 테이블만 읽는다. Redis·Ollama·네이버·RSS는 수집·요약·메일 때만
+# 쓰고, 끊겨도 모아 둔 기사는 그대로 보이므로 넣지 않는다(12-15 사용자).
+_NEWS_TABLES = ("news_topics", "news_articles", "news_topic_articles", "news_verdicts")
+
+
+async def _news_db() -> None:
+    probes = ", ".join(f"(SELECT 1 FROM {t} LIMIT 1)" for t in _NEWS_TABLES)
+    async with get_session_factory()() as session:
+        await session.execute(text(f"SELECT {probes}"))
+
+
+@app.get("/news/health", include_in_schema=False)
+async def news_health() -> JSONResponse:
+    """News — 기사 화면이 읽는 DB 테이블에 닿는지만."""
+    return await health_response({"db": _news_db})
+
+
 @app.get("/")
 def read_root():
     return {"message": "FAST API ??? ??", "docs": "/docs"}
