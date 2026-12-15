@@ -28,6 +28,7 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+from shared.health import health_response, ollama_up, redis_ping
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
 
 from analytics.adapter.inbound.api import analytics_router
@@ -35,6 +36,7 @@ from core.matrix.grid_oracle_database_manager import (
     create_tables,
     dispose_engine,
     get_mova_session_factory,
+    get_session_factory,
     verify_connection,
 )
 from core.matrix.vauly_keymaker_secret_manager import get_keymaker
@@ -466,6 +468,54 @@ async def healthz() -> JSONResponse:
         logger.warning("[healthz] DB 확인 실패: %s", e)
         return JSONResponse({"ok": False}, status_code=503)
     return JSONResponse({"ok": True})
+
+
+# 바깥 감시(Zabbix)용 — /healthz(배포 확인·ops-agent 터널 판단)와 따로 둔다. 여기는 Ollama 까지 봐서
+# 모델 서버만 죽어도 503 이 되므로, 터널을 내리는 판단에 쓰면 안 된다.
+# lora-server 는 안 본다: 꺼지면 Gemini 로 넘어가 서비스가 살아 있다(fallback_recommendation_adapter).
+async def _mova_db() -> None:
+    async with get_mova_session_factory()() as session:
+        await session.execute(text("SELECT 1"))
+
+
+async def _hub_db() -> None:  # 홈 AI 는 허브 색인을 get_db(기본 엔진)로 읽는다
+    async with get_session_factory()() as session:
+        await session.execute(text("SELECT 1"))
+
+
+def _redis_url() -> str:
+    return os.getenv("REDIS_URL") or "redis://localhost:6379/0"
+
+
+def _ollama_url() -> str:
+    return os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
+
+
+def _embed_url() -> str:  # ollama_embedding_adapter 와 같은 판정
+    return os.getenv("OLLAMA_EMBED_URL") or _ollama_url()
+
+
+@app.get("/health", include_in_schema=False)
+async def health() -> JSONResponse:
+    """Mova — DB, Redis(채팅 요청 제한), Ollama(질문 이해 + 검색 임베딩)."""
+    return await health_response(
+        {
+            "db": _mova_db,
+            "redis": redis_ping(_redis_url()),
+            "llm": ollama_up(_ollama_url(), _embed_url()),
+        }
+    )
+
+
+@app.get("/portfolio/health", include_in_schema=False)
+async def portfolio_health() -> JSONResponse:
+    """홈 AI 채팅 — DB(허브 색인), Redis(요청 제한), Ollama(검색 임베딩 + 답변 모델, gemini 모드면 임베딩만)."""
+    urls = [_embed_url()]
+    if os.getenv("PORTFOLIO_LLM_BACKEND", "exaone").strip().lower() != "gemini":
+        urls.append(os.getenv("PORTFOLIO_LLM_OLLAMA_URL", "").strip() or _ollama_url())
+    return await health_response(
+        {"db": _hub_db, "redis": redis_ping(_redis_url()), "llm": ollama_up(*urls)}
+    )
 
 
 @app.get("/")

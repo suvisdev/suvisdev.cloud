@@ -7,6 +7,23 @@
 
 ---
 
+## 2026-12-15 밤 (바깥 감시용 /health)
+
+1. 이미 `/healthz`가 있는데 `/health`를 따로 만든 이유는?
+<details><summary>답</summary>`/healthz`는 ops-agent가 터널을 내릴지 판단하는 데 쓴다. Ollama까지 보는 검사로 바꾸면 모델 서버만 죽어도 사이트 전체 터널을 내린다(10-29 점검 503 사고와 같은 유형). 감시용(알림)과 조치용(터널 내림)은 기준이 달라야 한다.</details>
+
+2. lora-server를 검사에서 뺀 이유는?
+<details><summary>답</summary>꺼지면 Gemini로 넘어가 추천이 계속 된다. 사용자가 못 쓰는 상태가 아니므로 503을 내면 오경보다.</details>
+
+3. 응답에 오류 메시지를 넣지 않은 이유는?
+<details><summary>답</summary>공개 주소라 오류 문자열에 내부 주소·DB 사용자·스택이 섞여 나갈 수 있다. ok/fail만 주고 이유는 서버 로그에 남긴다.</details>
+
+4. 검사를 동시에 돌리고 각각 2초로 자른 이유는?
+<details><summary>답</summary>차례로 돌면 최악 6초로 Zabbix 제한(5초)을 넘는다. 동시에 돌리면 전체가 가장 느린 하나(최대 2초)로 묶인다.</details>
+
+5. readinessProbe에 `/health`를 쓰지 않는 이유는?
+<details><summary>답</summary>readiness가 실패하면 파드가 Service에서 빠져 그 파드의 모든 API가 502가 된다. Ollama 장애 하나로 로그인·뉴스까지 막히므로, readiness는 파드 자체(포트·앱 기동)만 봐야 한다.</details>
+
 ## 2026-12-15 저녁 (연도 규칙·코드펜스 주입)
 
 1. "N년작·N년 영화"만 연도로 잡는 좁은 규칙을 버린 이유는?
