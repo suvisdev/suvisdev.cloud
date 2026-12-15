@@ -44,7 +44,7 @@ sleep 60  # 영화·리뷰 임베딩은 같은 Gemini 분당 한도를 쓴다 �
 run backfill_review_embeddings.log scripts/backfill_review_embeddings_cli.py || rc=1
 run backfill_taste_vectors.log scripts/backfill_taste_vectors_cli.py || rc=1
 # 주연 배우 인기도·성별·생년(2026-12-15): 외모를 묻는 추천의 대체 기준. 값 없거나 7일 지난 주연만 TMDB에서 다시 받는다
-# (처음 약 6,100명 — 0.1초 간격이라 30분 안쪽, 그 뒤로는 하루 약 900명)
+# (처음 약 6,100명 — 한 명 약 0.6초라 첫날은 45분 상한에 걸려 다음 날 이어 받는다, 그 뒤로는 하루 약 900명·10분 안팎)
 run backfill_lead_popularity.log scripts/backfill_lead_popularity_cli.py || rc=1
 
 # 홈 AI 채팅 프로필·개발일지·ARDA 문서(datasets 사본, 원본에서 손으로 복사): 바뀐 청크만 다시 임베딩한다.
