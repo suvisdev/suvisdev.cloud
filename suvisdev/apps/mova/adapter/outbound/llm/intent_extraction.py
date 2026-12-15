@@ -106,6 +106,14 @@ _COUNTRY_ALIASES: dict[str, str] = {
 
 _DECADE_RE = re.compile(r"(\d{2,4})\s*년대")
 _YEAR_RE = re.compile(r"(19\d{2}|20\d{2})\s*년(?!대)")
+# 연도·연대가 개봉 조건인가(12-15): 줄거리 속 배경 연도("1999년 거제를 배경으로…")를 개봉 연도로 읽어
+# 정답을 지웠다(평가 배경 연도 22문항 후보 단계 0/22). 운영 질문의 연도는 모두 개봉 뜻이었고 "2025년 한국 영화"처럼
+# 뒤 네 낱말 안에 영화·작품·추천 같은 말이 온다 — 그런 말이 있고 그 사이에 "배경"이 없을 때만 조건으로 쓴다.
+_RELEASE_WORDS = re.compile(
+    r"^(?:작|도|영화|작품|개봉|나온|나왔|만든|애니|신작|드라마|추천|알려|보여|찾아)"
+)
+_RELEASE_WINDOW = 4
+_SHORT_REQUEST_WORDS = 3
 
 # "클래식 명작 처음 보는 사람용" 실사고(2026-08-28): 시대 어휘가 연도 조건으로
 # 해석되지 않아 하드 필터 0개 → 인기작 폴백이 클래식 요청에
@@ -131,16 +139,31 @@ def _guess_countries(text: str) -> list[str]:
     return out
 
 
+def _means_release(text: str, end: int) -> bool:
+    """연도 표현 바로 뒤(end부터)가 개봉 뜻인가 — "년작"·"년 한국 영화"는 예, "년 거제를 배경으로"는 아니오."""
+    rest = text[end:].split()
+    for word in rest[:_RELEASE_WINDOW]:  # "1999년작"은 붙은 "작"이 첫 낱말
+        if "배경" in word:
+            return False
+        if _RELEASE_WORDS.match(word):
+            return True
+    # "90년대 한국 코미디"처럼 짧은 요청은 줄거리 설명이 아니다 — 뒤가 세 낱말 이하면 개봉 뜻으로 본다.
+    return len(rest) <= _SHORT_REQUEST_WORDS
+
+
 def _guess_year_range(text: str) -> tuple[int | None, int | None]:
-    """ "2020년대"→(2020,2029), "90년대"→(1990,1999), "2015년"→(2015,2015)."""
+    """ "2020년대 영화"→(2020,2029), "90년대 로맨스 영화"→(1990,1999), "2015년 영화"→(2015,2015).
+    뒤에 개봉을 뜻하는 말이 없으면(줄거리 속 배경 연도) 연도 조건으로 쓰지 않는다."""
     m = _DECADE_RE.search(text)
+    if m and not _means_release(text, m.end()):
+        m = None
     if m:
         raw = int(m.group(1))
         # "90년대"처럼 두 자리면 1900년대로 본다(2000년대 이후는 네 자리로 쓴다).
         start = raw if raw >= 1000 else 1900 + raw
         return start, start + 9
     m = _YEAR_RE.search(text)
-    if m:
+    if m and _means_release(text, m.end()):
         year = int(m.group(1))
         return year, year
     if any(word in text for word in _ERA_WORDS):

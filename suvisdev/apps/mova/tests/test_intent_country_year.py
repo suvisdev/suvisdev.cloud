@@ -74,6 +74,41 @@ class GuessYearRangeTests(unittest.TestCase):
     def test_explicit_year_wins_over_recent_vocab(self) -> None:
         self.assertEqual(_guess_year_range("2015년 최신 리마스터"), (2015, 2015))
 
+    def test_real_release_year_requests(self) -> None:
+        """운영 채팅에 나온 연도 질문(12-15 조회)은 모두 개봉 조건이다."""
+        cases = {
+            "2025년 한국 영화 추천해줘": (2025, 2025),
+            "2026년 작품으로 알려줘": (2026, 2026),
+            "2025년 체스 영화 추천해줘": (2025, 2025),
+            "90년대 한국 코미디": (1990, 1999),
+            "90년대 향수 나는 한국 영화": (1990, 1999),
+            "2020년대 한국 액션 추천해줘": (2020, 2029),
+            "2000년대 초반 한국 영화": (2000, 2009),
+            "1999년작 스릴러": (1999, 1999),
+        }
+        for text, expected in cases.items():
+            self.assertEqual(_guess_year_range(text), expected, text)
+
+    def test_background_year_in_plot_is_not_release_year(self) -> None:
+        """줄거리 속 배경 연도는 개봉 조건이 아니다 — 12-12 평가에서 정답 5건(빅토리 등)을 지웠다."""
+        for text in (
+            "1999년 거제를 배경으로 초보 치어리더들이 축구부를 응원하는 영화 제목이 뭐였지?",
+            "1986년 경기도에서 연쇄살인범을 쫓는 시골 형사들 이야기, 영화 제목이 뭐였지?",
+            "2045년 가상현실 오아시스에서 창시자가 숨겨둔 미션을 찾는 영화 뭐였더라",
+            "1930년대 영국을 배경으로 부유한 가문의 딸과 의대생의 사랑 이야기였어요",
+            "80년대 미국 고등학생 앞에 거대한 토끼가 나타나 세상의 끝을 알려주는 영화",
+        ):
+            self.assertEqual(_guess_year_range(text), (None, None), text)
+
+    def test_year_in_movie_title_is_not_year_condition(self) -> None:
+        """제목 속 연도(「1917」·「2012」·「블레이드 러너 2049」)는 "년"이 없어 조건이 아니다."""
+        for text in (
+            "1917 같은 전쟁 영화",
+            "2012 같은 재난 영화",
+            "블레이드 러너 2049 비슷한 영화",
+        ):
+            self.assertEqual(_guess_year_range(text), (None, None), text)
+
 
 class BuildSearchFiltersTests(unittest.TestCase):
     def test_golden_set_9_shape(self) -> None:
