@@ -28,6 +28,17 @@
 
 ---
 
+## 2026-12-15(밤) — 클러스터 DNS 간헐 실패 수정
+
+### 작업 내용
+- 리랭커 하네스 중 예매 지역 문항이 "'강남구' 지역을 찾지 못했어요"로 실패 — 로그 `[KakaoLocalTheaterAdapter] … [Errno -2] Name or service not known`. 20분에 12건.
+- 원인: 파드 안에서 CoreDNS(10.43.0.10)에 160번 물으니 약 5% SERVFAIL. CoreDNS 로그 `dial udp [fd7a:115c:a1e0::53]:53: network is unreachable` — 09:13 k3s 시작 때 노트북 `/etc/resolv.conf`가 Tailscale판(100.100.100.100 + IPv6)이었고, 파드엔 IPv6가 없음. 노트북 파일은 WSL·Tailscale이 번갈아 고침(14:15엔 WSL판 10.255.255.254).
+- 후보 상위 서버를 파드 안에서 직접 시험: 10.255.255.254·100.100.100.100 각 160번 실패 0, 1.1.1.1·8.8.8.8은 시간 초과 1~2번 → 앞의 둘로 고정.
+- 사용자가 sudo로 `/etc/rancher/k3s/resolv.conf`·`config.yaml`(`resolv-conf`) 설치·k3s 재시작, CoreDNS 파드 다시 만듦. 적용 뒤 파드 안 이름 조회 460번 실패 0, CoreDNS ERROR 0, 멀티턴 하네스 19/20(남은 1개는 예전부터의 "인셉션 봤어 4점").
+
+### 수정/구현
+- `k8s/README.md` "클러스터 DNS 상위 서버 고정", `_docs/OPERATIONS.md`, LESSONS, STATE.
+
 ## 2026-12-15 (바깥 감시용 /health)
 
 ### 작업 내용

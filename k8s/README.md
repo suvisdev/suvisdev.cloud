@@ -339,6 +339,18 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊긴다. 운영 중에는 이 유닛을 restart하지 않는다). 확인 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING`에 `-i tailscale0 … --dports 5432,5433,5434,6379 -j DROP`.
   첫 판(11-29 오전 설치)이 넣은 `DOCKER-USER`의 `-i tailscale0 -j DROP`은 남아도 해가 없다(재부팅 때 사라짐).
 
+## 클러스터 DNS 상위 서버 고정 (2026-12-15)
+
+- CoreDNS는 k3s가 넘겨주는 `resolv.conf`로 바깥 이름을 묻는다. 기본값은 노트북 `/etc/resolv.conf`인데, 이 파일은 WSL이
+  만들고 Tailscale이 덮어써서 내용이 바뀐다(12-15 아침: `100.100.100.100` + `fd7a:115c:a1e0::53`). 파드에는 IPv6가 없어
+  `fd7a:…::53`이 걸리면 SERVFAIL — 파드 안 질의의 약 5%가 실패해 카카오 지도 영화관 찾기 등 바깥 호출이 가끔 "Name or service not known"으로 죽었다.
+- 고정(sudo, 1회): `printf 'nameserver 10.255.255.254\nnameserver 100.100.100.100\n' | sudo tee /etc/rancher/k3s/resolv.conf &&
+  echo 'resolv-conf: /etc/rancher/k3s/resolv.conf' | sudo tee -a /etc/rancher/k3s/config.yaml && sudo systemctl restart k3s`,
+  그다음 `kubectl -n kube-system delete pod -l k8s-app=kube-dns`(새 설정은 파드를 다시 만들 때 들어감). 두 주소 모두 IPv4라 파드에서 닿는다
+  (WSL DNS·Tailscale DNS, 파드 안에서 각 160번 실패 0).
+- 확인: `sudo k3s crictl inspectp $(sudo k3s crictl pods --name coredns -q | head -1) | grep -A3 dns_config`, CoreDNS 로그에 `ERROR` 없음.
+  12-15 적용 뒤 파드 안 이름 조회 460번 실패 0, 멀티턴 하네스 17/20 → 19/20(예매 지역 2문항).
+
 ## 메모리 상한 (2026-12-12, ADR-0052)
 
 노트북 한 대에 다 올라가므로 서비스마다 상한을 둔다 — 하나가 넘치면 그것만 죽고 다시 뜬다.
