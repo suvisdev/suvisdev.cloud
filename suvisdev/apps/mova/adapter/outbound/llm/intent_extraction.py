@@ -174,7 +174,6 @@ def _empty_filters() -> dict[str, Any]:
     return {
         "must": {"actors": [], "genres": [], "keywords": [], "countries": []},
         "similar_to": {"actors": []},
-        "match_mode": "any",
         "year_min": None,
         "year_max": None,
         "newest_first": False,
@@ -284,7 +283,6 @@ def build_search_filters(
         and any(word in cleaned for word in _RECENT_STRICT_WORDS)
     )
 
-    match_mode = "all" if intent_type == INTENT_FILTER_AND else "any"
     search_filters: dict[str, Any] = {
         "must": {
             "actors": must_actors,
@@ -293,7 +291,6 @@ def build_search_filters(
             "countries": must_countries,
         },
         "similar_to": {"actors": similar_actors},
-        "match_mode": match_mode,
         "year_min": year_min,
         "year_max": year_max,
         "newest_first": newest_first,
