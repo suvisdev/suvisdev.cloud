@@ -58,6 +58,11 @@ def test_looks_words_need_a_person_and_set_gender() -> None:
     assert guess_lead_looks("잘생긴 남주 나오는 로맨스") == {"gender": "male"}
     assert guess_lead_looks("미남 배우 나오는 영화") == {"gender": "male"}
     assert guess_lead_looks("예쁜 배우 나오는 영화") == {"gender": None}
+    assert guess_lead_looks("잘생긴 남자 나오는 영화") == {
+        "gender": "male"
+    }  # '배우' 없이 남자·여자만
+    assert guess_lead_looks("예쁜 여자 나오는 로맨스") == {"gender": "female"}
+    assert guess_lead_looks("멋진 남자 나오는 영화") is None  # 캐릭터일 수 있어 외모로 안 봄
     assert guess_lead_looks("아름다운 영화 추천해줘") is None  # 분위기 표현
     assert guess_lead_looks("액션 영화 추천해줘") is None
 
@@ -68,6 +73,14 @@ def test_looks_request_keeps_genres_and_has_no_fake_actor() -> None:
     assert filters["lead_looks"] == {"gender": "male"}
     assert filters["must"]["actors"] == []
     assert "로맨스" in filters["must"]["genres"]
+
+
+def test_looks_request_with_plain_man_word_has_no_fake_actor() -> None:
+    filters = IntentExtractionService().extract("잘생긴 남자가 나오는 로맨스 영화 추천해줘")[
+        "search_filters"
+    ]
+    assert filters["lead_looks"] == {"gender": "male"}
+    assert filters["must"]["actors"] == []
 
 
 def test_lead_popularity_basis_names_the_lead_and_notice_avoids_judging_looks() -> None:

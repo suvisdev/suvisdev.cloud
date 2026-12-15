@@ -214,9 +214,11 @@ def _coerce_str_list(value: Any) -> list[str]:
 
 # 외모를 묻는 말(2026-12-15 사용자) — 미의 기준은 정할 수 없어 주연 인기도로 대신 고른다. 형용사는 사람 낱말과 붙어야
 # 잡는다("아름다운 영화"는 분위기). 성별은 "여/남"이 붙은 말로만 정하고, 없으면 성별 없이(None) 둔다.
+# 외모가 분명한 말은 "남자·여자"만 와도 잡는다("잘생긴 남자"). "멋진·매력적인 남자"는 캐릭터일 수 있어 뺀다.
 _LOOKS_PERSON = re.compile(
     r"(?:아름다운|예쁜|이쁜|잘생긴|잘\s생긴|섹시한|매력적인|훈훈한|멋진)\s*"
     r"(?:(여|남)(?:자|성)?\s*(?:배우|주인공|주연)|(여|남)주|배우|주인공|주연)"
+    r"|(?:아름다운|예쁜|이쁜|잘생긴|잘\s생긴|섹시한)\s*(여|남)(?:자|성)"
 )
 _LOOKS_NOUNS = {
     "미녀": "female",
@@ -233,7 +235,7 @@ def guess_lead_looks(text: str) -> dict[str, str | None] | None:
     """외모 조건이 있으면 {"gender": "female"|"male"|None}, 없으면 None."""
     m = _LOOKS_PERSON.search(text)
     if m:
-        side = m.group(1) or m.group(2)
+        side = m.group(1) or m.group(2) or m.group(3)
         return {"gender": {"여": "female", "남": "male"}.get(side or "")}
     for noun, gender in _LOOKS_NOUNS.items():
         if noun in text:
@@ -251,7 +253,12 @@ def _guess_actors(text: str) -> list[str]:
         if name.lower() in _STOPWORDS or name.lower() in _GENRE_SET:
             continue
         # "여자배우가 나오는"·"남자 배우" — '배우'로 끝나면 이름이 아니라 사람을 가리키는 말이다(12-15).
-        if name.endswith("배우") or name in _LOOKS_NOUNS:  # "미남 배우"의 '미남'도 이름이 아니다
+        # "미남 배우"의 '미남', "남자가 나오는"의 '남자'도 이름이 아니다
+        if (
+            name.endswith("배우")
+            or name in _LOOKS_NOUNS
+            or name in {"남자", "여자", "남성", "여성"}
+        ):
             continue
         found.append(name)
     return merge_keyword_lists(found, limit=8)
