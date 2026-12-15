@@ -18,6 +18,9 @@
   집컴에서 SSH로 `journalctl`·`systemctl --user status`는 멈춘다(저널 3.4GB) — 원격 timeout 필수.
 - Tailscale: 노트북 100.118.78.100, 집컴 100.91.129.31. 구 개인 EC2는 중지 보관(Arda는 별도 `arda-api`).
 
+- **클러스터 DNS는 고정 파일을 쓴다**(12-15): k3s `resolv-conf: /etc/rancher/k3s/resolv.conf`(WSL DNS·Tailscale DNS, IPv4만). 노트북 `/etc/resolv.conf`는
+  WSL·Tailscale이 바꿔 쓰고 파드가 못 닿는 IPv6 DNS가 섞인다 — 바깥 API가 가끔 이름 조회로 죽으면 `k8s/README.md` "클러스터 DNS".
+
 ## VRAM (노트북 RTX 4060 8GB)
 
 - Ollama `exaone3.5:7.8b`(mova·홈 AI·뉴스 공용, ADR-0044)와 `lora-server`(EXAONE-3.5-2.4B, llama.cpp GGUF Q5_K_M, `~/llama.cpp` sm_89 빌드,
