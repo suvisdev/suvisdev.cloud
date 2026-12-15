@@ -28,6 +28,20 @@
 
 ---
 
+## 2026-12-15(밤) — 리랭커 #395 선행 작업: GPU 자리를 7.8B KV 캐시 8비트로
+
+### 작업 내용
+- 사용자 "리랭커부터 진행해줘". 설치 전 확인해 보니 GPU 8.2GB 중 7.8B 5.33GB(12-10부터 상주, ADR-0044)와 lora-server를 빼면 약 0.5GB만 남아, 리랭커(0.7GB)가 안 들어감. PR(12-09)이 깔고 있던 "7.8B는 가끔만" 전제가 깨져 있었음.
+- CPU 실측(실험 큐, 30편 전체 문서): 질문당 2.7~5.3초 — 어댑터 대기 5초에 자주 걸림. 사용자는 C안(7.8B 메모리 줄이기)을 고름.
+- `num_ctx`를 줄이면 홈 AI 근거가 잘림(ADR-0044) → Ollama KV 캐시를 8비트로(`kv.conf`, 사용자 sudo 설치). 로그 `llama_kv_cache: size = 544.00 MiB`(전 1,024), 33/33층 GPU, 대화 길이 8192 그대로.
+- 바꾼 뒤 운영 하네스: mova 단일턴 35/36(1개는 DNS 오류, 다시 돌리니 통과), 멀티턴 18/20(새 실패 1개는 카카오 지도 DNS 오류 "Name or service not known" — 7.8B는 지역을 '강남구'로 바르게 읽음, 같은 장면 3번 반복에서도 DNS 오류만), 홈 AI 22/23 — 모두 전과 같음. 운영 파드의 바깥 이름 조회가 가끔 실패하는 것은 따로 볼 일(이번엔 손대지 않음).
+- 리랭커 서비스 설치·실행: GPU 7.77/8.19GB, 30편 질문당 0.38초(처음 몇 번만 준비 시간 4.4·1.2초), 7.8B 20토큰 1.6초, lora `/health` 정상.
+- 키 파일·운영 `.env` 두 줄(백업 `~/backups/suvisdev_env_before_reranker_20261215.bak`)·`./k8s/deploy.sh --external-db` 반영(사용자 "그렇게 진행해줘").
+- main 합침 충돌 2곳: 분위기 문항 파일(리랭커 판정 + main의 s15 `no_actor`), 워크로그(양쪽 항목 모두 둠).
+
+### 수정/구현
+- ADR-0054, `k8s/README.md` "검색 리랭커"(KV 설치 줄), `_docs/OPERATIONS.md` VRAM, STATE·LESSONS.
+
 ## 2026-12-15(저녁) — 배경 연도 규칙 좁히기·코드펜스 주입 지시문
 
 ### 작업 내용
@@ -52,6 +66,12 @@
 
 ### 수정/구현
 - `retrieval_eval_questions.jsonl`(17문항·`kind`), `retrieval_eval_traps.jsonl`(새), `retrieval_eval_mood.jsonl`(s15 `no_actor`), `scripts/eval_chat_candidates.py`(유형별 Hit·배우 매칭 함정 집계), `scripts/eval_chat_queries.py`(주입 4문항), `MOVA_RAG_ARCHITECTURE.md` §6.
+
+## 2026-12-15 — 리랭커 PR #395를 main에 맞춤
+
+### 작업 내용
+- main 합침. 분위기 문항 파일(`retrieval_eval_mood.jsonl`)은 양쪽이 고쳐 충돌 — 리랭커 쪽(12-09 판정 보강·`judged`)을 기준으로 main의 m13~m15 `judge_genre`를 얹고, s17은 12-12 새 기준·재판정 줄로 바꿈(옛 기준 `judged`는 버림). 그래서 표의 분위기 P@8 0.656(리랭커)은 s17 기준이 바뀌기 전 값 — 머지 뒤 리랭커 서버를 띄워 다시 잰다.
+- mova·허브 655 통과.
 
 ## 2026-12-15 — 평가 2차 결정 반영: 지시 주입·KOFIC 날짜·"크리스"·교차 판정·안 도는 기능 문서
 
@@ -375,6 +395,16 @@
 
 ### 산출물
 - PR #395(리랭커, 머지 보류), `suvisdev-wt-traces`(검색 기록, Codex 대기), ADR-0043(그 PR에 포함).
+## 2026-12-09 — 영화 검색 리랭커, 평가셋 보강, 기사 덧붙이기 실험
+**작업 내용**: 임베딩 시각화 페이지, 리랭커 후보 4개 오프라인 측정(GPU fp16·GGUF), 나중 평가 50문항(말투·측면 변형)·추상 30문항(판정 전) 추가,
+분위기 평가셋에 판정 151건·`judged` 칸, 네이버 뉴스 요약을 문서에 덧붙이는 A판 측정(B판 별도 청크는 측정 중).
+**수정·구현**: `RerankPort`·`LlamaRerankAdapter`(llama-server /v1/rerank), `HubRagInteractor.search_movies`가 리랭커가 있으면 벡터 30편을 다시 채점해 8편,
+실패하면 벡터 순서. `RERANKER_URL`·`RERANKER_API_KEY`(`.env.example`), 유저 서비스 `k8s/reranker/mova-reranker.service`, k8s/README "검색 리랭커".
+`eval_movie_retrieval.py`에 `--rerank`·`--pool`·`--device`·`--dump`, holdout 세트, 판정@8.
+**결과**: bge-reranker-v2-m3 GGUF — 줄거리 0.863→0.983, 분위기 0.613→0.656, 나중 평가 0.640→0.718, 0.46초. CPU는 질문당 16~24초라 GPU 상주 전제. A판은 0.813·0.547로 나빠짐.
+**오류·막힌 점**: HF 캐시 잠금 파일이 root 소유 → HF_HOME 따로. torch 최신판이 드라이버(CUDA 12.6)보다 새로워 GPU 못 봄 → torch 2.6.0+cu124. 네이버 블로그 API 401(권한 없음) → 뉴스만.
+CPU 작업을 겹쳐 돌려 지연 수치가 흐려짐 → 실험 큐(ADR-0041, 별도 PR).
+**산출물**: 위 파일, `MOVA_RETRIEVAL_RUNLOG.md` "리랭커 실험 (2026-12-09)", `MOVA_RAG_ARCHITECTURE.md` 검색 절.
 
 ## 2026-12-07 — mova 주제를 RAG로 좁힘·RAG 아키텍처 문서
 

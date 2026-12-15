@@ -22,6 +22,8 @@
 
 - Ollama `exaone3.5:7.8b`(mova·홈 AI·뉴스 공용, ADR-0044)와 `lora-server`(EXAONE-3.5-2.4B, llama.cpp GGUF Q5_K_M, `~/llama.cpp` sm_89 빌드,
   모델 경로 `~/lora_adapters/LATEST_GGUF`)가 함께 올라가 거의 꽉 찬다(11-08 실측 약 7.9/8.2GB).
+- 12-15부터 mova 리랭커(`mova-reranker`, 약 0.7GB)도 GPU에 있다. 자리는 7.8B KV 캐시를 8비트로 줄여 만들었다
+  (`OLLAMA_KV_CACHE_TYPE=q8_0`, 1,024 → 544MB, ADR-0054). 셋이 올라가면 약 7.8/8.2GB — GPU를 쓰는 것을 더 올리기 전에 다시 잰다.
 - 임베딩은 그래서 CPU 변형 `bge-m3-cpu`(`num_gpu 0`, `OLLAMA_EMBED_MODEL`)다.
 - 모델 학습 전 `systemctl --user stop lora-server`, 학습 후 `start` + `:8200/health` 확인. 재학습 후엔 `export_mova_gguf.py`로 GGUF 변환 필수.
 - `nvidia-smi`의 free 수치는 WSL2에서 불안정하니 그것만 믿지 말 것.

@@ -271,6 +271,20 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   `crontab -l | grep -vE 'backfill_(movie_embeddings|review_embeddings|taste_vectors)_cli\.py' | crontab -`(옮긴 세 개만).
   확인 `systemctl --user list-timers | grep backfill`, 손 실행 `systemctl --user start nightly-backfill.service`, 기록 `journalctl --user -u nightly-backfill`.
 
+## 검색 리랭커 (2026-12-09)
+
+- mova 영화 검색은 벡터 상위 30편을 리랭커(BAAI/bge-reranker-v2-m3, llama-server `--reranking`)로 다시 채점해 8편을 고른다.
+  `RERANKER_URL`이 비면 예전처럼 벡터 순서 그대로, 리랭커가 죽어도 벡터 순서로 계속 답한다. 근거는 `suvisdev/apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md` 12-09.
+- 모델 변환(1회, 남이 올린 GGUF 말고 원본에서): `HF_HOME=/tmp/hf uv run --no-project --with "torch==2.6.0+cpu" --with transformers --with sentencepiece --with protobuf --with numpy --with ~/llama.cpp/gguf-py --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python - <<<'from huggingface_hub import snapshot_download; print(snapshot_download("BAAI/bge-reranker-v2-m3"))'`
+  로 받은 폴더를 `python ~/llama.cpp/convert_hf_to_gguf.py <폴더> --outtype q8_0 --outfile ~/models/bge-reranker-v2-m3-q8_0.gguf`(같은 uv 옵션으로)로 바꾼다(629MB).
+- 키: `umask 077; openssl rand -hex 32 > ~/.config/mova-reranker.keys`, 같은 값을 `suvisdev/.env`의 `RERANKER_API_KEY`에. `RERANKER_URL=http://host.docker.internal:8220`.
+- 설치: `install -Dm644 -t ~/.config/systemd/user k8s/reranker/mova-reranker.service && systemctl --user daemon-reload && systemctl --user enable --now mova-reranker`.
+  확인 `curl -s localhost:8220/health`, 그다음 `./k8s/deploy.sh --external-db`(Secret 갱신)와 백엔드 재시작. 로그 `[HubRagInteractor] ... rerank 30편`.
+- 어드민 "서버 끄기·켜기"가 lora-server와 함께 끄고 켠다(설치 안 했으면 넘김, `k8s/ops-agent`). 설치 사본을 쓰므로 ops-agent도 다시 설치한다.
+- GPU: 7.8B가 계속 올라가 있어서(ADR-0044) 리랭커 자리는 7.8B KV 캐시를 8비트로 줄여 만든다(ADR-0054, 1,024 → 544MB).
+  리랭커보다 먼저 한 번 설치한다(sudo): `printf '[Service]\nEnvironment="OLLAMA_FLASH_ATTENTION=1"\nEnvironment="OLLAMA_KV_CACHE_TYPE=q8_0"\n' | sudo tee /etc/systemd/system/ollama.service.d/kv.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`.
+  확인: Ollama 로그 `llama_kv_cache: size = 544.00 MiB ... K (q8_0)`, 세 개(7.8B·lora·리랭커)가 다 올라간 뒤 `nvidia-smi` 약 7.8/8.2GB(12-15).
+
 ## Redis 비밀번호 (2026-11-28)
 
 - 도커 Redis(`suvisdev-redis-1`)는 ACL 파일로 `app` 사용자만 켜고 기본 사용자는 끈다 — 비밀번호 없이 붙으면 `NOAUTH`.
