@@ -88,4 +88,7 @@ class KoficAdapter:
 
     @staticmethod
     def default_target_date() -> str:
-        return (date.today() - timedelta(days=1)).strftime("%Y%m%d")
+        """지난 완료 주(월~일)의 일요일. 주간 API는 끝나지 않은 주에 0건을 준다 —
+        "어제"를 넣던 때(12-12 점검)는 월요일에만 수입됐다."""
+        today = date.today()
+        return (today - timedelta(days=today.weekday() + 1)).strftime("%Y%m%d")

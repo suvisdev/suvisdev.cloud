@@ -52,6 +52,18 @@ class ActorNamesInTextTests(IsolatedAsyncioTestCase):
         repo._session.execute = AsyncMock(return_value=[])
         self.assertEqual(await repo._actor_names_in_text(["비 오는 날 보기 좋은 영화"]), [])
 
+    async def test_name_inside_longer_word_is_not_actor(self) -> None:
+        """ "크리스마스"의 "크리스"는 배우가 아니다 — 12-12 평가 s15에서 후보 12편이 모두 배우 매칭이었다."""
+        repo = _repo()
+        repo._session.execute = AsyncMock(return_value=[("크리스",)])
+        self.assertEqual(await repo._actor_names_in_text(["크리스마스에 볼 영화"]), [])
+
+    async def test_name_followed_by_particle_is_actor(self) -> None:
+        repo = _repo()
+        for text in ("송강호가 나온 영화", "송강호랑 비슷한", "송강호 영화", "송강호"):
+            repo._session.execute = AsyncMock(return_value=[("송강호",)])
+            self.assertEqual(await repo._actor_names_in_text([text]), ["송강호"], text)
+
 
 class SearchTagCatalogActorPriorityTests(IsolatedAsyncioTestCase):
     """search_tag_catalog — DB 실명이 정규식 추측보다 우선한다."""
