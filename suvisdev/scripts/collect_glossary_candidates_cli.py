@@ -4,8 +4,10 @@
 1. 최근 N일 사용자 발화에서 한글 낱말을 뽑는다.
 2. 표준 낱말 목록(우리말샘에서 속어·줄임말을 뺀 것)·영화 제목·배우 이름·기존 사전·이미 기록한 후보에 있으면 아는 말.
 3. 모르는 말은 공개 자료(내려받아 둔 사전 자료 → 풀이 사이트)에서 뜻풀이를 찾는다. 활용 꼴("야르한")은
-   뒤에서부터 한 글자씩 줄여 가며 찾고, 근거가 나온 꼴을 낱말로 삼는다. 근거가 없으면 발화에 나온 꼴 그대로 기록만 한다.
-   풀이 사이트(밖)에는 서로 다른 회원 2명 이상이 쓴 말만 묻는다 — 한 사람만 쓴 말(사람 이름 등)은 밖에 보내지 않는다.
+   뒤에서부터 한 글자씩 줄여 가며 찾고, 근거가 나온 꼴을 낱말로 삼는다. 풀이 사이트까지 물어 근거가 없으면 발화에 나온 꼴
+   그대로 기록만 한다(근거 없음 — 다시 묻지 않는다).
+   풀이 사이트(밖)에는 서로 다른 회원 2명 이상이 쓴 말만 묻는다 — 한 사람만 쓴 말(사람 이름 등)은 밖에 보내지 않고,
+   내려받은 자료에도 없으면 기록하지 않는다(나중에 다른 회원도 쓰면 그때 묻게).
    사이트가 응답하지 않으면 그 말은 기록하지 않고 다음 밤에 다시 묻는다(근거 없음으로 굳지 않게).
 4. 후보에는 발화 원문을 옮기지 않고 그 메시지 번호만 둔다. 대화·계정을 지우면 메시지가 지워지며 연결도 끊긴다.
 
@@ -183,7 +185,10 @@ async def _run(args: argparse.Namespace) -> int:
     wanted = {p for t in candidates for p in prefixes(t)}
     known = words_in_file(words_path, wanted) | recorded
     known |= {w for name in names if name for w in _WORD.findall(name)}
-    unknown = unknown_tokens(candidates, known)[: args.limit]
+    # 밖에 물을 수 있는 말(회원 2명 이상)부터 — 한 사람만 쓴 말이 매일 자리를 차지해 밀리지 않게
+    unknown = sorted(
+        unknown_tokens(candidates, known), key=lambda t: len(tokens[t][1]) < WEB_MIN_USERS
+    )[: args.limit]
 
     offline = load_sources(sources_path)
 
@@ -194,13 +199,15 @@ async def _run(args: argparse.Namespace) -> int:
     new: dict[str, NewGlossaryCandidate] = {}
     retry = 0
     for token in unknown:
-        shared = len(tokens[token][1]) >= WEB_MIN_USERS
+        asked_web = len(tokens[token][1]) >= WEB_MIN_USERS and not args.no_web
         try:
-            term, found = resolve(token, offline, web if shared and not args.no_web else None)
+            term, found = resolve(token, offline, web if asked_web else None)
         except LookupUnavailableError as e:
             retry += 1
             print(f"  (다음에 다시) 풀이 사이트 응답 없음: {e}")
             continue
+        if not found and not asked_web:
+            continue  # 근거 없음으로 굳히면 known_terms 에 걸려 다시 묻지 않는다 — 밖에 물어본 말만 기록
         if term in recorded or term in new or find_terms(term):
             continue
         new[term] = NewGlossaryCandidate(

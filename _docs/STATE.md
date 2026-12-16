@@ -10,8 +10,8 @@ Last updated: 2026-12-16
   run `alembic upgrade head` in the backend pod, then reinstall the nightly-backfill unit (9 steps, `TimeoutStartSec=9h`, `k8s/README.md` install line).
   Next #434 visitor tracking (migration + `BFF_SHARED_SECRET` in `.env` and Vercel) — still points to `20261212_0001`; sync it and
   re-point `down_revision` to `20261210_0001`.
-- news gold set (`feat/news-gold-set`, not committed): 42 rows of titles/summaries/links — OK to keep in the public repo? Label 6 `needs_review` rows
-  and the "알비서" pair (new product = tech or industry?).
+- news gold set (`suvisdev/apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`, public is fine — no secrets): label the 6 `needs_review`
+  rows (37643, 197289, 200877, 209600 drop?; 201491, 202045 send?) and the "알비서" pair (new product = tech or industry?).
 - mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
   `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
   gone from TMDB (404) and would mark it failed every night.
