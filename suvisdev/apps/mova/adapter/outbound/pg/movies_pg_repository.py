@@ -267,12 +267,18 @@ class MoviesPgRepository(MoviesRepositoryPort):
         """origin_country가 비어 있는 TMDB 원산 영화 (movie.id, slug) — 백필 순회 전용.
 
         빈 배열도 대상이다 — 12-11 이전 목록 수집이 "모름"을 `[]`로 적어 뒀다(한국 영화 1,202편 전부).
+        JSON `null`도 대상이다 — 박스오피스 경로가 TMDB 검색 결과(국가 칸 없음)의 None을 JSONB에 넣으면
+        SQL NULL이 아니라 JSON `null`로 저장된다(12-14 6158편).
         TMDB에 정말 국가 정보가 없는 영화는 재실행마다 다시 조회된다(수동 스크립트라 감내).
         """
         stmt = (
             select(MovaMovie.id, MovaMovie.slug)
             .where(
-                or_(MovaMovie.origin_country.is_(None), MovaMovie.origin_country == []),
+                or_(
+                    MovaMovie.origin_country.is_(None),
+                    MovaMovie.origin_country == [],
+                    func.jsonb_typeof(MovaMovie.origin_country) == "null",
+                ),
                 MovaMovie.slug.like("tmdb-%"),
             )
             .order_by(MovaMovie.id)
