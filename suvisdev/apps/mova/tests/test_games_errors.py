@@ -42,6 +42,16 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res.json()["detail"], "문제를 만들 영화가 부족합니다.")
 
+    def test_exclude_ignores_non_decimal_digits(self) -> None:
+        use_case = AsyncMock()
+        use_case.next_chosung_question.side_effect = GamesError("x", status_code=503)
+        app = FastAPI()
+        app.include_router(games_router)
+        app.dependency_overrides[get_games_use_case] = lambda: use_case
+        res = TestClient(app).get("/games/chosung/next", params={"exclude": "1,²,abc,3"})
+        self.assertEqual(res.status_code, 503)
+        use_case.next_chosung_question.assert_awaited_once_with("all", [1, 3])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,7 +37,7 @@ async def next_chosung_question(
     exclude_ids: list[int] = []
     for tok in exclude.split(","):
         tok = tok.strip()
-        if tok.isdigit():
+        if tok.isdecimal():
             exclude_ids.append(int(tok))
     try:
         return (await use_case.next_chosung_question(category, exclude_ids)).to_schema()
