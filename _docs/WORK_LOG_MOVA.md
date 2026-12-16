@@ -38,6 +38,7 @@
 - release: 처음엔 `deploy.sh`가 해시를 backend 파드 env로 넘겼으나 Codex가 두 가지를 짚음 — 빌드 없는 배포에서 release가 옛 이미지와 달라짐,
   해시가 바뀔 때마다 apply 롤아웃 + rollout restart로 두 번 교체. 사용자 결정으로 되돌리고 이미지에 새김:
   `deploy.sh --build`가 `--build-arg GIT_SHA=<짧은 해시>`, Dockerfile `ARG GIT_SHA=""` → `ENV SENTRY_RELEASE`. 배포 설정은 안 바뀌어 교체도 한 번.
+- service 태그(사용자: mova·news·홈 AI 셋 다 Sentry 사용): 요청 경로 앞부분만 보고 `/mova`→mova, `/api/v1/news`·`/news`→news, `/portfolio`→home-ai, 그 밖 backend. 가리기 규칙은 그대로.
 
 ### 검증
 - 실제 FastAPI 요청을 SDK에 통과시켜 나가려던 봉투를 잡아 봄: 우리 설정은 오류 1건·누출 0. 비교로 before_send를 빼면 /health 오류와 메시지 속 이메일이 나가고, SDK 기본값은 토큰·쿠키·이메일 2개가 나감.

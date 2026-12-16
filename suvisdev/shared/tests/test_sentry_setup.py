@@ -45,6 +45,10 @@ def _client() -> TestClient:
     async def health() -> None:
         raise RuntimeError("health down")
 
+    @app.get("/{path:path}")
+    async def anywhere(path: str) -> None:
+        raise RuntimeError(f"fail at {path}")
+
     return TestClient(app, raise_server_exceptions=False)
 
 
@@ -98,3 +102,20 @@ def test_environment_and_release_come_from_env(monkeypatch: pytest.MonkeyPatch) 
         sentry_sdk.init()
     assert '"environment":"staging"' in payload.replace(" ", "")
     assert '"release":"56c76aa"' in payload.replace(" ", "")
+
+
+@pytest.mark.parametrize(
+    ("path", "service"),
+    [
+        ("/mova/chat", "mova"),
+        ("/api/v1/news/articles", "news"),
+        ("/portfolio/chat", "home-ai"),
+        ("/api/v1/reports/metrics", "backend"),
+        ("/movable", "backend"),  # 앞부분이 같아도 경로 조각이 다르면 mova가 아니다
+    ],
+)
+def test_service_tag_follows_path_prefix(sent: _Capture, path: str, service: str) -> None:
+    assert _client().get(path).status_code == 500
+    items = _items(sent)
+    assert [t for t, _ in items] == ["event"]
+    assert f'"service":"{service}"' in items[0][1].decode().replace(" ", "")

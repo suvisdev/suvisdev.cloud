@@ -5,6 +5,7 @@
 - sentry-sdk 3.x는 기본으로 사용자 정보·요청 본문·LLM 입출력·프레임 변수를 모으므로 `data_collection`으로 전부 끈다.
 - `before_send`가 한 번 더 지운다: 로그인 토큰·쿠키 헤더, 요청 본문·쿠키, 이메일 모양 문자열.
 - Zabbix가 1분마다 부르는 /health·/healthz 요청에서 난 이벤트는 보내지 않는다.
+- 오류마다 `service` 태그(mova·news·home-ai·backend) — 요청 경로 앞부분만 본다(본문·사용자 정보는 안 씀).
 """
 
 from __future__ import annotations
@@ -33,6 +34,13 @@ _DROP_HEADERS = frozenset(
     }
 )
 _HEALTH_LAST_SEGMENTS = frozenset({"health", "healthz"})
+# 한 백엔드에 mova·news·홈 AI가 함께 돌아 한 Sentry 프로젝트에 섞인다 — 요청 경로 앞부분만 보고 service 태그를 단다
+_SERVICE_PREFIXES = (
+    ("/mova", "mova"),
+    ("/api/v1/news", "news"),
+    ("/news", "news"),
+    ("/portfolio", "home-ai"),
+)
 
 _DATA_COLLECTION: dict[str, Any] = {
     "user_info": False,
@@ -80,6 +88,14 @@ def _is_health(event: dict[str, Any]) -> bool:
     return path.rsplit("/", 1)[-1] in _HEALTH_LAST_SEGMENTS if path else False
 
 
+def _service(event: dict[str, Any]) -> str:
+    path = urlsplit((event.get("request") or {}).get("url") or "").path
+    for prefix, service in _SERVICE_PREFIXES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return service
+    return "backend"
+
+
 def _scrub_emails(value: Any) -> Any:
     if isinstance(value, str):
         return _EMAIL.sub(_FILTERED, value)
@@ -96,6 +112,8 @@ def _scrub_emails(value: Any) -> Any:
 def before_send(event: dict[str, Any], hint: dict[str, Any]) -> dict[str, Any] | None:
     if _is_health(event):
         return None
+    tags = event.get("tags")
+    event["tags"] = {**(tags if isinstance(tags, dict) else {}), "service": _service(event)}
     event.pop("user", None)
     request = event.get("request")
     if isinstance(request, dict):
