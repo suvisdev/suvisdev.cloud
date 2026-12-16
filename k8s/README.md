@@ -273,6 +273,7 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 - 12-15: 주연 배우 인기도(`scripts/backfill_lead_popularity_cli.py`, 로그 `~/backfill_lead_popularity.log`)가 4번째 단계로 붙었다 — 값이 없거나 7일 지난 주연만
   TMDB에서 다시 받는다(한 명 약 0.6초 — 처음 6,100명은 45분 단계 상한을 넘어 두 번에 나눠 받는다, 한 명씩 저장해 이어 받음). 단계가 7개라 서비스 상한을 7시간으로 올렸다 — 단위 파일을 다시 설치한다(위 설치 줄).
   검색 기록 사본 정리가 5번째 단계로 붙어 단계가 8개 — 서비스 상한 8시간(단위 파일 다시 설치).
+  용어 사전 후보 모으기(`scripts/collect_glossary_candidates_cli.py`, 로그 `~/collect_glossary_candidates.log`, ADR-0049)가 6번째 단계로 붙어 단계가 9개 — 서비스 상한 9시간(단위 파일 다시 설치).
 
 ## 검색 리랭커 (2026-12-09)
 

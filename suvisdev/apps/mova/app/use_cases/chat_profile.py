@@ -60,9 +60,6 @@ def _title_grounded(title: str, message: str, history: list[dict[str, str]]) -> 
     return any(_near(t, hay) for t in tokens if len(t) >= 2)
 
 
-MovaChatOrchestrator = ChatOrchestrator[ChatUnderstanding, VerifiedSlots]
-
-
 class MovaChatProfile(ChatProfile[ChatUnderstanding, VerifiedSlots]):
     shadow_fields = ("intent", "title", "region", "time", "chain", "followup")
 
@@ -138,6 +135,29 @@ class MovaChatProfile(ChatProfile[ChatUnderstanding, VerifiedSlots]):
         return exact[0] if exact else None
 
 
+class MovaChatOrchestrator(ChatOrchestrator[ChatUnderstanding, VerifiedSlots]):
+    """허브 뼈대 + mova 사전 검색어(ADR-0047)."""
+
+    def __init__(
+        self,
+        understanding: ChatUnderstandingPort,
+        profile: MovaChatProfile,
+        repository: ChatRepositoryPort,
+        *,
+        shadow: ChatUnderstandingPort | None = None,
+        on_shadow: Callable[[dict[str, Any]], None] | None = None,
+    ) -> None:
+        super().__init__(understanding, profile, shadow=shadow, on_shadow=on_shadow)
+        self._rewriter = understanding
+        self._repo = repository
+
+    async def search_query(self, message: str) -> str | None:
+        """추천 트랙의 벡터 검색어 — 발화에 사전 낱말(줄임말·유행어)이 있을 때만 모델이 표준어로 푼다(ADR-0047)."""
+        return await self._rewriter.rewrite_search(
+            message, await self._repo.approved_glossary_terms()
+        )
+
+
 def mova_chat_orchestrator(
     understanding: ChatUnderstandingPort,
     repository: ChatRepositoryPort,
@@ -151,4 +171,6 @@ def mova_chat_orchestrator(
     profile = MovaChatProfile(
         repository, booking_lexicon=booking_lexicon, recommend_word=recommend_word
     )
-    return ChatOrchestrator(understanding, profile, shadow=shadow, on_shadow=on_shadow)
+    return MovaChatOrchestrator(
+        understanding, profile, repository, shadow=shadow, on_shadow=on_shadow
+    )
