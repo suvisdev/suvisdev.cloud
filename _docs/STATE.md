@@ -6,9 +6,9 @@ Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)
 Last updated: 2026-12-16
 
 ## Waiting on the user
-- Sentry autofix (ADR-0056): workflow runs (12-16 test with fake issue_id: Claude judged the drill not a bug, no PR — expected).
-  User connects the fde-server bot (fine-grained token, `setup_autofix.sh`, done from that session) and may turn on main protection
-  (ruleset: PR + code-owner review, admin bypass). Draft-PR path not yet seen end to end (needs a real small bug on main).
+- Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
+  as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
+  Optional: main protection (ruleset: PR + code-owner review, admin bypass).
 - Sentry drill (temporary, kept for the fde end-to-end test): `SENTRY_DRILL_TOKEN` (pod) + header `X-Sentry-Drill` make
   `GET /mova/rankings/hot` etc. raise `UpstreamPayloadError` (500). When the user says training is over: remove the pod env,
   `shared/sentry_drill.py`, the two `main.py` lines and the `.env.example` lines.
