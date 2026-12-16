@@ -649,6 +649,7 @@ export function MovaAiChatBar({
           />
           <button
             type="submit"
+            data-track-label="채팅 보내기"
             disabled={!canSubmit}
             aria-label="AI 추천 받기"
             className={cn(
@@ -820,6 +821,7 @@ export function MovaAiChatBar({
           />
           <button
             type="submit"
+            data-track-label="채팅 보내기"
             disabled={!canSubmit}
             aria-label="전송"
             className={cn(

@@ -33,6 +33,7 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
         sys.path.insert(0, str(_p))
 
 from shared.health import health_response, ollama_up, redis_ping
+from shared.security.body_limit import BodySizeLimitMiddleware
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
 from shared.sentry_setup import init_sentry
 
@@ -191,6 +192,15 @@ async def lifespan(app: FastAPI):
                 "DB ?? ?? ? Mova/Viewer DB API ???. suvisdev/.env DATABASE_URL ??: %s",
                 err,
             )
+        # 방문자 사건 90일 정리(2026-12-08) — 하루 한 번 DELETE 1건이라 어느 서버에서나 켠다. 기동 때 DB 확인이
+        # 실패해도 띄운다(루프가 10분마다 다시 시도) — 안 그러면 DB가 돌아와도 재시작 전까지 지우지 않는다.
+        from analytics.adapter.inbound.scheduler.visitor_event_purge_scheduler import (
+            run_visitor_event_purge_scheduler,
+        )
+
+        app.state.visitor_event_purge_scheduler = asyncio.create_task(
+            run_visitor_event_purge_scheduler()
+        )
         # exaone3.5:7.8b 기동 워밍업은 두지 않는다(2026-09-17) — 노트북 8GB에서 7.8B가
         # 상주하면 lora-server 옆의 bge-m3·라우터 2.4B가 밀려 채팅마다 재로드(최대 9s)된다.
         # 7.8B는 PDF 요약 요청 때만 올렸다가 즉시 내린다(pdf_loader_ollama_summarizer).
@@ -229,6 +239,13 @@ async def lifespan(app: FastAPI):
             news_task.cancel()
             try:
                 await news_task
+            except asyncio.CancelledError:
+                pass
+        purge_task = getattr(app.state, "visitor_event_purge_scheduler", None)
+        if purge_task is not None:
+            purge_task.cancel()
+            try:
+                await purge_task
             except asyncio.CancelledError:
                 pass
         await dispose_engine()
@@ -406,6 +423,10 @@ app.add_middleware(
 )
 app.add_middleware(_ApiAuthMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
+# 공개 방문 기록은 본문이 1KB 안팎 — 스키마·요청 제한보다 먼저 큰 본문을 끊는다(파드 메모리·CPU 보호)
+app.add_middleware(
+    BodySizeLimitMiddleware, path_prefixes=("/api/v1/analytics/visitors/",), max_bytes=16 * 1024
+)
 
 
 @app.middleware("http")

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -25,6 +26,8 @@ _SESSION_VERSION = 2
 # 같은 refresh가 거의 동시에 두 번 오면(웹 BFF 다중 인스턴스) 두 번째를 재사용 공격으로
 # 보지 않고 첫 회전 결과를 그대로 돌려주는 유예 시간(초).
 _GRACE_SECONDS = 10
+# 발급하는 jti 형식(secrets.token_urlsafe(24)) — 밖에서 받은 값을 Redis 키에 붙이기 전에 확인한다.
+_JTI_FORMAT = re.compile(r"[A-Za-z0-9_-]{32}")
 
 
 class ReuseDetected(Exception):
@@ -155,6 +158,26 @@ class RefreshTokenStore:
             raise RefreshSuperseded("refresh_superseded")
         self.revoke_family(family_id)
         raise ReuseDetected(f"이미 사용된 리프레시 토큰 재사용 감지: family={family_id}")
+
+    def session_of(self, *, jti: str) -> RotatedToken | None:
+        """회전하지 않고, 이 refresh가 살아 있는 세션의 것이면 그 세션(jti 그대로)을, 아니면 None(2026-12-08).
+
+        방문 기록 BFF가 access가 만료된 회원의 행동을 그 순간의 계정에 붙일 때 쓴다 — 회전하면 쿠키를 다시 써야
+        하고, 그러면 로그아웃과 겹칠 때 지운 쿠키가 되살아난다. 로그아웃(계열 폐기)·회전된 지 유예(10초)가 지난
+        옛 토큰은 None. 유예 안이면 같은 순간 heartbeat가 막 회전한 경우라 아직 같은 세션으로 본다.
+        """
+        if not _JTI_FORMAT.fullmatch(jti):  # "claim:<옛 jti>"처럼 다른 키를 읽게 하는 값
+            return None
+        raw = self._client.get(f"auth:refresh:{jti}")
+        if raw is None:
+            return None
+        data = json.loads(raw)
+        if data.get("used") or self.is_family_revoked(data["family_id"]):
+            return None
+        claim = self._client.get(_claim_key(jti))
+        if claim is not None and _now() - json.loads(claim)["at"] > _GRACE_SECONDS:
+            return None
+        return _rotated(data, jti)
 
     def revoke_by_jti(self, jti: str) -> None:
         """로그아웃 — 회전 여부와 무관하게 토큰 레코드로 계열을 찾아 폐기한다. 회전된 옛

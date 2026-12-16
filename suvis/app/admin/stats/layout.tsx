@@ -8,6 +8,7 @@ import { AdminMenuButton } from "../_components/admin-menu-button"
 const tabs = [
   { href: "/admin/stats/overview", label: "개요" },
   { href: "/admin/stats/visitors", label: "방문자" },
+  { href: "/admin/stats/activity", label: "방문 기록" },
   { href: "/admin/stats/crawling", label: "크롤링" },
   { href: "/admin/stats/projects", label: "프로젝트" },
 ]

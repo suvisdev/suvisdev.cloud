@@ -31,6 +31,10 @@ class RefreshRequest(BaseModel):
     refresh_token: str = Field(..., min_length=1)
 
 
+class SessionSubjectResponse(BaseModel):
+    sub: str
+
+
 class OAuthExchangeRequest(BaseModel):
     code: str = Field(..., min_length=1)
 

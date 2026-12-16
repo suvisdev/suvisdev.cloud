@@ -636,7 +636,12 @@ export function MovaTitleView({
                     </p>
                   ) : null}
                 </div>
-                <Button type="submit" disabled={!canSubmitReview || review.submitting} className="w-full">
+                <Button
+                  type="submit"
+                  data-track-label="리뷰 등록"
+                  disabled={!canSubmitReview || review.submitting}
+                  className="w-full"
+                >
                   {review.submitting ? (
                     <span className="inline-flex items-center gap-1.5">
                       <Loader2 className="h-4 w-4 animate-spin" />

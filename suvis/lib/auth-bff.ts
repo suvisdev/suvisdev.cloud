@@ -5,6 +5,8 @@
 import { cookies } from "next/headers"
 import { NextResponse } from "next/server"
 
+import { clientIpHeaders } from "@/lib/backend-client"
+
 const AUTH_BASE = process.env.AUTH_URL || "https://auth.suvisdev.cloud"
 const API_BASE =
   process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
@@ -160,12 +162,13 @@ export async function refreshFromCookie(): Promise<RefreshResult | null> {
 }
 
 // JWT exp만 본다(서명 검증은 백엔드 몫). 못 읽으면 만료 아님으로 두고 백엔드 판정(401)에 맡긴다.
-export function isExpired(jwt: string): boolean {
+// 기본은 30초 일찍 만료로 본다(가는 사이 만료되지 않게 미리 갱신). marginMs 0은 실제 만료만 본다.
+export function isExpired(jwt: string, marginMs = 30_000): boolean {
   try {
     const payload = JSON.parse(
       Buffer.from(jwt.split(".")[1] ?? "", "base64url").toString(),
     ) as { exp?: unknown }
-    return typeof payload.exp === "number" && payload.exp * 1000 < Date.now() + 30_000
+    return typeof payload.exp === "number" && payload.exp * 1000 < Date.now() + marginMs
   } catch {
     return false
   }
@@ -211,6 +214,8 @@ export async function forwardToBackend(
     const v = request.headers.get(h)
     if (v) baseHeaders[h] = v
   }
+  // 요청 제한용 원 IP — 전용 채팅 프록시와 같은 백엔드 API에 이 경로로도 닿으니 여기도 넘겨야 한도가 한 사람으로 묶인다
+  Object.assign(baseHeaders, clientIpHeaders(request))
 
   const call = (bearer: string | undefined): Promise<Response> =>
     fetch(backendUrl, {

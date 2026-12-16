@@ -83,6 +83,7 @@ export function MovaLandingChatBar() {
         />
         <button
           type="submit"
+          data-track-label="채팅 보내기"
           disabled={loading || !value.trim()}
           aria-label="AI 추천 받기"
           className={cn(

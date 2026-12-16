@@ -32,8 +32,8 @@ export default function PrivacyPage() {
       body: (
         <p className="text-sm leading-relaxed text-neutral-600">
           Suvisdev(이하 &quot;회사&quot;)는 회원 식별 및 로그인, 서비스 부정이용 방지, 문의 응대,
-          맞춤형 서비스(콘텐츠 추천 등) 제공을 목적으로 개인정보를 처리합니다. 목적이 변경되는
-          경우 「개인정보 보호법」 제18조에 따라 별도의 동의를 받는 등 필요한 조치를 이행합니다.
+          맞춤형 서비스(콘텐츠 추천 등) 제공을 목적으로 개인정보를 처리합니다. 목적이 변경되는 경우
+          「개인정보 보호법」 제18조에 따라 별도의 동의를 받는 등 필요한 조치를 이행합니다.
         </p>
       ),
     },
@@ -74,13 +74,24 @@ export default function PrivacyPage() {
       ),
     },
     {
-      title: "4. 로그인 세션(자동 수집 장치) 관리",
+      title: "4. 로그인 세션·방문 기록(자동 수집 장치) 관리",
       body: (
-        <p className="text-sm leading-relaxed text-neutral-600">
-          OAuth 로그인 완료 시 회사가 자체 발급하는 세션 토큰(JWT)을 서버(Redis)에 최대 7일간
-          보관하며, 로그아웃 또는 만료 시 자동 삭제됩니다. OAuth 인증 진행 중 위조 방지(CSRF
-          방지)를 위한 임시 쿠키(state)를 최대 10분간 사용하며, 인증 완료 즉시 삭제됩니다.
-        </p>
+        <div className="space-y-3 text-sm leading-relaxed text-neutral-600">
+          <p>
+            OAuth 로그인 완료 시 회사가 자체 발급하는 세션 토큰(JWT)을 서버(Redis)에 최대 7일간
+            보관하며, 로그아웃 또는 만료 시 자동 삭제됩니다. OAuth 인증 진행 중 위조 방지(CSRF
+            방지)를 위한 임시 쿠키(state)를 최대 10분간 사용하며, 인증 완료 즉시 삭제됩니다.
+          </p>
+          <p>
+            서비스 이용 현황 파악과 개선을 위해 방문자를 구분하는 임의의 식별 쿠키(suvis_vid)를
+            사용하고, 방문한 페이지 경로와 누른 버튼의 이름·이동한 링크 주소, 그 시각을 기록합니다.
+            로그인한 경우에는 회원 계정과 함께 기록되고, 접속 중인지 표시하려고 마지막 접속 시각도
+            함께 저장합니다. 부정 이용(허위 기록·과도한 요청) 확인과 차단을 위해 접속 IP 주소를 원래
+            값으로 되돌릴 수 없게 변환한 값을 방문 기록과 함께 저장하며, IP 주소 자체는 저장하지
+            않습니다. 입력한 글의 내용은 기록하지 않으며, 방문 기록과 마지막 접속 시각은 90일이
+            지나면 자동으로 삭제됩니다. 브라우저 설정에서 쿠키를 거부할 수 있습니다.
+          </p>
+        </div>
       ),
     },
     {
@@ -106,8 +117,8 @@ export default function PrivacyPage() {
       body: (
         <p className="text-sm leading-relaxed text-neutral-600">
           회사는 서비스 운영을 위해 클라우드 인프라(데이터베이스·서버 호스팅) 및 Google OAuth·
-          Gemini API 등 해외 사업자가 제공하는 서비스를 이용할 수 있으며, 이 경우 처리 위탁 및
-          국외 이전이 수반될 수 있습니다. 위탁·이전 대상자가 변경되는 경우 이 방침을 통해 공개합니다.
+          Gemini API 등 해외 사업자가 제공하는 서비스를 이용할 수 있으며, 이 경우 처리 위탁 및 국외
+          이전이 수반될 수 있습니다. 위탁·이전 대상자가 변경되는 경우 이 방침을 통해 공개합니다.
         </p>
       ),
     },
@@ -124,9 +135,9 @@ export default function PrivacyPage() {
       title: "9. 정보주체의 권리·의무 및 행사 방법",
       body: (
         <p className="text-sm leading-relaxed text-neutral-600">
-          회원은 언제든지 자신의 개인정보를 열람·정정·삭제하거나 처리 정지를 요구할 수 있으며,
-          회원 탈퇴를 통해 동의를 철회할 수 있습니다. 권리 행사는 서비스 내 기능 또는 아래
-          개인정보 보호책임자에게 문의하여 진행할 수 있습니다.
+          회원은 언제든지 자신의 개인정보를 열람·정정·삭제하거나 처리 정지를 요구할 수 있으며, 회원
+          탈퇴를 통해 동의를 철회할 수 있습니다. 권리 행사는 서비스 내 기능 또는 아래 개인정보
+          보호책임자에게 문의하여 진행할 수 있습니다.
         </p>
       ),
     },
@@ -147,9 +158,9 @@ export default function PrivacyPage() {
       body: (
         <p className="text-sm leading-relaxed text-neutral-600">
           개인정보 침해에 대한 신고나 상담이 필요한 경우 아래 기관에 문의할 수 있습니다.
-          개인정보보호위원회(privacy.go.kr / 국번없이 182), 개인정보 침해신고센터
-          (privacy.go.kr / 국번없이 182), 대검찰청 사이버범죄수사단(spo.go.kr / 국번없이 1301),
-          경찰청 사이버수사국(ecrm.police.go.kr / 국번없이 182).
+          개인정보보호위원회(privacy.go.kr / 국번없이 182), 개인정보 침해신고센터 (privacy.go.kr /
+          국번없이 182), 대검찰청 사이버범죄수사단(spo.go.kr / 국번없이 1301), 경찰청
+          사이버수사국(ecrm.police.go.kr / 국번없이 182).
         </p>
       ),
     },
@@ -168,8 +179,8 @@ export default function PrivacyPage() {
     <div className="mx-auto max-w-2xl px-4 py-12 md:px-6">
       <h1 className="text-2xl font-bold tracking-tight text-neutral-900">개인정보처리방침</h1>
       <p className="mt-2 text-sm text-neutral-500">
-        시행일: 2026-07-20 · 개인정보보호위원회 「개인정보 처리방침 작성지침(2025.4.)」의
-        필수 기재사항 구조를 참고해 작성했습니다.
+        시행일: 2026-12-10(방문 기록·접속 출처 항목 추가, 이전 2026-07-20) · 개인정보보호위원회
+        「개인정보 처리방침 작성지침(2025.4.)」의 필수 기재사항 구조를 참고해 작성했습니다.
       </p>
 
       <div className="mt-8 space-y-8">

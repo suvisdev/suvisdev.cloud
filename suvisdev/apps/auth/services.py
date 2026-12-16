@@ -159,6 +159,21 @@ class AuthService:
             expires_in=_ACCESS_TTL_MIN * 60,
         )
 
+    async def session_subject(self, refresh_token: str) -> str | None:
+        """회전 없이 refresh가 살아 있는 세션의 sub — 방문 기록 귀속 전용(인증·권한에 쓰지 않는다)."""
+        session = self._refresh.session_of(jti=refresh_token)
+        if session is None or _is_stale_admin_session(session.legacy, session.roles):
+            return None
+        # 갱신(refresh)과 같이 계정을 다시 읽는다 — 다른 브라우저에서 탈퇴한 뒤 남은 토큰으로 탈퇴 계정의
+        # 기록이 다시 생기지 않게. 없으면 그 세션 계열도 끊는다(갱신 경로와 같은 처리).
+        if await self._users.find_by_subject(session.sub) is None:
+            self._refresh.revoke_family(session.family_id)
+            return None
+        # 계정 조회(await) 동안 로그아웃이 끝났으면 답하지 않는다
+        if self._refresh.is_family_revoked(session.family_id):
+            return None
+        return session.sub
+
     async def logout(self, refresh_token: str) -> None:
         # 회전하지 않고 레코드로 계열을 바로 폐기한다 — 구 버전은 rotate가 실패하면(회전된 옛
         # 토큰) 무시해서 최신 토큰이 살아 있는 채로 204였다(2026-10-20 리뷰).

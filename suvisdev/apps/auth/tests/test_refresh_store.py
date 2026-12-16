@@ -264,3 +264,16 @@ def test_claim_outlives_original_record(adapter, clock, fake):
     clock.t += 9 * 24 * 3600 + 1  # 원본 레코드(발급 후 14일) 만료 직후
     assert fake.get(f"auth:refresh:{jti}") is None
     assert fake.get(f"auth:refresh:claim:{jti}") is not None
+
+
+def test_session_of_rejects_values_that_are_not_issued_jti(adapter):
+    jti, _ = _issue(adapter)
+    adapter.rotate(jti=jti)  # 회전 기록 claim:<jti>가 생김 — family_id가 없다
+    assert adapter.session_of(jti=f"claim:{jti}") is None
+    assert adapter.session_of(jti="") is None
+
+
+def test_session_of_returns_live_session(adapter):
+    jti, family_id = _issue(adapter)
+    session = adapter.session_of(jti=jti)
+    assert session is not None and session.family_id == family_id and session.jti == jti

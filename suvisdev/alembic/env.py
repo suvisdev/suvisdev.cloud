@@ -23,6 +23,8 @@ from pgvector.sqlalchemy import Vector  # noqa: F401,E402
 # analytics·ontology(hub_knowledge)도 grid_neo_theone_base.Base에 붙는다 — 빠지면
 # autogenerate가 visitor_activity·hub_knowledge를 drop_table로 제안한다(2026-10-20).
 import analytics.adapter.outbound.orm.visitor_activity_orm  # noqa: F401,E402
+import analytics.adapter.outbound.orm.visitor_event_orm  # noqa: F401,E402
+import analytics.adapter.outbound.orm.visitor_presence_orm  # noqa: F401,E402
 
 # mova ORM 등록 — 패키지 __init__이 전체 서브모듈을 import해 MovaBase.metadata에 붙인다.
 import mova.adapter.outbound.orm  # noqa: F401,E402

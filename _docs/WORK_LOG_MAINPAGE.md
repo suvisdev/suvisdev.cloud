@@ -28,6 +28,20 @@
 
 ---
 
+## 2026-12-16(저녁) — 방문자 추적 #434 main 맞춤(#409 다음 머지용)
+
+### 작업 내용
+- #409(용어 사전) 바로 뒤에 머지할 수 있게 `feat/visitor-events`에 origin/main(56커밋, 뒤이어 2커밋 더)을 합침. 머지·운영 반영은 안 함(사용자 선행 대기).
+
+### 수정/구현
+- 충돌 2곳: `suvisdev/main.py` import(main의 `shared.health`와 이 PR의 `BodySizeLimitMiddleware` 둘 다 유지), `_docs/STATE.md`(main 판 + #434 줄을 머지 뒤 상태로).
+- 마이그레이션 `20261208_0001`의 부모를 `20261212_0001` → `20261210_0001`(#409)로. 사슬: `20261212_0001` → `20261215_0001` → `20261209_0001`(main 머리) → `20261210_0001`(#409) → `20261208_0001`.
+
+### 오류·막힌 점
+- 이 PR만 먼저 머지하면 `20261210_0001`이 main에 없어 `alembic upgrade head`가 실패한다 — 반드시 #409 다음. CI는 alembic을 돌리지 않아 이 문제를 못 잡는다.
+- Codex 1·2회차가 같은 지적(부모가 main에 없음 — 의도한 순서). 마이그레이션 docstring에 "#409 머지 뒤에만 머지"를 적고 3회차 승인.
+- 검증: 백엔드 1246 통과·ruff·import-linter·tsc·eslint 0. 임시 Postgres에 #409 파일(부모 `20261209_0001`로 고친 사본)을 함께 넣고 upgrade head/downgrade -1/upgrade head, 머리 하나 확인.
+
 ## 2026-12-16(오후 3) — news 아침 메일 정답셋·평가(SPEC news)
 
 ### 작업 내용
@@ -201,6 +215,7 @@
 ### 작업 내용
 - Codex 한도가 풀려 멈춰 있던 PR을 이어 감. CLAUDE.md 정리(12-10 저녁)를 origin/main에 맞춤 — 그사이 머지된 ADR-0046(Codex는 위험 경로만·무응답이면 대체 리뷰) 문구를 새 §6에 옮겨 넣음.
 - 사용자: 아르다 거짓말 탐지 컨테이너는 다시 켜지 않아도 됨. WSL 22GB 적용 확인(`free -g` 21GB). Ollama 상한은 아직 미설치(`MemoryMax=infinity`).
+- 방문자 추적(`feat/visitor-events`): main에 맞춤, 마이그레이션 `20261208_0001` 부모를 보고 받기 `20261212_0001`로. Codex 8회차 지적(보안) — 세션 조회 `session_of`가 받은 값을 형식 확인 없이 Redis 키에 붙여 `claim:<옛 jti>`로 회전 기록을 읽혀 500이 남 → 발급 형식(`token_urlsafe(24)`, 32자)만 받게 하고 테스트 2개(수정 전 실패 확인). 9회차 승인. auth 105·analytics·shared 61 통과, tsc 0. eslint는 메인 폴더 node_modules가 옛 판이라 로컬에서 안 돌아 CI에 맡김.
 
 ## 2026-12-12(오후) — 지킬 전체 현행화, 문서 맞춤 에이전트
 
@@ -443,6 +458,54 @@ Dockerfile GUI 라이브러리 6개·폰트 캐시 단계 삭제, CI의 같은 �
 - #380(12-06, 같은 내용)은 main에서 많이 뒤처져 STATE·LESSONS가 충돌해 새 브랜치로 다시 만들고 닫음.
 - 머지 끝난 worktree 5개 삭제. docker로 돌린 테스트가 남긴 root 소유 캐시(.mypy_cache 등) 때문에 `git worktree remove`가 Permission denied → alpine 컨테이너로 캐시를 지우고 마저 지움.
 - 검증: `check_env_drift.py --env <운영 .env> --example .env.example` 새 누락 없음, `--code` "새 누락 없음".
+## 2026-12-08 — 방문 기록 어드민(누가 언제 무엇을)
+
+### 작업 내용
+- 12-07 요청, 12-08 사용자 답: 로그인 사용자는 계정 표시(접속 여부 포함), 페이지 방문 + 행동은 간략히, 90일 뒤 자동 삭제(ADR-0035).
+- 기존 `visitor_activity`(쿠키 UUID별 하루 1행)는 그대로 두고 사건 테이블 `visitor_event`를 analytics 앱에 추가.
+
+### 수정·구현
+- 백엔드: ORM·마이그레이션 `20261208_0001`, `POST /api/v1/analytics/visitors/events`(무인증, 20개·길이 상한, page_view·click만, 봇 UA 제외, 토큰이 잘못되면 익명), `GET .../events`(최근 200, 계정·방문자 거르기)·`GET .../accounts`(가입 계정 전부 + 마지막 기록·접속 중 = 5분 안) — 둘 다 require_admin. 계정 이름은 users를 테이블 이름으로만 viewer 세션에서 조회. user_id는 users.id(FK 없음), 탈퇴한 회원 기록은 정리 루프가 1시간마다 지움, 관리자는 기록 안 함. 정리 루프 `visitor_event_purge_scheduler`(lifespan, 1시간마다 — 90일·탈퇴).
+- 프론트: `VisitorTracker`가 경로 바뀔 때 page_view, a·button 클릭(링크는 `→ 경로`, 버튼은 data-track-label·aria-label, 없으면 "버튼")을 생기는 즉시 keepalive로 보냄. mova 대화 목록 버튼에 `data-track-label="지난 대화 열기"`. 어드민 통계 > 방문 기록 탭. 사이트·mova 개인정보 처리방침.
+- Codex 1차 지적 6건 반영: ① 5초 묶음은 보낼 때의 쿠키가 계정을 정해 로그인·로그아웃 직전 행동이 잘못 붙음 → 즉시 전송 ② 버튼 글자 폴백에 닉네임 같은 사용자 글이 섞임 → 화면 글자 안 씀 ③ mova 처리방침 "개인 식별 불가" 문구 → 고침 ④ 어드민 거르기를 빨리 바꾸면 앞 응답이 덮음 → 지난 응답 버림 ⑤ `VIEWER_DATABASE_URL` 분리 시 users 조인 실패 → viewer 세션으로 이름 따로 조회 ⑥ 중괄호 UUID(38자)가 String(36)에 500 → 표준형으로 저장.
+- Codex 2차 지적 3건 반영: ① 무인증 기록 API에 빈도 제한이 없어 허위 기록으로 최근 200건을 밀어낼 수 있음 → `RateLimit.check(subject)`를 더해 방문자 ID별 60/분 + 전체 600/분(IP는 BFF 때문에 전부 Vercel IP라 못 씀) ② 헤더 계정 메뉴의 aria-label에 닉네임 → aria-label도 안 씀, 버튼은 data-track-label만(채팅 보내기·리뷰 등록·로그인·회원가입에 붙임) ③ 어드민 접속 현황이 처음 한 번만 읽혀 시간이 지나도 "접속 중" → 30초마다 다시 읽음.
+- Codex 3차 지적 3건 반영: ① 전체 상한을 로그인 사용자도 나눠 써 급증 때 기록이 빠짐 → 로그인은 계정별 60/분만, 전체 600/분은 익명에만 ② 어드민 오류 표시가 다음 갱신 성공 뒤에도 남음 → 성공 때 지움 ③ 익명 방문자로 거르면 같은 브라우저의 로그인 기록(공유 PC)까지 섞임 → visitor_id 거르기는 익명 행만.
+- Codex 4차 지적 3건 반영: ① 제한 키는 UUID 원문, 저장은 표준형이라 표기만 바꿔 한도를 넘김 → 표준형으로 셈 ② 두 요청이 오류 상태 하나를 같이 써 한쪽 성공이 다른 쪽 오류를 지움 → 따로 둠 ③ 쿠키를 막은 브라우저는 부를 때마다 새 ID → 탭 안에서 처음 ID 재사용.
+- Codex 5차 지적 3건 반영: ① 기록 요청이 쿠키를 갱신하는 공용 프록시를 타서, 로그아웃 클릭 기록이 갱신에 성공해 늦게 오면 지운 쿠키를 되살림 → 전용 Next 라우트 `/api/analytics/visitors/events`(proxy matcher 밖, 지금 access만 전달, 쿠키 안 씀 — 만료 쿠키로 보내도 Set-Cookie 없음 확인) ② 익명 전체 상한보다 방문자별 키를 먼저 만들어 거절될 요청도 Redis 키를 쌓음 → 전체 상한 먼저 ③ 기동 때 DB 확인이 실패하면 정리 루프가 안 떠 재시작 전까지 안 지움 → DB 확인과 상관없이 띄우고 실패하면 10분 뒤 재시도.
+- Codex 6차 지적 3건 반영: ① 전용 라우트가 출처를 안 봐 같은 사이트 다른 서브도메인이 Lax 쿠키로 남의 계정 기록을 만들 수 있음 → Origin 일치·JSON만 ② 요청 하나에 20건이라 방문자당 분당 1,200건 → 요청당 1건(즉시 전송이라 충분) ③ 탈퇴해도 방문 기록이 90일 남아 처리방침과 어긋남 → `user_id`에 `users.id` FK `ON DELETE CASCADE`(mova 테이블과 같은 문서화된 예외로 viewer User import, .importlinter에 한 줄), 관리자(음수 sub)는 기록 안 함. 임시 DB에서 회원 행 삭제 → 그 회원 기록만 사라짐 확인.
+- Codex 7차 지적 2건: ① FK가 VIEWER_DATABASE_URL 분리와 안 맞음 → mova 11개 테이블이 이미 같은 FK라 분리 구성은 원래 성립하지 않음(운영 .env에 그 변수 없음) — FK 유지, 전제를 ORM 주석에 ② 5차 반영(전체 한도 먼저)으로 한도 넘은 방문자가 전체 한도를 갉아먹음 → `RateLimit.is_full`(읽기만)로 방문자 한도를 먼저 보고, 전체 한도 통과 뒤에만 방문자 키에 기록 — 두 지적(5차·7차)을 함께 만족. 실제 Redis 테스트 포함 pytest 1039 passed.
+- Codex 8차 지적 2건: ① 익명 ID는 호출자가 정하니 여러 ID로 허위 기록을 넣으면 최근 200건을 밀어냄 → 진짜 IP 없이는 완전히 못 막음. 어드민에 "회원만 보기"(members_only)를 넣어 회원 기록은 묻히지 않게 하고, 근본 해결(BFF가 진짜 IP + 공유 비밀값)은 사용자 작업으로 남김 ② 30초 갱신이 느린 응답을 계속 버림 → 응답 폐기 기준을 요청 순서가 아니라 "거르기가 바뀌었는지"로.
+- Codex 9차 지적 3건: ① 버려질 요청(봇·관리자·모르는 행동)도 전체 한도를 씀 → 저장 규칙과 같은 조건이면 세지 않음 ② Enter로 채팅을 보내면 click이 없어 누락 → form submit을 기록(제출 버튼 클릭은 중복이라 뺌) ③ 같은 거르기의 갱신 응답이 역순 도착하면 옛 목록이 덮음 → 요청 번호로 나중 요청만 반영.
+- Codex 10차 지적 2건: ① RateLimit이 라우터 import 때(main의 reload_env 전) Redis 클라이언트를 만들어 `.env`에만 있는 REDIS_URL을 놓침(기존 채팅 제한도 같음, 운영은 k8s 환경 변수라 영향 없음) → 첫 요청 때 연결 ② 계정 현황 30초 갱신 응답이 역순 도착하면 옛 상태가 덮음 → 요청 번호. 실제 Redis 포함 pytest 1041 passed.
+- Codex 11차: API를 직접 부르면 `/admin` 경로가 저장됨 → 저장·요청 제한이 같은 판정 `is_recordable`(행동·경로·/admin 제외)을 씀.
+- Codex 12차: ① 6차에 넣은 FK CASCADE가 `VIEWER_DATABASE_URL` 분리와 안 맞음(두 번째 지적) → FK·import-linter 예외를 빼고, 정리 루프가 1시간마다 users에 없는 회원 기록을 지움(분리 임시 DB 두 개에서 탈퇴·90일 2건 삭제 확인) ② 경로·라벨의 NUL 문자가 TEXT에 500 → 저장 전 제거.
+- Codex 13차: ① 방문자 한도 확인·차감 사이에 전체 한도를 써서 동시 요청이면 어긋남 → 두 키를 한 Lua로 원자 처리(`RateLimit.check_with`, 둘 다 여유일 때만 둘 다 기록), `is_full` 삭제 ② 90일·탈퇴 정리가 한 트랜잭션이라 계정 DB 실패 시 90일 삭제도 롤백 → 단계마다 커밋. 실제 Redis 포함 pytest 1043 passed.
+- Codex 14차: 탈퇴 정리가 회원 목록을 먼저 읽어 그 사이 가입·첫 방문한 회원을 탈퇴로 오인 → 기록의 회원 id를 먼저 읽고 회원 목록을 나중에.
+- Codex 15차: ① 빈 입력에서 Enter도 '채팅 보내기'로 남음 → 제출 버튼이 disabled면 건너뜀(채팅 버튼은 보낼 수 없을 때 disabled) ② '전체 보기'는 거르기 값이 늘 null이라 옛 응답과 구분 못 함 → 거르기를 바꿀 때마다 올리는 세대 번호로.
+- Codex 16차: ① access 만료 + refresh 있는 회원의 첫 기록이 익명으로 → 전용 라우트가 409, 추적기가 whoami(catch-all이 refresh)로 세션을 한 번 갱신하고 다시 보냄 ② 익명 전체 한도를 한 사람이 다 씀 → **원 IP 전달**: BFF가 Vercel이 덮어쓴 X-Forwarded-For 첫 요소를 공유 비밀값 `BFF_SHARED_SECRET`과 함께 X-Client-IP로 넘기고 `client_ip()`는 비밀값이 맞을 때만 믿음. 익명 한도는 방문자별 + IP별(300/분). mova·홈 채팅 라우트도 같은 헤더를 붙여 '요청 제한이 Vercel IP로 세짐' 문제도 함께 해결. 비밀값 미설정이면 예전과 같음(IP 한도 = 익명 전체 상한).
+- Codex 17차(12-08 한도 초기화 뒤): ① 추적기가 409에 whoami로 세션을 갱신하면 로그아웃과 겹칠 때 갱신 응답이 늦게 와 지운 쿠키를 되살림 → 갱신·재전송을 빼고 409 사건은 버림(세션 갱신은 화면의 다른 요청 몫, 그다음 사건부터 계정으로) ② `hmac.compare_digest`가 비ASCII 헤더에서 TypeError(500) → 바이트로 비교, 회귀 테스트(옛 비교에서 TypeError 확인). pytest 1039 passed, tsc·eslint 통과.
+- Codex 18차: 409를 버리면 access만 만료된 회원의 첫 페이지 방문이 heartbeat의 세션 갱신보다 먼저 도착해 사라짐 → 추적기가 409 사건을 들고 있다가 **이미 도는 heartbeat**(공용 프록시가 만료된 access를 갱신)가 끝난 뒤 한 번만 다시 보냄. 보내는 사이에 heartbeat가 이미 끝났으면 바로 다시. 추적기 스스로는 갱신하지 않아 17차 쿠키 부활은 그대로 막힘. tsc·eslint·prettier 통과.
+- Codex 19차: 다음 heartbeat까지 들고 있는 대기열은 그사이 다른 계정으로 로그인하면 옛 계정 사건이 새 계정에 붙음 → 대기열을 없애고 **지금 진행 중인 heartbeat**에만 묶어 다시 보냄(없으면 버림). 첫 방문은 마운트 때 heartbeat가 먼저 시작돼 항상 묶임. 계정 전환은 사람 손이 필요해 heartbeat 한 번(수백 ms) 안에 끝날 수 없다.
+- Codex 20차: 409 응답이 늦게 와 그사이 계정이 바뀌면 재전송이 새 계정에 붙음 → BFF가 409와 함께 만료된 access의 계정(sub)을 `x-visitor-session`으로 돌려주고, 재전송은 그 값을 붙여 BFF가 지금 access의 계정과 같을 때만 백엔드로 넘김(다르거나 로그아웃이면 204로 버림, access 쿠키가 없어 계정을 모르면 묶지 않고 버림). 개발 서버(webpack, 백엔드 없음)로 쿠키 조합 6가지 확인: 만료+refresh 409·sub / access 없음 409·sub 없음 / 다른 계정 204 / 로그아웃 204 / 같은 계정·일반 익명 502(백엔드로 넘김). 개발 서버는 worktree의 node_modules 심볼릭 링크를 Turbopack이 거부해 `--webpack`으로.
+- Codex 21차: ① '접속 중'이 사건 시각으로만 정해져 같은 페이지를 5분 넘게 읽는 회원이 '접속 안 함' → 로그인 상태 heartbeat(ping, BFF가 토큰을 붙임)가 계정당 1행 `visitor_presence(user_id PK, last_seen_at)`를 갱신(같은 마이그레이션 20261208_0001에 추가 — 운영 미적용), 계정 목록은 사건·heartbeat 중 늦은 시각, 탈퇴 정리도 함께. 관리자·봇·익명은 무시 ② 비밀번호 로그인은 access 쿠키가 만료와 함께 지워져 409에 계정 표시가 없음 → refresh 토큰(sub를 담은 JWT, 회전해도 같은 계정)에서 읽음. 검증: pytest 1044 passed, mypy 0(587파일), lint-imports 7 kept, 임시 Postgres로 업서트 덮어쓰기·병합·탈퇴 삭제 확인.
+- Codex 22차: ① 21차에 refresh에서 sub를 읽게 했으나 비밀번호 로그인의 refresh는 무작위 문자열(jti)이라 못 읽음(확인 없이 JWT로 가정한 실수) → 계정 번호만 담은 httpOnly 쿠키 `sv_uid`를 토큰 쿠키를 쓰고 지우는 세 함수(writeTokens·clearTokens·setAccessCookie)에서 함께 쓰고 지움(refresh와 같은 14일), BFF는 access → sv_uid 순으로 계정을 읽음. access 쿠키 수명을 늘리는 안은 `cookieBearer()`가 만료 여부를 안 봐 갱신 없는 라우트가 만료 토큰을 보내 401이 날 수 있어 버림 ② heartbeat 시각이 90일 정리에서 빠짐 → `delete_before`가 함께 지움. 처리방침에 sv_uid·마지막 접속 시각 추가. 검증: pytest 1045, 임시 Postgres로 91일 heartbeat 삭제, jiti로 로그인·로그아웃 쿠키 쓰기·지우기, 개발 서버로 sv_uid만 있는 경우 409+계정 표시 확인.
+- Codex 23차: ① 진행 중인 heartbeat가 없을 때 409를 받은 사건(만료 직전 이동·클릭)이 버려짐 → 19차에 뺀 대기열을 되살려 다음 heartbeat 뒤 다시 보냄 — 19차의 문제(기다리는 사이 계정 전환)는 20차의 계정 묶음이 막으므로 이제 안전(전제가 바뀜) ② `isExpired`의 30초 여유 때문에 refresh 없는 OAuth 회원의 마지막 30초가 익명으로 → `isExpired(jwt, marginMs = 30_000)`, 방문 기록 라우트만 0(갱신하지 않는 곳이라 여유가 필요 없음). 처리방침 파일은 main부터 prettier 미적용이라 이번 문단만 바꿈.
+- Codex 24차 → **전제를 바꿈**: 17차 이후 '방문 기록 BFF는 세션을 갱신하지 않는다 → 409 → 추적기가 heartbeat 갱신을 기다렸다 다시 보냄' 구조가 배포 전 세션·갱신 실패 뒤 재전송·재전송 시각 등 매 차수 새 틈을 냄(18~24차, 7번). 만료된 access도 **서명이 맞으면 그 계정이었다는 증명**이라, BFF는 refresh가 살아 있으면 만료된 access를 그대로 넘기고 백엔드가 서명만 확인해(`expired_session_user_id`, `verify_token`·`verify_viewer_session_token`에 `verify_exp` 인자, 14일 이내만) 그 계정으로 남김 — 409·재전송·대기열·계정 묶음·`sv_uid` 쿠키를 모두 지움. 비밀번호 로그인의 access 쿠키는 만료와 함께 지워지므로 refresh와 같은 14일로 남기고, `cookieBearer()`는 만료된 토큰을 넘기지 않게(예전의 '만료 = 쿠키 없음'과 같음). 인증 가드(require_user)는 여전히 만료를 거절(테스트). 검증: pytest 1046, mypy 0, lint-imports 7, 가짜 백엔드로 쿠키 5조합의 Authorization 확인(유효·만료+refresh만 넘김). 남는 한계: 배포 전에 로그인해 access 쿠키가 이미 지워진 세션은 다음 갱신 전까지 첫 기록이 익명 — 한 번뿐인 전환기.
+- Codex 25차: 만료 토큰을 서명만 보고 받으면 유출된 access로 로그아웃 뒤에도 14일간 그 계정 기록·접속 상태를 꾸밀 수 있음(로그아웃 여부는 auth만 알아 백엔드가 확인 못 함) → 24차 방식 되돌림(검증기·쿠키 수명·cookieBearer 원래대로). 대신 누락의 뿌리('다시 온 회원의 첫 기록이 세션 갱신보다 먼저 도착')를 순서로 해결: 추적기가 진행 중인 heartbeat(공용 프록시가 갱신)가 끝난 뒤 기록을 보냄 — 마운트·탭 다시 보일 때 heartbeat가 먼저 시작되고, 보이는 동안은 heartbeat가 30초 일찍 미리 갱신. 라우트는 살아 있는 access(실제 만료 기준)만 넘김. 받아들인 한계(라우트 주석에 명시): heartbeat 갱신보다 먼저 나간 기록은 익명. pytest·tsc·eslint 통과.
+- Codex 26차: ① 모든 기록이 heartbeat를 기다리면 그사이 로그아웃·계정 전환·외부 링크 이동에 어긋남 → 세션이 만료돼 있을 수 있는 순간(페이지를 열 때·숨긴 탭을 다시 볼 때)의 heartbeat만 기다림, 보이는 동안의 60초 heartbeat는 안 기다림(30초 일찍 미리 갱신하므로) ② 마이그레이션 전 배포면 ping이 없는 `visitor_presence`에 써서 같은 요청의 방문자 수 집계까지 롤백 → 접속 시각 쓰기를 세이브포인트로 감싸 실패해도 집계는 남김(임시 Postgres, 테이블 없이: 경고 로그 + visitor_activity 1행 확인). 배포 순서 자체는 머지 보류(마이그레이션 선행)로 막혀 있음.
+- Codex 27차: ① 마지막 접속 시각을 무조건 덮어써 두 탭의 heartbeat가 겹치면 뒤로 감 → `greatest(기존, 새 값)`(임시 Postgres로 늦게 온 옛 heartbeat에도 유지 확인) ② 페이지를 연 직후 첫 heartbeat(수백 ms)가 끝나기 전의 행동이 어긋날 수 있음(그사이 로그인 완료·외부 링크로 즉시 이동) — 18차부터 모양만 바꿔 반복되는 같은 한계라 사용자 결정 대기.
+- 27차 ② 사용자 결정 '계속 고치기' → 뿌리 해결: 행동한 순간의 계정을 알려면 만료된 access 대신 refresh가 필요한데, 회전하면 쿠키를 다시 써야 해 문제였다 → auth 게이트웨이에 **회전 없이** refresh가 살아 있는 세션인지·누구인지만 답하는 `POST /auth/session/subject`(`RefreshTokenStore.session_of` — 로그아웃·계열 폐기·회전 10초 지난 옛 토큰은 None) 추가. 방문 기록 BFF는 access가 살아 있으면 Bearer, 만료면 이 창구로 계정을 받아 `X-Visitor-User` + 공유 비밀값으로 넘기고, 백엔드는 `from_bff()`(client_ip와 같은 비밀값 확인을 함수로 뺌)가 맞을 때만 믿음. 추적기는 다시 즉시 전송(heartbeat 대기 제거). 검증: auth 102 passed(창구: 회전 안 함·유예·로그아웃·없는 토큰), 전체 pytest 1047, mypy 0(594), lint-imports 7, 가짜 auth·백엔드로 쿠키 5조합(유효 access→Bearer / 만료+살아 있는 refresh·refresh만→계정 7 / 로그아웃한 refresh·없음→익명). `BFF_SHARED_SECRET`이 없으면 만료 회원은 익명(머지 선행 조건과 같음).
+- 검증(2차): 임시 Redis 컨테이너로 `RATE_LIMIT_TEST_REDIS_URL` 테스트까지 실행 — pytest 1034 passed·3 skipped, mypy apps·shared 0건, lint-imports 7 kept.
+
+### 오류·막힌 점
+- worktree에서 `next dev`가 안 뜸: 메인 폴더 node_modules 링크를 Turbopack이 "points out of the filesystem root"로 거부 → `next dev --webpack`. `corepack pnpm`은 node 22.22에서 ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING → `node_modules/.bin/tsc·eslint·prettier` 직접.
+- 운영 이미지 pytest를 `--user 1000`으로 돌리면 transformers import가 getpwuid 실패 → `-e USER=u -e LOGNAME=u`.
+
+### 검증
+- 임시 DB `visitor_tmp`(운영 스키마만 복사, 끝나고 삭제): 마이그레이션 올리기·내리기·다시 올리기, `alembic check`에 visitor_event 차이 없음(나머지 차이는 원래 있던 것). 저장소 SQL 실행: 계정 이름(alice·관리자 root)·접속 중 판정·사용자별 거르기·90일 삭제 1건.
+- 백엔드 pytest 1028 passed·6 skipped(새 테스트 13개), lint-imports 7 kept, ruff 통과, mypy apps 오류 0(main.py 9건은 원래 있던 것). 프론트 tsc·eslint 통과.
+- 화면: 임시 미리보기 라우트(가짜 데이터)로 어드민 탭 캡처 확인 후 삭제. `/resume`을 헤드리스로 열어 `POST .../visitors/events`가 바로 나가는 것 확인(운영엔 아직 없어 404). 클릭 이름은 헤드리스로 누를 수 없어 코드로만 확인.
+- 리뷰 반영 뒤 다시: 사건 DB·viewer DB를 따로 만든 임시 DB 두 개(`VIEWER_DATABASE_URL`)에서 계정 이름·접속 판정·삭제 실제 실행, pytest 1029 passed, mypy apps 0건.
 
 ## 2026-12-07 — 뉴스 요약 전 호스트 메모리 확인(18:34 노트북 멈춤)
 

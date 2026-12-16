@@ -206,7 +206,7 @@ export function MovaAuthForms() {
                   {login.message}
                 </p>
               )}
-              <button type="submit" disabled={login.submitting} className="h-11 w-full rounded-lg bg-mova-accent text-sm font-semibold text-white shadow-lg shadow-mova-accent-soft transition hover:brightness-110 disabled:opacity-50">
+              <button type="submit" data-track-label="로그인" disabled={login.submitting} className="h-11 w-full rounded-lg bg-mova-accent text-sm font-semibold text-white shadow-lg shadow-mova-accent-soft transition hover:brightness-110 disabled:opacity-50">
                 {login.submitting ? "로그인 중…" : "로그인"}
               </button>
             </form>
@@ -242,7 +242,7 @@ export function MovaAuthForms() {
                   {signup.message}
                 </p>
               )}
-              <button type="submit" disabled={signup.submitting} className="h-11 w-full rounded-lg bg-mova-accent text-sm font-semibold text-white shadow-lg shadow-mova-accent-soft transition hover:brightness-110 disabled:opacity-50">
+              <button type="submit" data-track-label="회원가입" disabled={signup.submitting} className="h-11 w-full rounded-lg bg-mova-accent text-sm font-semibold text-white shadow-lg shadow-mova-accent-soft transition hover:brightness-110 disabled:opacity-50">
                 {signup.submitting ? "가입 중…" : "회원가입"}
               </button>
             </form>
