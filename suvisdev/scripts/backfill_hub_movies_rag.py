@@ -70,6 +70,7 @@ async def main() -> None:
 
     ingested = 0
     skipped = 0
+    failed = 0
     async with factory() as session:
         hub_rag = HubRagInteractor(
             repository=HubKnowledgeRepository(session=session), embedding=embedding
@@ -88,7 +89,7 @@ async def main() -> None:
                 print(f"[backfill] 카탈로그에 없는 slug, 스킵: {slug}")
                 skipped += 1
                 continue
-            await hub_rag.ingest_movie(
+            ok = await hub_rag.ingest_movie(
                 HubKnowledgeUpsertCommand(
                     source="mova_movie",
                     source_ref=str(movie_id),
@@ -96,15 +97,18 @@ async def main() -> None:
                     content=_content(row),
                 )
             )
+            if not ok:  # 임베딩 실패 — 성공으로 세지 않는다
+                failed += 1
+                print(f"[backfill] 임베딩 실패: {slug}")
+                continue
             ingested += 1
             print(f"[backfill] {ingested}/{len(rows)} {slug} -> movie_id={movie_id}")
         await session.commit()
 
-    # ingest_movie()는 임베딩 실패를 내부에서 삼키고 정상 반환한다 — 이 수치는
-    # "색인 시도"이지 "임베딩까지 성공"이 아니다. 실제 반영 건수는 DB에서 확인할 것
-    # (select count(*) from hub_knowledge where source='mova_movie' and embedding is not null).
-    print(f"[backfill] 완료: 시도 {ingested}편 / 스킵 {skipped}편")
+    print(f"[backfill] 완료: 성공 {ingested}편 / 실패 {failed}편 / 스킵 {skipped}편")
     await dispose_engine()
+    if failed:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -658,6 +658,22 @@ class ChatInteractorTasteRerankTests(unittest.IsolatedAsyncioTestCase):
         repo = interactor._repo
         self.assertEqual(repo.save_chat.await_args.kwargs["reply"], "답변")
 
+    async def test_already_shown_movie_is_neither_shown_nor_saved(self) -> None:
+        # 2차 안전망이 저장 뒤에 돌아 카드에 안 나간 영화가 mova_picks에 들어갔다(12-15 점검).
+        recs = [self._rec(101, "A"), self._rec(202, "본 영화"), self._rec(303, "C")]
+        interactor, taste_repo, _ = self._build(recs=recs)
+        taste_repo.get_taste_vector.return_value = None
+        interactor._repo.get_watched_movie_ids.return_value = [202]
+
+        response = await interactor.chat(MovaChatRequest(message="추천", history=[], user_id=42))
+
+        shown = [r.movie_id for r in response.recommendations]
+        saved = [
+            r.movie_id for r in interactor._repo.save_picks.await_args.kwargs["recommendations"]
+        ]
+        self.assertEqual(shown, [101, 303])
+        self.assertEqual(saved, shown)
+
     async def test_taste_vector_missing_keeps_original_order(self) -> None:
         # 로그인 유저지만 리뷰 0건이라 taste vector = None → 재정렬 스킵.
         recs = [self._rec(101, "A"), self._rec(202, "B"), self._rec(303, "C")]
@@ -684,3 +700,22 @@ class ChatInteractorTasteRerankTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ChatRequestLimitTests(unittest.TestCase):
+    """공개 채팅 요청 길이 상한 — 메시지·history 개수·history 항목 본문(12-15 점검)."""
+
+    def test_over_long_inputs_are_rejected(self) -> None:
+        from pydantic import ValidationError
+
+        for bad in (
+            {"message": "가" * 2001},
+            {"message": "q", "history": [{"role": "user", "content": "x"}] * 21},
+        ):
+            with self.assertRaises(ValidationError):
+                MovaChatRequest(**bad)
+
+    def test_long_history_content_is_cut_not_rejected(self) -> None:
+        # 거절하면 저장된 긴 답이 든 대화는 다음 질문마다 422가 된다(12-16 Codex)
+        req = MovaChatRequest(message="q", history=[{"role": "assistant", "content": "x" * 5000}])
+        self.assertEqual(len(req.history_dicts()[0]["content"]), 4000)

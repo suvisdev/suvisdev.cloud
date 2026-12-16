@@ -41,6 +41,20 @@ class ChatRepositoryPort(ABC):
         """
 
     @abstractmethod
+    async def search_lead_popular(
+        self,
+        genres: list[str],
+        gender: str | None,
+        limit: int,
+        *,
+        countries: list[str] | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+    ) -> list[MovaSearchItemSchema]:
+        """주연(출연 순서 0~2) 중 `gender`("female"|"male"|None=무관) 배우의 인기도가 높은 영화 — `match_type`
+        "lead_popularity", `lead`에 그 주연 이름. `genres`는 모두 가진 영화만, 국가·연도는 하드 조건(2026-12-15)."""
+
+    @abstractmethod
     async def get_catalog_items(self, movie_ids: list[int]) -> list[MovaSearchItemSchema]:
         """RAG 시맨틱 히트의 movie_id를 카탈로그 아이템(연도·장르·줄거리·투표 수)으로 채운다.
 

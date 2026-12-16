@@ -1,7 +1,8 @@
 # 아키텍처 블루프린트 — 새 프로젝트 기준 문서
 
-> **용도:** 이 저장소(suvisdev.cloud)에서 검증된 아키텍처 패턴을 **새 프로젝트에
-> 그대로 적용**할 때 기준이 되는 단일 문서.  
+> **용도:** 이 저장소(suvisdev.cloud)에서 검증된 아키텍처 패턴을 새 프로젝트에 옮길 때 쓰는
+> **참고 템플릿**(2026-08 기준). 이 저장소 자체의 기준은 `suvisdev/CLAUDE.md`·`.claude/rules/`이고,
+> 둘이 다르면 그쪽이 맞다. 배포·인프라 예시(14장 compose 등)는 당시 구성이라 지금 운영(`k8s/`)과 다르다.  
 > **대상:** 개발자·코딩 에이전트 — 프로젝트 초기화부터 운영까지.  
 > **출처:** suvisdev.cloud 실측 구조 (2026-08 기준).
 
@@ -692,7 +693,7 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
 
 ## 14. 인프라
 
-### 14.1 Docker
+### 14.1 Docker (예시 — 이 저장소 운영은 k3s, `k8s/README.md`)
 
 - 컨테이너를 만들기 전에 `docker ps -a`로 기존 동일 서비스 확인.
 - `docker compose --env-file {backend}/.env up -d` — **env-file 빠뜨리지 말 것**.
@@ -731,7 +732,7 @@ services:
 | Interactor 내부 `XxxPgRepository()` | 생성자 주입 (DIP) |
 | 요청 없는 OCP용 인터페이스 남발 | YAGNI |
 | PK를 slug/username만으로 | `id` PK + UNIQUE 보조키 |
-| `from suvisdev.apps.*` 긴 접두사 | `from mova.*` / `from titanic.*` |
+| `from suvisdev.apps.*` 긴 접두사 | `from mova.*` / `from ontology.*` |
 | Spoke → Spoke 직접 import | Hub 이벤트 버스 경유 |
 | Hub → Spoke import | 아키텍처 위반 |
 | PK 이름 변경 (`user_id`, `pk`, `seq`) | PK는 항상 `id` |

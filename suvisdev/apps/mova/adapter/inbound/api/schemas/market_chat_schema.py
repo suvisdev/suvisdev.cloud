@@ -2,12 +2,16 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, PrivateAttr
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
+
+MESSAGE_MAX_CHARS = 2000
+_HISTORY_CONTENT_MAX = 4000  # 추천 답(카드 목록+근거)도 넉넉히 들어가는 길이
 
 
 class MovaChatRequest(BaseModel):
-    message: str
-    history: list[dict[str, Any]] = Field(default_factory=list)
+    # 공개 엔드포인트라 길이 상한을 둔다(프론트는 최근 10턴만 보낸다).
+    message: str = Field(max_length=MESSAGE_MAX_CHARS)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
     model: Literal["flash", "flash15", "pro"] | None = None
     user_id: int | None = None
     conversation_id: int | None = Field(
@@ -26,6 +30,12 @@ class MovaChatRequest(BaseModel):
     @property
     def original_message(self) -> str:
         return self._original_message if self._original_message is not None else self.message
+
+    @field_validator("history")
+    @classmethod
+    def _history_content_bounded(cls, v: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # 거절하지 않고 자른다 — 프론트가 저장된 긴 답을 그대로 다시 보내므로 거절하면 그 대화가 계속 막힌다
+        return [{**h, "content": str(h.get("content", ""))[:_HISTORY_CONTENT_MAX]} for h in v]
 
     def history_dicts(self) -> list[dict[str, str]]:
         return [

@@ -7,13 +7,6 @@ from datetime import datetime
 
 
 @dataclass(frozen=True)
-class DispatchEmailEvent:
-    to: str
-    prompt: str
-    subject: str | None
-
-
-@dataclass(frozen=True)
 class CrawlCompletedEvent:
     """harvester crawl-batch 1개 정책 처리 완료 — star_craft 연동 대비(아직 미구현, 지금은
     LogCrawlEventPublisherAdapter가 로그만 남긴다. apps/ontology/_docs/star-craft-pipeline.md

@@ -1,0 +1,30 @@
+{"id": "hm01", "type": "holdout_mood", "aspect": "감정", "style": "반말", "q": "보고 나서 한참 멍해지는 영화 추천해줘", "criterion": "보고 난 뒤 여운이 길게 남는 영화(먹먹한 결말·묵직한 주제)", "relevant": [], "judged": []}
+{"id": "hm02", "type": "holdout_mood", "aspect": "감정", "style": "존댓말", "q": "기분이 너무 처지는데 보고 나면 힘이 나는 영화 있을까요", "criterion": "보고 나면 기운이 나는 밝고 희망적인 영화(성장·응원·유쾌한 해결)", "relevant": [], "judged": []}
+{"id": "hm03", "type": "holdout_mood", "aspect": "상황", "style": "짧게", "q": "새벽에 혼자 볼 영화", "criterion": "혼자 조용히 몰입하기 좋은 영화(잔잔한 드라마·미스터리·여운형) — 왁자지껄한 파티 코미디 제외", "relevant": [], "judged": []}
+{"id": "hm04", "type": "holdout_mood", "aspect": "상황", "style": "반말", "q": "여친이랑 밤에 볼 만한 거 좀 골라줘 너무 무겁지 않은걸로", "criterion": "연인과 보기 좋은 가벼운 로맨스·로맨틱 코미디(비극·잔혹물 제외)", "relevant": [], "judged": []}
+{"id": "hm05", "type": "holdout_mood", "aspect": "상황", "style": "존댓말", "q": "명절에 부모님이랑 다 같이 볼 만한 영화 추천 부탁드려요", "criterion": "가족 전체가 보기 무난한 영화(전체·12세 수준, 선정·잔혹 묘사 적음)", "relevant": [], "judged": []}
+{"id": "hm06", "type": "holdout_mood", "aspect": "분위기", "style": "오타", "q": "몽환적인 느낌 나는 영화 추쳔좀", "criterion": "현실과 꿈의 경계가 흐린 몽환적 분위기의 영화(초현실적 영상·환상)", "relevant": [], "judged": []}
+{"id": "hm07", "type": "holdout_mood", "aspect": "분위기", "style": "반말", "q": "찝찝하고 불쾌한데 계속 생각나는 그런 영화", "criterion": "불쾌감·찝찝함을 의도적으로 남기는 영화(심리 스릴러·사회 고발·불편한 공포)", "relevant": [], "judged": []}
+{"id": "hm08", "type": "holdout_mood", "aspect": "분위기", "style": "장황", "q": "요즘 너무 자극적인 것만 봐서 그런지, 큰 사건 없이 그냥 일상이 흘러가는데 이상하게 위로가 되는 그런 영화 보고 싶어요", "criterion": "큰 사건 없이 일상을 담담하게 그리는 힐링 영화", "relevant": [], "judged": []}
+{"id": "hm09", "type": "holdout_mood", "aspect": "분위기", "style": "짧게", "q": "통쾌한 영화", "criterion": "악당을 응징하거나 시원하게 해결해 쾌감을 주는 영화(복수·사이다 액션·범죄 응징)", "relevant": [], "judged": []}
+{"id": "hm10", "type": "holdout_mood", "aspect": "분위기", "style": "반말", "q": "긴장감 쩌는 영화 숨 못 쉴 정도로", "criterion": "처음부터 끝까지 긴장이 이어지는 영화(서스펜스 스릴러·생존·추격)", "relevant": [], "judged": []}
+{"id": "hm11", "type": "holdout_mood", "aspect": "주제", "style": "존댓말", "q": "사람 사이 관계에 대해 생각해 보게 되는 영화가 보고 싶어요", "criterion": "가족·친구·연인 관계를 깊이 다루는 드라마", "relevant": [], "judged": []}
+{"id": "hm12", "type": "holdout_mood", "aspect": "주제", "style": "반말", "q": "인생 뭐 있나 싶을 때 보는 영화", "criterion": "삶의 의미·나이 듦·선택을 돌아보게 하는 영화", "relevant": [], "judged": []}
+{"id": "hm13", "type": "holdout_mood", "aspect": "주제", "style": "서술", "q": "꿈을 포기하지 않는 사람 이야기", "criterion": "꿈·목표를 향해 버티는 주인공의 성장 영화(음악·스포츠·예술 포함)", "relevant": [], "judged": []}
+{"id": "hm14", "type": "holdout_mood", "aspect": "주제", "style": "존댓말", "q": "외로움을 다루는 영화 추천해주실 수 있나요", "criterion": "고독·외로움이 중심 정서인 영화", "relevant": [], "judged": []}
+{"id": "hm15", "type": "holdout_mood", "aspect": "주제", "style": "반말", "q": "권력 있는 놈들 비꼬는 영화", "criterion": "권력·계급·부패를 풍자하거나 비판하는 영화", "relevant": [], "judged": []}
+{"id": "hm16", "type": "holdout_mood", "aspect": "시각", "style": "반말", "q": "영상미 미친 영화", "criterion": "화면·색감·촬영이 특히 아름답다고 알려진 영화", "relevant": [], "judged": []}
+{"id": "hm17", "type": "holdout_mood", "aspect": "시각", "style": "짧게", "q": "색감 예쁜 영화", "criterion": "색감이 선명하고 예쁜 영화(파스텔·원색 미장센)", "relevant": [], "judged": []}
+{"id": "hm18", "type": "holdout_mood", "aspect": "시각", "style": "존댓말", "q": "어둡고 비 오는 도시 분위기 나는 영화요", "criterion": "어둡고 축축한 도시 배경의 누아르·SF·범죄물", "relevant": [], "judged": []}
+{"id": "hm19", "type": "holdout_mood", "aspect": "청각", "style": "반말", "q": "음악 좋은 영화 노래 계속 나오는거", "criterion": "음악이 중심이거나 OST가 두드러지는 영화(뮤지컬·음악인 이야기)", "relevant": [], "judged": []}
+{"id": "hm20", "type": "holdout_mood", "aspect": "속도", "style": "반말", "q": "머리 안 쓰고 볼 수 있는 거", "criterion": "복잡한 플롯 없이 가볍게 즐기는 오락 영화(코미디·액션)", "relevant": [], "judged": []}
+{"id": "hm21", "type": "holdout_mood", "aspect": "속도", "style": "존댓말", "q": "끝까지 집중해서 머리 써야 하는 영화 좋아해요", "criterion": "복잡한 구조·반전·퍼즐로 집중이 필요한 영화", "relevant": [], "judged": []}
+{"id": "hm22", "type": "holdout_mood", "aspect": "속도", "style": "짧게", "q": "느리게 흘러가는 영화", "criterion": "전개가 느리고 정적인 영화(롱테이크·잔잔한 드라마)", "relevant": [], "judged": []}
+{"id": "hm23", "type": "holdout_mood", "aspect": "계절", "style": "반말", "q": "겨울에 보기 좋은 영화", "criterion": "겨울·눈·크리스마스가 배경이거나 따뜻한 겨울 정서의 영화", "relevant": [], "judged": []}
+{"id": "hm24", "type": "holdout_mood", "aspect": "계절", "style": "이모티콘", "q": "여름 느낌 물씬 나는 영화 ☀️", "criterion": "여름·바다·방학이 배경인 청량한 영화", "relevant": [], "judged": []}
+{"id": "hm25", "type": "holdout_mood", "aspect": "비교", "style": "반말", "q": "지브리 같은 따뜻한 애니 말고 실사로", "criterion": "따뜻하고 순수한 동화풍의 실사 영화", "relevant": [], "judged": []}
+{"id": "hm26", "type": "holdout_mood", "aspect": "비교", "style": "존댓말", "q": "인터스텔라처럼 웅장하고 감동적인 거 또 없을까요", "criterion": "웅장한 스케일과 감동이 함께 있는 SF·대서사 영화(인터스텔라 자체 제외)", "relevant": [], "judged": []}
+{"id": "hm27", "type": "holdout_mood", "aspect": "비교", "style": "영어 섞음", "q": "좀 healing 되는 feel-good movie", "criterion": "보고 나면 기분이 좋아지는 따뜻한 영화", "relevant": [], "judged": []}
+{"id": "hm28", "type": "holdout_mood", "aspect": "부정", "style": "반말", "q": "슬픈 거 말고 웃긴 거", "criterion": "코미디(비극적 결말·슬픈 드라마 제외)", "relevant": [], "judged": []}
+{"id": "hm29", "type": "holdout_mood", "aspect": "부정", "style": "존댓말", "q": "무서운 건 못 보는데 스릴 있는 영화 있을까요", "criterion": "공포 장면 없이 긴장감 있는 영화(추리·케이퍼·서스펜스, 호러 제외)", "relevant": [], "judged": []}
+{"id": "hm30", "type": "holdout_mood", "aspect": "아주 짧게", "style": "짧게", "q": "눈물 쏙", "criterion": "많이 울게 되는 슬픈 영화(최루성 드라마·감동 실화)", "relevant": [], "judged": []}

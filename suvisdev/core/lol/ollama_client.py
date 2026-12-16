@@ -111,8 +111,16 @@ class OllamaClient:
                 status_code=502,
             )
 
-        data = r.json()
-        text = (data.get("message", {}).get("content") or "").strip()
+        try:
+            data = r.json()
+            text = (data.get("message", {}).get("content") or "").strip()
+        except (
+            ValueError,
+            AttributeError,
+        ) as e:  # JSON이 아니거나 모양이 다르면 — 폴백이 잡게 같은 오류로
+            raise OllamaClientError(
+                f"Ollama 응답 형식 오류: {r.text[:200]}", status_code=502
+            ) from e
         if not text:
             raise OllamaClientError("모델이 빈 응답을 반환했습니다.", status_code=502)
         return text

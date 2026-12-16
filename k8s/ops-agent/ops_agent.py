@@ -6,8 +6,8 @@
   GET  /status          Arda 컨테이너 상태 · GPU(VRAM) · Ollama 에 올라간 모델과 설치된 모델
   POST /arda/start      docker compose up -d   (infra/onprem — 노트북 온프레미스 Arda)
   POST /arda/stop       docker compose stop    (unless-stopped 라 다음 부팅에도 꺼진 채 남는다)
-  POST /arda/ai-mode    {"mode": "gpu"|"cpu"}  거짓말 탐지(음성 인식·표정)를 GPU 또는 CPU 로 다시 띄운다.
-                        고른 모드는 파일에 남아, 다음 /arda/start 도 그 모드로 켠다
+  POST /arda/ai-mode    {"mode": "gpu"|"cpu"|"off"}  거짓말 탐지(음성 인식·표정)를 GPU 또는 CPU 로 다시 띄우거나 뺀다(off).
+                        고른 모드는 파일에 남아, 다음 /arda/start·서버 켜기도 그 모드로 켠다
   POST /ollama/load     {"model": "..."}  모델을 GPU 에 올려 둔다(keep_alive -1)
   POST /ollama/unload   {"model": "..."}  모델을 내린다(keep_alive 0)
   POST /server/stop     서버 전체를 끈다(앱·Arda·DB·Redis·lora·k3s·Ollama·도커·배포 러너). 재부팅해도 꺼진 채 남는다.
@@ -65,6 +65,8 @@ KUBECONFIG = os.environ.get("KUBECONFIG", "/etc/rancher/k3s/k3s.yaml")
 RUNNER = "actions-runner"
 # lora 는 GPU 를 쥐고 있어 같이 끄고 켠다
 USER_SERVICES = ("lora-server",)
+# 리랭커(12-09, k8s/reranker)도 GPU 를 쥔다. 설치 안 한 노트북에서도 끄기·켜기가 멈추지 않게 실패는 넘긴다
+OPTIONAL_USER_SERVICES = ("mova-reranker",)
 # 저장소 루트 docker-compose.yaml(프로젝트 suvisdev)의 DB·Redis. 도커 종료의 기본 15초에 맡기지 않고 DB 가 정상 종료할 시간을 준다
 DATA_CONTAINERS = ("suvisdev-db-1", "suvisdev-redis-1")
 APP_DEPLOYS = ("deploy/cloudflared", "deploy/backend", "deploy/auth")
@@ -186,13 +188,17 @@ def _run(args: list[str], timeout: int) -> str:
     return done.stdout
 
 
+# off: 거짓말 탐지 컨테이너를 띄우지 않는다(2026-12-15 사용자 — 쓰지 않고 상한 5GB가 메모리 여유를 먹음)
+AI_MODES = ("gpu", "cpu", "off")
+
+
 def read_ai_mode() -> str:
     try:
         with open(AI_MODE_FILE, encoding="utf-8") as f:
             mode = f.read().strip()
     except OSError:
         return "cpu"
-    return mode if mode in ("gpu", "cpu") else "cpu"
+    return mode if mode in AI_MODES else "cpu"
 
 
 def write_ai_mode(mode: str) -> None:
@@ -206,6 +212,13 @@ def compose_files(mode: str) -> list[str]:
     if mode == "gpu":
         files += ["-f", ARDA_COMPOSE_GPU]
     return files
+
+
+def _arda_up(mode: str | None = None) -> str:
+    """Arda 전체를 띄운다. off 면 거짓말 탐지만 0개로(있던 컨테이너는 지운다) — 나머지는 그대로다."""
+    mode = mode if mode is not None else read_ai_mode()
+    scale = ["--scale", "lie-detection=0"] if mode == "off" else []
+    return _compose("up", "-d", *scale, timeout=300, mode=mode)
 
 
 def _compose(*cmd: str, timeout: int, mode: str | None = None) -> str:
@@ -449,6 +462,9 @@ def server_stop() -> None:
     # 3. DB 는 앱이 내려간 뒤에, 도커를 끄기 전에 정상 종료한다
     with contextlib.suppress(OpsError):
         _run(["docker", "stop", "-t", "60", *DATA_CONTAINERS], 120)
+    # 리랭커는 뒤 단계가 실패해도 GPU 를 놓도록 먼저 끈다
+    with contextlib.suppress(OpsError):
+        _user_services("disable", *OPTIONAL_USER_SERVICES)
     _run(["sudo", "-n", SERVER_SWITCH, "off"], 300)
     _user_services("disable", RUNNER, *USER_SERVICES)
 
@@ -494,13 +510,15 @@ def server_start() -> None:
     # docker stop 한 컨테이너는 unless-stopped 여도 저절로 뜨지 않는다. 앱 파드는 wait-db 로 DB 를 기다린다
     _run(["docker", "start", *DATA_CONTAINERS], 120)
     _user_services("enable", *USER_SERVICES, RUNNER)
+    with contextlib.suppress(OpsError):
+        _user_services("enable", *OPTIONAL_USER_SERVICES)
     write_server_state("on")
     # k3s 가 막 켜지면 API 가 잠깐 안 받는다 — 받을 때까지 다시 시도한다
     if not _wait("앱 켜기", _apps_up, SERVE_TIMEOUT):
         raise OpsError(504, "k3s 가 응답하지 않아 앱을 켜지 못했다")
     arda_error = None
     try:
-        _compose("up", "-d", timeout=300)
+        _arda_up()
     except OpsError as e:  # Arda 가 안 떠도 서빙은 끝까지 확인한다
         arda_error = str(e)
     if not _wait(
@@ -563,17 +581,20 @@ def _plan(path: str, body: dict):
     if path.startswith(("/arda/", "/ollama/")) and read_server_state() != "on":
         raise OpsError(409, "노트북 서버가 꺼져 있다 — 먼저 켠다")
     if path == "/arda/start":
-        return (lambda: _compose("up", "-d", timeout=300)), ""
+        return (lambda: _arda_up()), ""
     if path == "/arda/stop":
         return (lambda: _compose("stop", timeout=180)), ""
     if path == "/arda/ai-mode":
         mode = body.get("mode")
-        if mode not in ("gpu", "cpu"):
-            raise OpsError(400, 'mode 는 "gpu" 또는 "cpu"')
+        if mode not in AI_MODES:
+            raise OpsError(400, 'mode 는 "gpu"·"cpu"·"off"')
 
         def switch() -> None:
-            # 거짓말 탐지만 다시 만든다 — api·db 는 그대로라 로그인·화면은 끊기지 않는다
-            _compose("up", "-d", "lie-detection", timeout=300, mode=mode)
+            # 거짓말 탐지만 다시 만들거나 뺀다 — api·db 는 그대로라 로그인·화면은 끊기지 않는다
+            if mode == "off":  # 거짓말 탐지만 멈추고 지운다 — 꺼 둔 Arda 를 같이 켜지 않게
+                _compose("rm", "-s", "-f", "lie-detection", timeout=180, mode=mode)
+            else:
+                _compose("up", "-d", "lie-detection", timeout=300, mode=mode)
             write_ai_mode(mode)
 
         return switch, mode

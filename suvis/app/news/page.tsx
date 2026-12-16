@@ -45,6 +45,8 @@ function parseView(sp: Record<string, string | string[] | undefined>): NewsView 
   const beforeRaw = pick(sp.before)
   const view: NewsView = { section, hideAi: pick(sp.hide_ai) === "1" }
   if (/^[0-9T:.+\-Z]{10,40}$/.test(beforeRaw)) view.before = beforeRaw
+  const beforeIdRaw = pick(sp.before_id)
+  if (view.before && /^\d{1,12}$/.test(beforeIdRaw)) view.beforeId = Number(beforeIdRaw)
   if (q) return { ...view, q }
   if (/^\d{1,9}$/.test(topicRaw)) return { ...view, topic: Number(topicRaw) }
   if (/^[a-z_]{1,16}$/.test(groupRaw)) return { ...view, group: groupRaw }
@@ -76,6 +78,7 @@ export default async function NewsPage({ searchParams }: { searchParams: SearchP
       topicId: view.topic,
       q: view.q,
       before: view.before,
+      beforeId: view.beforeId,
       limit: PAGE_SIZE,
     }),
     isFrontPage(view) ? getNewsHot() : null,
@@ -160,7 +163,7 @@ function ArticleSection({
         <ListCaption view={view} />
         <span aria-hidden>·</span>
         <a
-          href={newsHref({ ...view, before: undefined, hideAi: !view.hideAi })}
+          href={newsHref({ ...view, before: undefined, beforeId: undefined, hideAi: !view.hideAi })}
           className="underline-offset-2 hover:underline"
         >
           {view.hideAi ? "AI 배지 글 보이기" : "AI 배지 글 숨기기"}
@@ -200,14 +203,16 @@ function EmptyOrList({
   )
 }
 
-/** 한 쪽이 꽉 찼을 때만 — 마지막 글의 정렬 시각(sort_at)보다 오래된 글을 다음 쪽으로 받는다. */
+/** 한 쪽이 꽉 찼을 때만 — 마지막 글(정렬 시각, id)보다 뒤의 글을 다음 쪽으로 받는다. 같은 시각 글이 쪽 경계에서
+ *  빠지지 않게 id도 넘긴다. */
 function MoreLink({ view, rows }: { view: NewsView; rows: NewsArticle[] }) {
-  const cursor = rows.at(-1)?.sort_at
+  const last = rows.at(-1)
+  const cursor = last?.sort_at
   if (rows.length < PAGE_SIZE || !cursor) return null
   return (
     <div className="mt-6 text-center">
       <a
-        href={newsHref({ ...view, before: cursor })}
+        href={newsHref({ ...view, before: cursor, beforeId: last?.id })}
         className="border-border text-foreground hover:bg-muted inline-flex items-center rounded-md border px-4 py-2 text-sm"
       >
         더 보기

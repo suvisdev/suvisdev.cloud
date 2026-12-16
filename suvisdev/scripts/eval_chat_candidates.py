@@ -9,6 +9,9 @@
   분위기 문항(`retrieval_eval_mood.jsonl`)            후보 중 관련 영화 비율 P(후보가 12편보다 적어도 12로 나눈다)
                                                     태그 검색이 하나도 못 넣은 문항은 따로도 집계한다(12-12)
   고전·최근 문항(`retrieval_eval_era.jsonl`)          같은 P — "고전"·"최근"을 연도 조건으로 바꾸는 기준값을 볼 때
+  함정 문항(`retrieval_eval_traps.jsonl`, 12-15)      `no_actor` — "크리스마스"처럼 낱말 속 배우 이름이 배우로 잡혀
+                                                    후보에 배우 매칭이 들어오면 걸림(분위기 s15도 같이 센다)
+줄거리 문항의 `kind`("배경 연도" 등, 12-15)는 유형별 Hit를 따로 찍는다 — 오늘 찾은 실패 유형이 묻히지 않게.
 기준이 장르뿐인 분위기 문항(`judge_genre`가 있는 m13·m14·m15)은 DB 장르 태그로 판정한다(12-12). 그 밖의 분위기 판정은 문항의 `relevant`에 `retrieval_eval_mood_judged.json`(12-11, 후보 단계에서 새로 올라온 영화 판정)을
 더해 쓴다. 고전·최근 판정은 `retrieval_eval_era_judged.json`(연도 기준선을 주지 않고 한 명이 판정). `retrieval_eval_mood_judged.json`의 `_meta`에는 문항별 기준 식별값(criterion의 sha1 앞 8자)과 판정 근거(`why`: 영화 번호 → 한 줄)가 있다 — 기준을 고치면 그 문항이 "다시 판정 필요"로 나온다. 어느 쪽에도 없는 영화는 관련 없음으로 치고 "미판정"으로 센다 — 미판정이 많으면 판정을 더한 뒤 비교한다.
 
@@ -54,6 +57,7 @@ _QUESTIONS = (
     _DOCS / "retrieval_eval_questions.jsonl",
     _DOCS / "retrieval_eval_mood.jsonl",
     _DOCS / "retrieval_eval_era.jsonl",
+    _DOCS / "retrieval_eval_traps.jsonl",
 )
 _JUDGED = (_DOCS / "retrieval_eval_mood_judged.json", _DOCS / "retrieval_eval_era_judged.json")
 
@@ -159,6 +163,10 @@ async def main() -> None:
     embedding = OllamaEmbeddingAdapter()
     cap = mci._PROMPT_CANDIDATES
     hits = reciprocal = n_answer = unjudged = 0
+    # 유형별(`kind`, 12-15) 줄거리 Hit — 오늘 찾은 실패 유형이 따로 보이게
+    kind_hits: dict[str, list[bool]] = defaultdict(list)
+    # 배우 이름이 아닌 낱말에 배우 이름이 든 문항(`no_actor`): 배우 매칭으로 들어온 후보 수
+    actor_traps: list[tuple[str, int]] = []
     precisions: dict[str, list[float]] = {"분위기": [], "고전·최근": []}
     # 태그 검색이 하나도 못 넣은 분위기 문항(id, P, 후보 수)
     no_tag: list[tuple[str, float, int]] = []
@@ -179,11 +187,19 @@ async def main() -> None:
             rule_hits[rule] += len(gone)
         ids = [str(c.id) for c in catalog]
         dump[q["id"]] = [[str(c.id), c.title, c.year, c.match_type] for c in catalog]
+        if q.get("no_actor"):
+            actor_traps.append(
+                (q["id"], sum(1 for c in catalog if c.match_type.startswith("actor")))
+            )
+        if q["type"] == "trap":
+            continue
         if "answers" in q or "actor" in q:
             answers = by_actor[q["actor"]] if "actor" in q else set(q["answers"])
             rank = next((k + 1 for k, i in enumerate(ids) if i in answers), 0)
             n_answer += 1
             hits += rank > 0
+            if kind := q.get("kind"):
+                kind_hits[kind].append(rank > 0)
             reciprocal += 1 / rank if rank else 0
             answer_removed += [
                 f"{q['id']} {rule} {i}"
@@ -228,8 +244,16 @@ async def main() -> None:
     print(
         f"줄거리·배우 {n_answer}문항  Hit@{cap} {hits / n_answer:.3f}  MRR@{cap} {reciprocal / n_answer:.3f}"
     )
+    for kind, found in kind_hits.items():
+        print(f"  그중 {kind} {len(found)}문항  Hit@{cap} {sum(found) / len(found):.3f}")
     for group, values in precisions.items():
         print(f"{group} {len(values)}문항  P@{cap} {sum(values) / len(values):.3f}")
+    if actor_traps:
+        bad = [f"{i}({n}편)" for i, n in actor_traps if n]
+        print(
+            f"낱말 속 배우 이름 {len(actor_traps)}문항  배우 매칭 0편인 문항 {len(actor_traps) - len(bad)}"
+            + (f"  걸림: {' '.join(bad)}" if bad else "")
+        )
     # 태그가 못 넣으면 후보가 벡터 8편뿐이라 P@12는 0.667이 상한이다 — 후보 수를 같이 찍는다.
     if no_tag:
         print(
