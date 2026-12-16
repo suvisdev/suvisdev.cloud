@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 _ROOT = Path(__file__).resolve().parents[3]
 for _p in (_ROOT, _ROOT / "apps"):
@@ -15,6 +15,7 @@ for _p in (_ROOT, _ROOT / "apps"):
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from mova.adapter.inbound.api.schemas.games_schema import ChosungQuestionSchema  # noqa: E402
 from mova.adapter.inbound.api.v1.games_router import games_router  # noqa: E402
 from mova.app.ports.output.games_errors import GamesError  # noqa: E402
 from mova.app.use_cases.games_interactor import GamesInteractor  # noqa: E402
@@ -41,6 +42,25 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
         res = TestClient(app).get("/games/chosung/next")
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res.json()["detail"], "문제를 만들 영화가 부족합니다.")
+
+    def test_exclude_skips_non_ascii_and_out_of_range_tokens(self) -> None:
+        question = ChosungQuestionSchema(
+            movie_id=1,
+            title="테스트",
+            chosung_condensed="ㅌㅅㅌ",
+            chosung_spaced="ㅌㅅㅌ",
+            is_korean=True,
+            cast_names=[],
+            poster_url="https://example.com/poster.jpg",
+        )
+        use_case = AsyncMock()
+        use_case.next_chosung_question.return_value = MagicMock(to_schema=lambda: question)
+        app = FastAPI()
+        app.include_router(games_router)
+        app.dependency_overrides[get_games_use_case] = lambda: use_case
+        res = TestClient(app).get("/games/chosung/next", params={"exclude": "1,²," + "9" * 20})
+        self.assertEqual(res.status_code, 200)
+        use_case.next_chosung_question.assert_awaited_once_with("all", [1])
 
 
 if __name__ == "__main__":
