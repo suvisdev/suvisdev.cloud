@@ -88,7 +88,8 @@ Put new docs in the matching folder above, never in the root or an ad-hoc path.
   3. Verify each finding in code, fix, review again. Repeat without asking until the gate approves (exit 0). From round 10 only security/bug (`kind` security·bug)
      block; approve when only rare cases remain and note skipped findings in the work log (ADR-0040). **Report only when the change is done.**
   4. Commit, push, `gh pr create`, then `gh pr checks <n> --watch`. If CI fails, fix and restart from step 2.
-  5. Merge with `gh pr merge <n> --merge --match-head-commit <SHA>` (never chained with other commands) and report the result briefly.
+  5. Merge with `gh pr merge <n> --merge --admin --match-head-commit <SHA>` (never chained with other commands) and report the result briefly.
+     `--admin` because the main ruleset needs a review that my pushes (user's account) cannot give (12-16 user); bot PRs (autofix) stay for the user.
 - **Hold the merge.** A main merge auto-deploys the backend to production (`backend-deploy` after `backend-ci` passes), so **PRs that need user action first are not merged —
   tell the user**: new env vars (`.env`, Secret), DB migrations, any other manual prerequisite. GitHub auto-merge and branch protection are not used.
 - **Codex reviews risky paths only (12-10 user, ADR-0046)** — security/auth/payment, DB migrations/ORM, deploy/infra (`k8s/`, workflows, Dockerfile, `.env.example`),

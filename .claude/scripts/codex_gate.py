@@ -254,7 +254,7 @@ def merge_block(repo: str, options: list[str]) -> str | None:
     pinned = [v for flag, v in zip(options, options[1:]) if flag == "--match-head-commit"]
     pinned += [w.split("=", 1)[1] for w in options if w.startswith("--match-head-commit=")]
     if pinned != [head]:
-        return f"판정한 커밋에 고정해서 머지한다: `gh pr merge {pr['number']} --merge --match-head-commit {head}`."
+        return f"판정한 커밋에 고정해서 머지한다: `gh pr merge {pr['number']} --merge --admin --match-head-commit {head}`."
     return None
 
 

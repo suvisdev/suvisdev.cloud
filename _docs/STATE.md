@@ -8,7 +8,6 @@ Last updated: 2026-12-16
 ## Waiting on the user
 - Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
   as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
-  Optional: main protection (ruleset: PR + code-owner review, admin bypass).
 - Sentry drill (temporary, kept for the fde end-to-end test): `SENTRY_DRILL_TOKEN` (pod) + header `X-Sentry-Drill` make
   `GET /mova/rankings/hot` etc. raise `UpstreamPayloadError` (500). When the user says training is over: remove the pod env,
   `shared/sentry_drill.py`, the two `main.py` lines and the `.env.example` lines.
@@ -37,6 +36,8 @@ Last updated: 2026-12-16
 - Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.
 
 ## Fixed state (change when it changes)
+- main ruleset "main 보호" (12-16): PR + 1 approval + code-owner review + last-push approval, admin bypass. Claude merges its own PRs with
+  `--admin` (its pushes use the user's account, so the user's approval cannot count); bot PRs (autofix) are approved and merged by the user.
 - Sentry error reporting is on since 12-16 (#450): errors only, PII stripped, `service` tag, release baked into the image.
 - `BFF_SHARED_SECRET` set in `.env` and Vercel (12-16): rate limit and visitor events use the real client IP only when the BFF secret matches.
 - The laptop server stays **off by default** (12-15 user — gaming GPU, boot speed). Turn on only with the desktop shortcut `서버 켜기.cmd`; turn off with
