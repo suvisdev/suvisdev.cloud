@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 
 logger = logging.getLogger(__name__)
+# httpx는 INFO로 요청 URL 전체를 찍는데 키가 쿼리에 들어간다 — 이 어댑터를 쓰는 백엔드·백필 모두 WARNING으로 올린다.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
@@ -86,7 +88,8 @@ class TmdbAdapter:
                     pass
                 msg = detail or f"TMDB HTTP {e.response.status_code}"
                 logger.warning("[TmdbAdapter] %s %s — %s", path, e.response.status_code, msg)
-                raise TmdbAdapterError(msg, status_code=e.response.status_code) from e
+                # from None: httpx 예외 메시지에 api_key가 든 URL이 있어 traceback에 키가 남는다.
+                raise TmdbAdapterError(msg, status_code=e.response.status_code) from None
             except httpx.RequestError as e:
                 raise TmdbAdapterError(f"TMDB 연결 실패: {e!s}") from e
         msg = "TMDB 429 rate limit — 재시도 초과"

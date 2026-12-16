@@ -130,11 +130,25 @@ _RECENT_LOOSE_WORDS = ("최근",)
 _RECENT_LOOSE_SPAN = 3
 
 
+# 나라 이름은 낱말 첫머리에서, 뒤에 조사·"영화" 같은 말이 오거나 낱말이 끝날 때만 나라로 본다 — 그냥 포함 여부로 보면
+# "대만족"이 대만, "인도네시아"·"인도하는"이 인도로 잡혔다(12-15 코드 점검).
+_COUNTRY_TAIL = (
+    r"(?:영화|작품|드라마|애니|감독|배우|산|판|풍|식|적|쪽|꺼|거|인|사람|"
+    r"의|에서|에|은|는|이|가|도|만|로|으로|랑|하고|과|와)"
+)
+
+
 def _guess_countries(text: str) -> list[str]:
     hay = text.lower()
     out: list[str] = []
     for alias, code in _COUNTRY_ALIASES.items():
-        if alias in hay and code not in out:
+        if code in out:
+            continue
+        if alias.isascii():
+            pat = rf"\b{alias}\b"
+        else:
+            pat = rf"(?<![가-힣]){alias}(?:(?![가-힣])|(?={_COUNTRY_TAIL}))"
+        if re.search(pat, hay):
             out.append(code)
     return out
 

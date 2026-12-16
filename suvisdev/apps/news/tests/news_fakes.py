@@ -152,12 +152,18 @@ class FakeRepo(NewsRepositoryPort):
             self.verdicts[(c.article_id, c.layer)] = c
 
     async def list_topic_articles(
-        self, topic_id: int, *, limit: int, before: datetime | None
+        self, topic_id: int, *, limit: int, before: datetime | None, before_id: int | None = None
     ) -> list[ArticleDto]:
         return []
 
     async def list_latest(
-        self, *, section: str, group: str | None, limit: int, before: datetime | None
+        self,
+        *,
+        section: str,
+        group: str | None,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         self.last_query = ("latest", section, group, limit)
         return []
@@ -166,7 +172,13 @@ class FakeRepo(NewsRepositoryPort):
         return list(self.digest_candidates)
 
     async def search_articles(
-        self, tokens: Sequence[str], *, section: str, limit: int, before: datetime | None
+        self,
+        tokens: Sequence[str],
+        *,
+        section: str,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         self.last_query = ("search", section, tuple(tokens), limit)
         return []

@@ -1,5 +1,7 @@
 import asyncio
 import base64
+import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -12,6 +14,8 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:\t%(message)s", force=True)
+# httpx는 INFO로 요청 URL 전체를 찍는다 — TMDB·KOFIC 키가 쿼리에 있어 운영 로그에 남았다(12-15 점검).
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -326,6 +330,11 @@ def _render_login(next_path: str, error: bool = False) -> str:
     return _LOGIN_HTML.replace("__NEXT__", safe).replace("__ERROR__", err)
 
 
+def _api_auth_token(username: str, password: str) -> str:
+    """/docs 로그인 쿠키 값 — 아이디·비밀번호를 그대로 담지 않는다(쿠키가 새도 비밀번호는 안 나온다)."""
+    return hmac.new(password.encode(), f"api_auth:{username}".encode(), hashlib.sha256).hexdigest()
+
+
 class _ApiAuthMiddleware(BaseHTTPMiddleware):
     """개발자 대시보드(/docs, /redoc, /openapi.json)만 막는다.
 
@@ -347,7 +356,7 @@ class _ApiAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if request.url.path in self._BYPASS:
             return await call_next(request)
-        expected = base64.b64encode(f"{username}:{password}".encode()).decode()
+        expected = _api_auth_token(username, password)
         cookie = request.cookies.get(self._COOKIE, "")
         if cookie and secrets.compare_digest(cookie.encode(), expected.encode()):
             return await call_next(request)
@@ -438,7 +447,7 @@ async def login_submit(
         secrets.compare_digest(username.encode(), api_user.encode())
         and secrets.compare_digest(password.encode(), api_pass.encode())
     ):
-        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        token = _api_auth_token(username, password)
         resp = RedirectResponse(url=safe_next, status_code=303)
         resp.set_cookie(
             "api_auth", token, max_age=2 * 3600, httponly=True, samesite="strict", path="/"

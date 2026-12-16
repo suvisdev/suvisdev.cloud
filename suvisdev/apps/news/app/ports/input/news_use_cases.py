@@ -48,17 +48,29 @@ class NewsReadUseCase(ABC):
 
     @abstractmethod
     async def list_topic_articles(
-        self, topic_id: int, *, limit: int, before: datetime | None
+        self, topic_id: int, *, limit: int, before: datetime | None, before_id: int | None = None
     ) -> list[ArticleDto]: ...
 
     @abstractmethod
     async def list_latest(
-        self, *, section: str, group: str | None, limit: int, before: datetime | None
+        self,
+        *,
+        section: str,
+        group: str | None,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]: ...
 
     @abstractmethod
     async def search(
-        self, query: str, *, section: str, limit: int, before: datetime | None
+        self,
+        query: str,
+        *,
+        section: str,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         """모아 둔 기사 검색 — 외부 검색 API 를 부르지 않는다(방문자 검색이 할당량을 쓰지 않게)."""
 

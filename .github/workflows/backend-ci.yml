@@ -57,7 +57,8 @@ jobs:
       - name: 의존성
         run: |
           sed -e 's#whl/cu126#whl/cpu#' -e 's/+cu126/+cpu/' requirements.txt > /tmp/requirements-cpu.txt
-          pip install -r /tmp/requirements-cpu.txt pytest mypy==2.3.1 import-linter==2.15 ruff==0.16.9
+          # aiosqlite: news 저장소 테스트(importorskip) — 없으면 3개 파일 56건이 조용히 건너뛰어졌다(12-15 점검).
+          pip install -r /tmp/requirements-cpu.txt pytest aiosqlite mypy==2.3.1 import-linter==2.15 ruff==0.16.9
 
       # .ipynb(코랩 노트북)·.md(문서 코드블록)는 커밋 훅과 같은 이유로 제외
       - name: ruff

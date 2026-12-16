@@ -9,9 +9,10 @@ Last updated: 2026-12-15
 - **PRs held for prerequisites** (approved, CI green): #434 visitor tracking (migration `20261208_0001` + `BFF_SHARED_SECRET` in `.env` and Vercel),
   #409 mova term glossary (migration `20261210_0001`, then reinstall the nightly-backfill unit), #398 mova query traces (migration).
   Main's head is now `20261215_0001` — set each PR's `down_revision` to the head at merge time (two heads break `alembic upgrade head`).
-- Add `https://api.suvisdev.cloud/news/health` to Zabbix.
 - Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
 - mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
+- Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
+  public `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional (they were in local pod logs only).
 - Open questions with no owner yet: rate-limit counts Vercel IPs (fix method), offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
@@ -21,6 +22,8 @@ Last updated: 2026-12-15
 - Home AI: production retrieval eval after project docs (`PORTFOLIO.md`) were indexed is not re-measured (pre-merge Hit@6 0.623).
 - news: build a gold set from wrong explanations and unneeded articles (SPEC).
 - docs-sync timer: 12-14 run failed (exit 1, cause not checked), 12-15 ran fine.
+- Code audit leftovers (no fix yet, see WORK_LOG_MOVA/MAINPAGE 12-15): news Ollama 4xx treated as bad output, possible duplicate digest mail if the
+  Redis ledger write fails after sending, dead admin routes (nlp sentiment, semantic ask) loading torch at startup, mova prompt fields without fences.
 - Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.
 
 ## Fixed state (change when it changes)

@@ -70,6 +70,8 @@ def _platform_from_dto(movie: MovieDetailDto) -> str | None:
 class ChatReplyService:
     def parse_gemini_reply(self, raw: str) -> tuple[str, list[MovaChatRecommendationSchema]]:
         data = self._extract_json(raw)
+        if not isinstance(data, dict):  # 배열·숫자 JSON도 형식 오류로 본다
+            data = None
         intro = _strip_hanja(str(data.get("intro", "")).strip() if data else raw.strip()[:300])
         picks = data.get("picks") if data else None
 
@@ -103,7 +105,9 @@ class ChatReplyService:
                         id=slugify_movie(title),
                         movie_id=pick.movie_id,
                         title=title,
-                        poster=_coerce_poster(pick.poster),
+                        # 포스터는 모델 값을 믿지 않는다 — enrich_from_db가 DB·TMDB에서 채우고 DB에 저장하므로
+                        # 모델이 지어낸(또는 주입된) 주소가 영화 포스터로 굳는다.
+                        poster="",
                         synopsis=pick.synopsis.strip()[:100] if pick.synopsis else "",
                         platform=platform,
                         hook=hook or "취향에 맞는 작품이에요.",
@@ -238,15 +242,15 @@ class ChatReplyService:
             results = await adapter.search_movies(title, page=1)
             if not results:
                 return ""
-            pick = results[0]
+            # 제목·연도가 맞는 결과만 쓴다 — 이 값은 movies에 저장되므로 첫 결과(다른 영화)를 쓰면 안 된다.
             for c in results:
                 ct = str(c.get("title") or c.get("original_title") or "").strip()
                 cy = c.get("release_date", "")[:4]
                 if ct == title and (not year or cy == year):
-                    pick = c
-                    break
-            return adapter.poster_url(pick.get("poster_path")) or ""
+                    return adapter.poster_url(c.get("poster_path")) or ""
+            return ""
         except Exception:
+            logger.warning("[ChatReplyService] TMDB 포스터 조회 실패 — %r", title, exc_info=True)
             return ""
 
     def _extract_json(self, raw: str) -> dict[str, Any] | None:

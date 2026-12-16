@@ -79,6 +79,7 @@ export type ArticleQuery = {
   topicId?: number
   q?: string
   before?: string
+  beforeId?: number
   limit: number
 }
 
@@ -86,6 +87,7 @@ export type ArticleQuery = {
 export function getNewsArticles(query: ArticleQuery): Promise<NewsResult<NewsArticle[]>> {
   const params = new URLSearchParams({ limit: String(query.limit) })
   if (query.before) params.set("before", query.before)
+  if (query.beforeId !== undefined) params.set("before_id", String(query.beforeId))
   if (query.q) {
     params.set("q", query.q)
     params.set("section", query.section)

@@ -66,30 +66,48 @@ class NewsReadInteractor(NewsReadUseCase):
         )
 
     async def list_topic_articles(
-        self, topic_id: int, *, limit: int, before: datetime | None
+        self, topic_id: int, *, limit: int, before: datetime | None, before_id: int | None = None
     ) -> list[ArticleDto]:
         topic = await self._repository.get_topic(topic_id)
         # 비공개·꺼진 탭은 없는 것과 같게 다룬다 (존재 여부를 흘리지 않는다)
         if topic is None or not topic.is_public or not topic.active:
             raise TopicNotFoundError(topic_id)
         return _with_terms(
-            await self._repository.list_topic_articles(topic_id, limit=_clamp(limit), before=before)
+            await self._repository.list_topic_articles(
+                topic_id, limit=_clamp(limit), before=before, before_id=before_id
+            )
         )
 
     async def list_latest(
-        self, *, section: str, group: str | None, limit: int, before: datetime | None
+        self,
+        *,
+        section: str,
+        group: str | None,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         _check_section(section)
         if group is not None and (group not in GROUPS or GROUPS[group][0] != section):
             raise NewsQueryError(f"{section} 섹션에 없는 묶음: {group}")
         return _with_terms(
             await self._repository.list_latest(
-                section=section, group=group, limit=_clamp(limit), before=before
+                section=section,
+                group=group,
+                limit=_clamp(limit),
+                before=before,
+                before_id=before_id,
             )
         )
 
     async def search(
-        self, query: str, *, section: str, limit: int, before: datetime | None
+        self,
+        query: str,
+        *,
+        section: str,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         _check_section(section)
         q = " ".join(query.split())
@@ -98,7 +116,7 @@ class NewsReadInteractor(NewsReadUseCase):
         tokens = list(dict.fromkeys(q.split()))[:MAX_TOKENS]
         return _with_terms(
             await self._repository.search_articles(
-                tokens, section=section, limit=_clamp(limit), before=before
+                tokens, section=section, limit=_clamp(limit), before=before, before_id=before_id
             )
         )
 
