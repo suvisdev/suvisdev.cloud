@@ -73,4 +73,12 @@ class DigestLedgerPort(ABC):
         """모델을 못 써 물러남 — 진행 중 표시만 풀어 다음 주기가 바로 다시 할 수 있게 한다(실패로 세지 않음)."""
 
     @abstractmethod
+    def mark_sending(self, day: date) -> None:
+        """발송 직전 — '보내는 중'을 남긴다. 보낸 뒤 finish 기록이 실패해도 begin 이 다시 열지 않는다(중복 발송 방지)."""
+
+    @abstractmethod
+    def unmark_sending(self, day: date) -> None:
+        """발송 실패 — '보내는 중'을 지워 다음 주기가 다시 보낼 수 있게 한다."""
+
+    @abstractmethod
     def finish(self, day: date) -> None: ...

@@ -40,6 +40,23 @@
 ### 검증
 - tsc·eslint·prettier 통과, 채우기 로직은 월 경계(11-29→12-02) 표본으로 node 실행 확인. 어드민 화면 캡처는 로그인이 필요해 못 함.
 
+### 코드 점검 남은 것 정리(news·허브) — 12-15(밤 2) "고치지 않고 남긴 것"
+- 사용자 지시로 남겨 둔 항목을 origin/main에서 다시 확인하고 고침. 세 건 모두 그대로 남아 있었음.
+- **news: 올라마 4xx를 '형식 틀린 출력'으로 처리** — 분류·풀이·요약 어댑터 셋 다 `>= 500 or == 404`만 장애로 보고 400·422 등은 None/빈 값.
+  분류가 전부 4xx면 기술 기사 0건 → `no_items`로 그날 '끝냄' 기록 → 메일이 조용히 빠짐. 요약은 글마다 실패로 세어 3번이면 영영 안 함.
+  → 세 어댑터 모두 `>= 400`이면 장애 예외(분류: `model_unavailable`로 잠금을 풀고 다음 주기 재시도·경고 로그, 요약: 그 주기 멈춤, 풀이: 풀이 없이 보냄).
+- **news: 메일 보낸 뒤 Redis '보냄' 기록이 실패하면 다음 주기에 같은 메일을 또 보냄** — 기록이 발송 뒤에만 있었음(15분 잠금이 풀리면 begin이 다시 열림).
+  → 발송 직전에 같은 키에 `sending`을 먼저 남김(`mark_sending`), 발송 실패(OSError)면 지움(`unmark_sending`). begin은 키가 있으면 안 열어 보낸 뒤 기록이 실패해도 다시 안 보냄.
+  대가: 표시와 발송 사이에 프로세스가 죽거나 실패 뒤 지우기가 실패하면 그날 메일이 빠짐(키 값 `sending`으로 구분 가능). 하루 한 통 메일이라 두 번 가는 것보다 한 번 빠지는 쪽을 고름.
+  `sending` 기록 자체가 실패하면 보내지 않으므로 중복은 없음.
+- **허브: 안 쓰는 관리자 라우터가 시작 때 torch를 올림** — `POST /api/nlp/sentiment/analyze`·`/api/ontology/semantic/ask` 호출처를 프론트(suvis 전체)·백엔드·스크립트에서 찾아 0건 확인.
+  sentiment 라우터 → Echo 어댑터가 `import torch`·transformers·peft. 라우터·입력 포트·인터랙터·DI·스키마·DTO(10파일)와 인증 가드 테스트 삭제.
+  남긴 것: Echo 어댑터·`SentimentAnalysisPort`(mova 리뷰 감정 스케줄러·CLI가 lazy import로 씀), `get_intent_classifier`·`get_semantic_mycroft_use_case`(mova 채팅이 씀).
+  `main.py` 불러오기 실측(앱 이미지, 따뜻한 두 번째 실행): 3.6초·최대 RSS 380MB·torch 적재 → 1.4초·129MB·torch 없음.
+
+### 검증(코드 점검 남은 것)
+- 새 테스트를 옛 코드로 돌려 실패 확인(news 6건, 시작 시 torch 1건, mova 주입 2건) → 새 코드 통과. 전체 1194 통과·4 skip(aiosqlite 설치), mypy strict·ruff·import-linter 7계약·env drift 통과.
+
 ## 2026-12-15(밤 2) — 코드 점검: 허브·홈 AI·news·공통
 
 ### 작업 내용

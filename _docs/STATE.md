@@ -24,8 +24,8 @@ Last updated: 2026-12-16
 - Home AI: production retrieval eval after project docs (`PORTFOLIO.md`) were indexed is not re-measured (pre-merge Hit@6 0.623).
 - news: build a gold set from wrong explanations and unneeded articles (SPEC).
 - docs-sync timer: 12-14 run failed (exit 1, cause not checked), 12-15 ran fine.
-- Code audit leftovers (no fix yet, see WORK_LOG_MOVA/MAINPAGE 12-15): news Ollama 4xx treated as bad output, possible duplicate digest mail if the
-  Redis ledger write fails after sending, dead admin routes (nlp sentiment, semantic ask) loading torch at startup, mova prompt fields without fences.
+- Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
+  nickname, past intents) is on `fix/mova-prompt-fence` — held until the chat harnesses confirm LoRA v5 quality does not drop.
 - Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).
   The chart fills days with no row as 0 between the first and last received day. New reporters must send a User-Agent.
 - Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.

@@ -12,6 +12,9 @@
 
 | 상태 | 영역 | 최초 | 증상 | 원인 | 극복·현재 |
 |---|---|---|---|---|---|
+| ✅ | news | 12-15→12-16 | 올라마가 4xx를 주면 그날 아침 메일이 오류 없이 '보낼 기사 없음'으로 끝남, 요약은 글을 실패로 세어 영영 안 함 | 어댑터 셋이 5xx·404만 장애로 보고 나머지 4xx는 '형식 틀린 출력'과 같은 None으로 돌림 | 세 어댑터 모두 4xx·5xx를 장애 예외로(다음 주기 재시도·경고 로그). 4xx 테스트를 어댑터·인터랙터에 · 근거 WORK_LOG_MAINPAGE 12-16 |
+| ✅ | news | 12-15→12-16 | 메일을 보낸 뒤 Redis 기록이 실패하면 다음 주기에 같은 메일을 또 보낼 수 있음 | '보냄' 기록이 발송 뒤에만 있어 잠금(15분)이 풀리면 begin이 다시 열림 | 발송 직전에 `sending`을 먼저 남기고 발송 실패 때만 지움 — 중복 대신 드물게 하루 빠짐을 고름 · 근거 WORK_LOG_MAINPAGE 12-16 |
+| ✅ | 허브 | 12-15→12-16 | 백엔드 시작마다 torch·transformers 적재(3.6초·380MB) | 호출처 0인 관리자 라우터(nlp sentiment)가 Echo 어댑터를 import | 호출처 0 확인 뒤 sentiment·semantic ask 라우터와 딸린 코드 삭제 → 1.4초·129MB, `main` 불러오기에 torch가 없는지 테스트 · 근거 WORK_LOG_MAINPAGE 12-16 |
 | ✅ | 공통 | 12-12→12-16 | 쿠모니지 보안·지표 보고가 4일간 한 건도 안 들어옴("배포 완료"로 기록됨) | api.suvisdev.cloud 앞 Cloudflare가 Python-urllib 기본 User-Agent를 1010으로 막아 403 — 앱까지 안 닿음. 배포 때 401/422만 보고 실제 전송은 확인 안 함 | 쿠모니지 #161 UA 지정, 12-16 DB 수신 확인. 새 보고자는 UA 필수·첫 전송 뒤 DB 행 확인 · 근거 WORK_LOG_MAINPAGE 12-16 |
 | ✅ | 공통 | 12-15 | 운영 백엔드 로그 24시간에 TMDB·KOFIC 키가 든 줄 5개 | 키가 URL 쿼리에 있고 httpx가 INFO로 요청 URL 전체를 찍음 — 백필 하나만 막아 둠(12-15 #443), 예외 traceback에도 URL이 남음 | main.py·어댑터에서 httpx WARNING, HTTP 오류는 `from None`, KOBIS https. 로그·traceback에 키가 없는지 테스트 · 근거 WORK_LOG_MOVA 12-15(밤 5) |
 | ✅ | 공통 | 12-15 | news 저장소 테스트 56건이 CI·로컬 모두에서 돈 적이 없음 | `importorskip("aiosqlite")`인데 CI·앱 이미지 어디에도 aiosqlite가 없어 조용히 skip | backend-ci에 aiosqlite 설치. 새 테스트가 옛 코드에서 실패하는지 확인하다 발견 · 근거 WORK_LOG_MAINPAGE 12-15(밤 2) |

@@ -20,13 +20,11 @@ def test_echo_analyze_returns_sentiment_result_via_port() -> None:
     from ontology.adapter.outbound.resource_adapters.echo_sentiment.echo_sentiment_adapter import (
         EchoSentimentAdapter,
     )
-    from ontology.app.use_cases.sentiment_analysis_interactor import SentimentAnalysisInteractor
 
     adapter_dir = ROOT / "apps" / "ontology" / "runs" / "echo_sentiment" / "adapter"
     port = EchoSentimentAdapter(adapter_dir=adapter_dir)
-    use_case = SentimentAnalysisInteractor(sentiment_port=port)
 
-    result = use_case.analyze("연기도 좋고 스토리도 탄탄했다")
+    result = port.analyze("연기도 좋고 스토리도 탄탄했다")
 
     assert isinstance(result, SentimentResult)
     assert result.label in ("긍정", "부정")

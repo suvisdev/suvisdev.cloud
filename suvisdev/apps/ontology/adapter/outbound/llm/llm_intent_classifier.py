@@ -1,8 +1,7 @@
 """LLM 기반 시맨틱 인텐트 분류기 — IntentClassifierPort 구현체(HubLlmPort 주입: EXAONE 2.4B, 실패 시 Gemini).
 2026-09-27 개명: 구 qwen_intent_classifier/QwenIntentClassifier — 모델은 09-17부터 EXAONE이었다..
 
-semantic_router_interactor(독립 게이트웨이 엔드포인트)와 mova ChatInteractor(실제
-채팅)가 이 분류 로직을 공유한다 — 분류 규칙이 두 군데서 따로 놀지 않도록.
+mova ChatInteractor(실제 채팅)가 쓴다(semantic ask 게이트웨이는 호출처가 없어 12-16 삭제).
 """
 
 from __future__ import annotations
