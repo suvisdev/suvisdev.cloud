@@ -35,6 +35,7 @@ _LEAD_BILLING = 3  # 주연 = 출연 순서 0·1·2
 _LEAD_MIN_VOTES = 100
 _LEAD_MIN_AGE = 20
 _GENDER_CODE = {"female": 1, "male": 2}  # TMDB person gender
+_REFINED_QUERY_MAX = 255  # mova_chats.refined_query 칼럼 길이
 
 logger = logging.getLogger(__name__)
 
@@ -581,7 +582,9 @@ class ChatPgRepository(ChatRepositoryPort):
             user_id=user_id,
             assistant_id=assistant_id,
             raw_message=raw_message,
-            refined_query=refined_query,
+            refined_query=refined_query[
+                :_REFINED_QUERY_MAX
+            ],  # 칼럼 String(255) — 긴 잡담 원문이 500이 되지 않게
             keywords=keywords,
             intent_type=intent_type,
             search_filters=search_filters,

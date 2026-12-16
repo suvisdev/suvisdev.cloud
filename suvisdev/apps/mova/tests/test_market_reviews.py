@@ -517,3 +517,17 @@ class EmbedThenRecomputeTasteTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReviewUpdateSchemaLimitTests(unittest.TestCase):
+    """수정도 등록과 같은 제한 — 없으면 PATCH로 1MB 본문·3.17점이 들어갔다(12-15 점검)."""
+
+    def test_update_rejects_what_create_rejects(self) -> None:
+        from pydantic import ValidationError
+
+        from mova.adapter.inbound.api.schemas.market_reviews_schema import ReviewUpdateSchema
+
+        for bad in ({"body": "가" * 501}, {"rating": 3.17}, {"rating": 0}):
+            with self.assertRaises(ValidationError, msg=str(bad)):
+                ReviewUpdateSchema(**bad)
+        self.assertEqual(ReviewUpdateSchema(rating=3.5, body="좋다").rating, 3.5)

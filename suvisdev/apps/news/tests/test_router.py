@@ -44,18 +44,18 @@ class _Read(NewsReadUseCase):
         self.calls.append(("topics", section))
         return [TopicDto(1, "반도체", "반도체", True, True, "economy")]
 
-    async def list_topic_articles(self, topic_id, *, limit, before):
+    async def list_topic_articles(self, topic_id, *, limit, before, before_id=None):
         if topic_id != 1:
             raise TopicNotFoundError(topic_id)
         return [_ROW]
 
-    async def list_latest(self, *, section, group, limit, before):
+    async def list_latest(self, *, section, group, limit, before, before_id=None):
         self.calls.append(("latest", section, group))
         if group == "bad":
             raise NewsQueryError("없는 묶음")
         return []
 
-    async def search(self, query, *, section, limit, before):
+    async def search(self, query, *, section, limit, before, before_id=None):
         self.calls.append(("search", query, section))
         return [_ROW]
 

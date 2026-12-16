@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy import Select, and_, case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from news.adapter.outbound.orm.news_orm import (
@@ -36,6 +36,26 @@ _CHUNK = 500
 def _chunks[T](items: Sequence[T], size: int = _CHUNK) -> Iterator[Sequence[T]]:
     for i in range(0, len(items), size):
         yield items[i : i + size]
+
+
+_URL_MAX = 1000  # news_articles.canonical_url·link 칼럼 길이
+
+
+def _older_than(
+    stmt: Select[tuple[NewsArticleOrm]], before: datetime | None, before_id: int | None
+) -> Select[tuple[NewsArticleOrm]]:
+    """다음 쪽 조건 — 정렬(sort_at, id 내림차순)과 같은 키로 자른다. 날짜 없는 글은 한 배치가 같은 sort_at이라
+    시각만으로 자르면 쪽 경계의 같은 시각 글이 빠졌다(12-15 점검). before_id가 없으면 예전처럼 시각만 본다."""
+    if before is None:
+        return stmt
+    if before_id is None:
+        return stmt.where(NewsArticleOrm.sort_at < before)
+    return stmt.where(
+        or_(
+            NewsArticleOrm.sort_at < before,
+            and_(NewsArticleOrm.sort_at == before, NewsArticleOrm.id < before_id),
+        )
+    )
 
 
 def _topic_dto(row: NewsTopicOrm) -> TopicDto:
@@ -121,7 +141,10 @@ class NewsPgRepository(NewsRepositoryPort):
     async def save_articles(self, items: Sequence[FetchedArticle]) -> list[StoredArticle]:
         unique: dict[str, FetchedArticle] = {}
         for item in items:
-            unique.setdefault(canonical_url(item.url), item)
+            url = canonical_url(item.url)
+            # 칼럼이 String(1000) — 더 긴 주소 하나가 flush를 깨면 그 주기 저장이 통째로 롤백됐다(12-15 점검)
+            if len(url) <= _URL_MAX and len(item.link or "") <= _URL_MAX:
+                unique.setdefault(url, item)
         urls = list(unique)
 
         existing: dict[str, NewsArticleOrm] = {}
@@ -234,28 +257,32 @@ class NewsPgRepository(NewsRepositoryPort):
         await self._session.commit()
 
     async def list_topic_articles(
-        self, topic_id: int, *, limit: int, before: datetime | None
+        self, topic_id: int, *, limit: int, before: datetime | None, before_id: int | None = None
     ) -> list[ArticleDto]:
         stmt = (
             select(NewsArticleOrm)
             .join(NewsTopicArticleOrm, NewsTopicArticleOrm.article_id == NewsArticleOrm.id)
             .where(NewsTopicArticleOrm.topic_id == topic_id)
         )
-        if before is not None:
-            stmt = stmt.where(NewsArticleOrm.sort_at < before)
+        stmt = _older_than(stmt, before, before_id)
         stmt = stmt.order_by(NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc()).limit(limit)
         return await self._with_badges(list((await self._session.execute(stmt)).scalars()))
 
     async def list_latest(
-        self, *, section: str, group: str | None, limit: int, before: datetime | None
+        self,
+        *,
+        section: str,
+        group: str | None,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         stmt = select(NewsArticleOrm).where(
             NewsArticleOrm.origin == "feed", NewsArticleOrm.section == section
         )
         if group is not None:
             stmt = stmt.where(NewsArticleOrm.feed_group == group)
-        if before is not None:
-            stmt = stmt.where(NewsArticleOrm.sort_at < before)
+        stmt = _older_than(stmt, before, before_id)
         stmt = stmt.order_by(NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc()).limit(limit)
         return await self._with_badges(list((await self._session.execute(stmt)).scalars()))
 
@@ -271,10 +298,19 @@ class NewsPgRepository(NewsRepositoryPort):
             )
             .order_by(NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc())
         )
-        return await self._with_badges(list((await self._session.execute(stmt)).scalars()))
+        out = await self._with_badges(list((await self._session.execute(stmt)).scalars()))
+        # 읽기 트랜잭션을 닫는다 — 이어지는 분류·풀이가 몇 분 걸려도 잠금을 쥔 채 있지 않게(pending_summaries와 같은 이유)
+        await self._session.commit()
+        return out
 
     async def search_articles(
-        self, tokens: Sequence[str], *, section: str, limit: int, before: datetime | None
+        self,
+        tokens: Sequence[str],
+        *,
+        section: str,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         stmt = select(NewsArticleOrm).where(NewsArticleOrm.section == section)
         for tok in tokens:
@@ -288,8 +324,7 @@ class NewsPgRepository(NewsRepositoryPort):
                     func.lower(NewsArticleOrm.summary_ko).contains(needle, autoescape=True),
                 )
             )
-        if before is not None:
-            stmt = stmt.where(NewsArticleOrm.sort_at < before)
+        stmt = _older_than(stmt, before, before_id)
         stmt = stmt.order_by(NewsArticleOrm.sort_at.desc(), NewsArticleOrm.id.desc()).limit(limit)
         return await self._with_badges(list((await self._session.execute(stmt)).scalars()))
 

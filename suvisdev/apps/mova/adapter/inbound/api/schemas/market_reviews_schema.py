@@ -51,8 +51,9 @@ class ReviewSchema(BaseModel):
 
 
 class ReviewUpdateSchema(BaseModel):
-    rating: float | None = None
-    body: str | None = None
+    # 등록(ReviewCreateSchema)과 같은 제한 — 없으면 수정으로 1MB 본문·3.17점이 들어갔다.
+    rating: float | None = Field(default=None, ge=0.5, le=5.0, multiple_of=0.5)
+    body: str | None = Field(default=None, max_length=500)
 
 
 class ReviewWithUserSchema(BaseModel):

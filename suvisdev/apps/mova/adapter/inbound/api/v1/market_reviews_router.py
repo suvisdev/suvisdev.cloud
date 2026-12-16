@@ -226,8 +226,12 @@ async def update_review(
 @market_reviews_router.delete("/{review_id}", status_code=200)
 async def delete_review(
     review_id: int,
+    background_tasks: BackgroundTasks,
     principal: UserPrincipal = Depends(require_user),
     use_case: ReviewsUseCase = Depends(get_reviews_use_case),
+    taste_recompute: UserTasteVectorRecomputeInteractor = Depends(
+        get_user_taste_vector_recompute_use_case
+    ),
 ) -> dict[str, str]:
     """리뷰 삭제 — 작성자 본인 또는 관리자만 가능(IDOR 방지)."""
     existing = await use_case.get_by_id(review_id)
@@ -236,6 +240,8 @@ async def delete_review(
     if existing.user_id != principal.user_id and principal.role != "admin":
         raise HTTPException(status_code=403, detail="본인 리뷰만 삭제할 수 있습니다.")
     await use_case.delete_review(review_id)
+    # 지운 리뷰가 취향 벡터에 남지 않게 다시 계산한다(마지막 리뷰였으면 비운다) — 야간 백필은 리뷰가 남은 사용자만 돈다.
+    background_tasks.add_task(taste_recompute.recompute_for_user, existing.user_id)
     return {"status": "deleted"}
 
 

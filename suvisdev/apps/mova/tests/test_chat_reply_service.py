@@ -82,6 +82,21 @@ class ParseGeminiReplyTests(unittest.TestCase):
         self.assertEqual(recs[0].movie_id, 147)
         self.assertEqual(recs[0].title, "기생충")
 
+    def test_model_poster_url_is_not_trusted(self) -> None:
+        """모델이 준 포스터 주소는 버린다 — enrich_from_db가 그 값을 movies에 저장했다(12-15 점검)."""
+        raw = (
+            '{"intro": "추천", "picks": [{"movie_id": 147, "title": "기생충", '
+            '"hook": "명작", "poster": "https://evil.example/x.jpg"}]}'
+        )
+        _, recs = self.svc.parse_gemini_reply(raw)
+        self.assertEqual(recs[0].poster, "")
+
+    def test_non_object_json_is_treated_as_malformed(self) -> None:
+        """배열 JSON은 형식 오류 — AttributeError로 500이 나고 폴백도 못 잡았다."""
+        intro, recs = self.svc.parse_gemini_reply("[1, 2, 3]")
+        self.assertEqual(recs, [])
+        self.assertTrue(intro)
+
     def test_pick_missing_movie_id_is_dropped_not_crashed(self) -> None:
         """movie_id 없는 pick 하나가 섞여 있어도 전체 응답이 죽지 않고,
         나머지 유효한 pick은 살아남는다(2026-08-04 도미노 실패와 같은 원칙 —
@@ -166,6 +181,36 @@ class EnrichFromDbTests(unittest.IsolatedAsyncioTestCase):
         repo.find_by_id.assert_awaited_once_with(147)
         repo.find_by_title.assert_not_awaited()
         repo.get_by_slug.assert_not_awaited()
+
+    async def test_tmdb_poster_of_another_title_is_not_saved(self) -> None:
+        """포스터 없는 영화에 TMDB 제목 검색 첫 결과(다른 영화)의 포스터를 movies에 저장하던 문제(12-15 점검)."""
+        movie = _movie(id=147, slug="tmdb-1", title="기생충", poster_url="")
+        repo = AsyncMock()
+        repo.find_by_id.return_value = movie
+        factory, _ = _mock_factory(repo)
+        tmdb = MagicMock()
+        tmdb.search_movies = AsyncMock(
+            return_value=[
+                {"title": "기생충 2", "release_date": "2030-01-01", "poster_path": "/x.jpg"}
+            ]
+        )
+        tmdb.poster_url.side_effect = lambda path: f"https://image.example{path}"
+        rec = MovaChatRecommendationSchema(id="x", movie_id=147, title="기생충", hook="명작")
+
+        with (
+            patch(
+                "mova.adapter.outbound.llm.chat_reply.get_mova_session_factory",
+                return_value=factory,
+            ),
+            patch("mova.adapter.outbound.llm.chat_reply.MoviesPgRepository", return_value=repo),
+            patch("mova.adapter.outbound.llm.chat_reply.get_keymaker") as keymaker,
+            patch("mova.adapter.outbound.llm.chat_reply.TmdbAdapter", return_value=tmdb),
+        ):
+            keymaker.return_value.tmdb_api_key = "k"
+            enriched = await ChatReplyService().enrich_from_db([rec])
+
+        self.assertEqual(enriched[0].poster, "")
+        repo.upsert_movie.assert_not_awaited()
 
     async def test_movie_id_not_in_db_is_dropped_with_warning(self) -> None:
         """Gemini가 카탈로그에 없는(또는 존재하지 않는) movie_id를 반환하면

@@ -61,12 +61,18 @@ class NewsRepositoryPort(ABC):
 
     @abstractmethod
     async def list_topic_articles(
-        self, topic_id: int, *, limit: int, before: datetime | None
+        self, topic_id: int, *, limit: int, before: datetime | None, before_id: int | None = None
     ) -> list[ArticleDto]: ...
 
     @abstractmethod
     async def list_latest(
-        self, *, section: str, group: str | None, limit: int, before: datetime | None
+        self,
+        *,
+        section: str,
+        group: str | None,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         """RSS 로 모은 기사(origin=feed) 최신순. group 이 있으면 그 묶음만."""
 
@@ -98,6 +104,12 @@ class NewsRepositoryPort(ABC):
 
     @abstractmethod
     async def search_articles(
-        self, tokens: Sequence[str], *, section: str, limit: int, before: datetime | None
+        self,
+        tokens: Sequence[str],
+        *,
+        section: str,
+        limit: int,
+        before: datetime | None,
+        before_id: int | None = None,
     ) -> list[ArticleDto]:
         """모아 둔 기사에서 제목·요약에 단어가 모두 들어간 것 최신순 (대소문자 무시)."""

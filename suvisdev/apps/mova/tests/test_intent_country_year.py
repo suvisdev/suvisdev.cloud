@@ -37,6 +37,30 @@ class GuessCountriesTests(unittest.TestCase):
     def test_no_country_mentioned(self) -> None:
         self.assertEqual(_guess_countries("재밌는 액션 영화"), [])
 
+    def test_country_name_inside_another_word_is_not_a_country(self) -> None:
+        """그냥 포함 여부로 보면 "대만족"이 대만, "인도네시아"·"인도하는"이 인도가 됐다(12-15 점검)."""
+        for text in (
+            "가족 모두 대만족할 코미디",
+            "인도네시아 공포영화",
+            "길을 인도하는 감동 영화",
+            "중국집 배경",
+        ):
+            self.assertEqual(_guess_countries(text), [], text)
+        self.assertEqual(_guess_countries("ukulele 나오는 영화"), [])
+
+    def test_country_with_particle_or_attached_word(self) -> None:
+        cases = {
+            "대만영화 추천": ["TW"],
+            "인도 영화": ["IN"],
+            "한국영화": ["KR"],
+            "프랑스의 로맨스": ["FR"],
+            "미국산 액션": ["US"],
+            "헐리우드식 블록버스터": ["US"],
+            "uk 드라마": ["GB"],
+        }
+        for text, want in cases.items():
+            self.assertEqual(_guess_countries(text), want, text)
+
 
 class GuessYearRangeTests(unittest.TestCase):
     def test_four_digit_decade(self) -> None:
