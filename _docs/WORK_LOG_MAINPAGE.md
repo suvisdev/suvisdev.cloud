@@ -28,6 +28,27 @@
 
 ---
 
+## 2026-12-16(밤) — Sentry 자동 수리 워크플로(ADR-0056)
+
+### 작업 내용
+- 사용자 요청 문서대로 `.github/workflows/sentry-autofix.yml`(workflow_dispatch만, inputs issue_id·service·title·analysis). 세 잡:
+  - **fix**(contents: read): 입력 검사(issue_id 숫자·service 형식·길이·main) → 자료는 작업 폴더 파일(`.autofix_input.md`)로만 건넴(with·env는 로그에 찍혀서)
+    → 저장소 `.claude`·`.mcp.json` 치움 + `--setting-sources user`(훅 스크립트 실행 방지) → Claude Code(구독 토큰, Sonnet 5.5, 30턴,
+    `--permission-mode default`, 도구는 Read·Glob·Grep·Edit만, Bash 없음, `--json-schema`로 fixed·reason_code) → ruff로 형식(출력 버림)
+    → 결과 검사: 위험 경로(-z 경로)·바이너리·5파일·200줄·개인정보/비밀(이메일·토큰·전화·주민번호, 파일 이름 포함) → 패치를 해시로 확정.
+  - **verify**(contents: read): 같은 커밋에 같은 해시 패치를 얹고, 작업 폴더만 붙인 컨테이너에서 backend-ci와 같은 검사(러너 이벤트 파일·임시 폴더 안 보임).
+  - **pr**(contents·pull-requests: write): 해시 확인, 열린 PR·원격 브랜치가 있으면 멈춤, 초안 PR(본문은 링크·바꾼 파일·시험 파일·시험 요약 한 줄 등 고정 정보만).
+  - 고치지 않으면 공개 요약에 정해진 분류(reason_code)만.
+- 요청과 다르게 한 것(보안, Codex): Claude가 시험을 직접 돌리지 않음(구독 토큰 곁에서 생성 코드 실행 방지), PR 본문·요약에 Claude 설명 글을 싣지 않음(공개 저장소).
+- `.github/CODEOWNERS`(`* @suvisdev`). 훈련 오류 이름을 `UpstreamPayloadError`·실제 버그 같은 메시지로(사용자: drill·훈련·test 없이).
+
+### 검증
+- actionlint(shellcheck 포함) 통과. 입력 검사(`1;rm -rf /`·`$(id)`·201자·dev ref 거부), 프롬프트 단계에 `$(touch …)`·백틱·`EOF` 줄 → 실행·깨짐 없음, 자료가 출력(with)에 안 실림.
+- 결과 검사 21가지를 컨테이너에서 확인(fixed=false·결과 없음·위험 경로·한글/줄바꿈 경로·6파일·201줄·바이너리·실제 이메일·토큰·전화·주민번호·파일 이름 속 값·`++` 줄 → 막힘, 가짜 이메일·날짜 → 통과).
+  pr 잡: 패치 해시가 다르면 멈춤, 본문 고정 정보 확인.
+- Codex 14회차 통과(13회 지적 모두 반영). 남긴 것(rare): 푸시 뒤 PR 만들기가 실패하면 원격 브랜치가 남아 같은 이슈 재실행이 멈춤 — 브랜치를 지우고 다시 실행.
+- 실제 Actions 실행(구독 토큰 필요)은 아직.
+
 ## 2026-12-16(저녁 2) — 보류 PR 운영 반영·Sentry 훈련 오류
 
 ### 작업 내용
