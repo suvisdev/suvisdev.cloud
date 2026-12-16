@@ -12,6 +12,7 @@
 
 | 상태 | 영역 | 최초 | 증상 | 원인 | 극복·현재 |
 |---|---|---|---|---|---|
+| ✅ | 공통 | 12-12→12-16 | 쿠모니지 보안·지표 보고가 4일간 한 건도 안 들어옴("배포 완료"로 기록됨) | api.suvisdev.cloud 앞 Cloudflare가 Python-urllib 기본 User-Agent를 1010으로 막아 403 — 앱까지 안 닿음. 배포 때 401/422만 보고 실제 전송은 확인 안 함 | 쿠모니지 #161 UA 지정, 12-16 DB 수신 확인. 새 보고자는 UA 필수·첫 전송 뒤 DB 행 확인 · 근거 WORK_LOG_MAINPAGE 12-16 |
 | ✅ | 공통 | 12-15 | 운영 백엔드 로그 24시간에 TMDB·KOFIC 키가 든 줄 5개 | 키가 URL 쿼리에 있고 httpx가 INFO로 요청 URL 전체를 찍음 — 백필 하나만 막아 둠(12-15 #443), 예외 traceback에도 URL이 남음 | main.py·어댑터에서 httpx WARNING, HTTP 오류는 `from None`, KOBIS https. 로그·traceback에 키가 없는지 테스트 · 근거 WORK_LOG_MOVA 12-15(밤 5) |
 | ✅ | 공통 | 12-15 | news 저장소 테스트 56건이 CI·로컬 모두에서 돈 적이 없음 | `importorskip("aiosqlite")`인데 CI·앱 이미지 어디에도 aiosqlite가 없어 조용히 skip | backend-ci에 aiosqlite 설치. 새 테스트가 옛 코드에서 실패하는지 확인하다 발견 · 근거 WORK_LOG_MAINPAGE 12-15(밤 2) |
 | ✅ | mova | 12-15 | "가족 모두 대만족할 코미디"가 대만 영화 조건으로, "인도네시아"가 인도로 | 나라 이름을 그냥 포함 여부로 찾음 — 결정론 코드 버그 | 낱말 첫머리 + 뒤가 조사·"영화" 같은 말일 때만 나라로 · 근거 WORK_LOG_MOVA 12-15(밤 5) |
