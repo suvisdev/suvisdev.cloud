@@ -8,6 +8,18 @@
 
 **항목 템플릿**:
 ```
+## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
+
+### 작업 내용
+- 사용자가 main 규칙 "main 보호"를 켰다(PR·승인 1·코드 담당 리뷰·마지막 푸시 승인, 관리자 예외). #459는 마지막 커밋을 Claude가
+  사용자 계정으로 푸시해 사용자 승인이 세지지 않아 `--admin`으로 머지했다.
+- 사용자 결정(b): 규칙은 그대로 두고 Claude PR은 `gh pr merge <n> --merge --admin --match-head-commit <SHA>`. CLAUDE.md §6과 관문 안내 문구를 맞춤.
+  봇(autofix) PR은 사용자가 승인·머지한다.
+- BFF_SHARED_SECRET을 `.env`·Vercel에 넣고 백엔드 재시작(deploy.sh는 Secret만 갱신하고 파드를 다시 띄우지 않아 `rollout restart`가 필요했다).
+
+### 검증
+- 운영 파드에서 `client_ip`: 맞는 비밀값만 전달 IP를 쓰고, 틀리거나 없으면 Cloudflare IP(확인).
+
 ## YYYY-MM-DD
 
 ### 작업 내용
