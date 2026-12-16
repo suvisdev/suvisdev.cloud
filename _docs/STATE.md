@@ -17,7 +17,7 @@ Last updated: 2026-12-16
 
 ## Open work (Claude)
 - Sentry (backend errors only, PII stripped): on once `SENTRY_DSN` is in `.env` and the backend is redeployed. Test message sent 12-16
-  (event `23708d54…`) — user confirms it in Sentry Issues. `SENTRY_RELEASE` comes from `deploy.sh` (git short hash).
+  (event `23708d54…`) — user confirms it in Sentry Issues. `SENTRY_RELEASE` is baked into the image (Dockerfile `ARG GIT_SHA`, `deploy.sh --build`).
 - mova: re-measure mood P@8 and latency with the reranker on (#395, merged 12-15). Known chat failures outside RAG scope: "인셉션 봤어 4점" read as a question,
   the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
 - mova: new movies arrive with `origin_country` NULL — decide whether the nightly backfill should fill it.

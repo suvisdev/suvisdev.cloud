@@ -80,7 +80,9 @@ if [ -f "$ENV_DIR/.env.auth" ]; then
 fi
 
 if [ "$BUILD" = 1 ]; then
-  docker build -t suvisdev-app:latest ../suvisdev
+  # GIT_SHA → 이미지의 SENTRY_RELEASE(Dockerfile). git이 실패하면 빈 값 — 빌드·앱은 release 없이 정상
+  docker build --build-arg GIT_SHA="$(git -C .. rev-parse --short HEAD 2>/dev/null || true)" \
+    -t suvisdev-app:latest ../suvisdev
   # k3s는 도커와 이미지 저장소를 공유하지 않는다(containerd) — 빌드 후 import 필수
   docker save suvisdev-app:latest | sudo k3s ctr images import -
 

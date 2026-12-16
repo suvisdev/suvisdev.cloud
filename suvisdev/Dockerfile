@@ -23,5 +23,10 @@ RUN sed -e 's#whl/cu126#whl/cpu#' -e 's/+cu126/+cpu/' requirements.txt > /tmp/re
 # 5. 내 컴퓨터의 suvisdev 폴더 안 소스코드를 도커 컴퓨터로 전부 복사합니다.
 COPY . .
 
+# 5-1. Sentry release = 이 이미지를 빌드한 git 짧은 해시(deploy.sh가 --build-arg GIT_SHA로 넘김). 없으면 빈 값 → release 없이 보낸다.
+#      소스 복사 뒤에 둬서 해시가 바뀌어도 위 라이브러리 설치 층은 캐시를 그대로 쓴다.
+ARG GIT_SHA=""
+ENV SENTRY_RELEASE=${GIT_SHA}
+
 # 6. 도커가 실행될 때 FastAPI를 8000포트로 실행합니다.
 CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
