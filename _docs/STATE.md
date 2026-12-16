@@ -6,14 +6,14 @@ Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)
 Last updated: 2026-12-16
 
 ## Waiting on the user
-- **PRs held for prerequisites**, merge order #398 → #409 → #434 (each re-points `down_revision` to the head left by the previous one):
-  #398 query traces — merged; run its migration `20261209_0001` (head after it) in the backend pod and reinstall `nightly-backfill.service`
-  (8 steps, TimeoutStartSec 8h). Then point #409's `down_revision` at `20261209_0001`. #409 glossary (migration, reinstall backfill unit) and #434 visitor tracking (migration +
-  `BFF_SHARED_SECRET` in `.env` and Vercel) still point to `20261212_0001` and are 38+ commits behind — sync after #398 merges.
+- **PRs held for prerequisites**: #398 query traces merged and migrated 12-16 (head `20261209_0001`, backfill unit reinstalled).
+  Next #409 glossary (migration, reinstall backfill unit) then #434 visitor tracking (migration + `BFF_SHARED_SECRET` in `.env` and Vercel) —
+  both still point to `20261212_0001`; sync each and re-point `down_revision` to the head left by the previous one.
 - news gold set (`feat/news-gold-set`, not committed): 42 rows of titles/summaries/links — OK to keep in the public repo? Label 6 `needs_review` rows
   and the "알비서" pair (new product = tech or industry?).
-- mova `origin_country`: only 1 new movie lacks it (6158, box-office path stores JSON `null` from TMDB search; backfill query misses JSON null).
-  Fix at the source (fetch details on that path / `none_as_null`) or widen the backfill query?
+- mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
+  `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
+  gone from TMDB (404) and would mark it failed every night.
 - Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
 - mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
 - Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
