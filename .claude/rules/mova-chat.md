@@ -210,8 +210,8 @@ cd suvisdev && python -m pytest apps/mova/tests -m "not gpu and not ollama" -q
   → 상영 중 판정+지역명 기반 근처 영화관+예매 경로 안내).
 - **분류는 1차 분류기 확장으로 한다**(2단 분류안 폐기, 사용자 결정) — Hub
   `IntentClassifierPort` destination을 5종(recommend/evaluate/booking/
-  general/crud)으로 확장. 소비자가 mova뿐임을 실측 확인했고, 확장 시
-  ontology `semantic_router_interactor.py` 분기를 반드시 함께 갱신한다.
+  general/crud)으로 확장. 소비자는 mova뿐이다(semantic ask 게이트웨이
+  `semantic_router_interactor.py`는 호출처가 없어 12-16 삭제).
 - **외부 리뷰는 TMDB 공식 API만** — 왓챠피디아 등 크롤링 금지(약관 명시
   금지·DB권 판례 리스크로 제외 확정). booking 시간표(Phase 2)는 진행하되
   체인 약관 실확인·단건 조회·딥링크 폴백 선행 조건을 지킬 것.

@@ -110,7 +110,8 @@ class OllamaArticleExplainer(ArticleExplainerPort):
                 res = await client.post(f"{self._base_url}/api/chat", json=body)
         except httpx.HTTPError as e:
             raise ClassifierUnavailableError(f"{type(e).__name__}: {e}") from e
-        if res.status_code >= 500 or res.status_code == 404:
+        # 4xx도 장애 — 형식 틀린 출력({})과 구분한다
+        if res.status_code >= 400:
             raise ClassifierUnavailableError(f"HTTP {res.status_code}")
         try:
             parsed = json.loads(res.json()["message"]["content"])
