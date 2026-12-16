@@ -31,7 +31,7 @@
 ## 2026-12-16(저녁) — 방문자 추적 #434 main 맞춤(#409 다음 머지용)
 
 ### 작업 내용
-- #409(용어 사전) 바로 뒤에 머지할 수 있게 `feat/visitor-events`에 origin/main(56커밋)을 합침. 머지·운영 반영은 안 함(사용자 선행 대기).
+- #409(용어 사전) 바로 뒤에 머지할 수 있게 `feat/visitor-events`에 origin/main(56커밋, 뒤이어 2커밋 더)을 합침. 머지·운영 반영은 안 함(사용자 선행 대기).
 
 ### 수정/구현
 - 충돌 2곳: `suvisdev/main.py` import(main의 `shared.health`와 이 PR의 `BodySizeLimitMiddleware` 둘 다 유지), `_docs/STATE.md`(main 판 + #434 줄을 머지 뒤 상태로).
@@ -39,6 +39,48 @@
 
 ### 오류·막힌 점
 - 이 PR만 먼저 머지하면 `20261210_0001`이 main에 없어 `alembic upgrade head`가 실패한다 — 반드시 #409 다음. CI는 alembic을 돌리지 않아 이 문제를 못 잡는다.
+- Codex 1·2회차가 같은 지적(부모가 main에 없음 — 의도한 순서). 마이그레이션 docstring에 "#409 머지 뒤에만 머지"를 적고 3회차 승인.
+- 검증: 백엔드 1246 통과·ruff·import-linter·tsc·eslint 0. 임시 Postgres에 #409 파일(부모 `20261209_0001`로 고친 사본)을 함께 넣고 upgrade head/downgrade -1/upgrade head, 머리 하나 확인.
+
+## 2026-12-16(오후 3) — news 아침 메일 정답셋·평가(SPEC news)
+
+### 작업 내용
+- SPEC news "틀린 풀이·불필요한 기사를 정답셋으로 모아 평가". 먼저 이미 있는 신호를 찾음 → **저장된 신호가 없다**:
+  메일 분류 결과(label·focus·value)와 풀이는 DB·Redis에 남지 않고(메일로만 나감), 어드민·사용자 의견 기능도 없다.
+  `news_verdicts`는 국내 기사 AI 배지 판정(rules 층만, 198,553건)이라 메일과 무관. 로그는 `아침 메일 | sent · 후보 · 기술 · 보냄` 건수뿐.
+  남은 근거는 작업 일지에 적힌 사례(11-13 korea_global 오판 2건, 11-16 강수 기사 일반론 단점, 11-06 이름 음역·내용 없는 글 지어내기)와
+  운영 DB `title_ko`에 남은 음역('Kimi'→"김미", 836번).
+- 그래서 운영 분류기를 실제 메일 후보에 돌려 오류를 캐냄: 12-14·12-15 메일 후보 254건(운영 DB 읽기만) → 126건을 메일 대상으로 고름.
+  그중 AI와 무관한 글(1994년 VR 회고, GTA 로딩 최적화, bcachefs, Rust UI 툴킷, sqlite-utils 등)이 tech로 들어감, 사업 수주·국내 협약·지역 실증센터가
+  bigtech·korea_global(비교 없음)로 들어감. 같은 소식이 날마다 다르게 판정되는 쌍도 보임(제논 수주 209599 bigtech ↔ 207478 none, '모두의 AI' 200877 korea_global ↔ 206326 none, 알비서 201828 tech ↔ 197290 industry).
+
+### 수정/구현
+- `suvisdev/apps/news/_docs/digest_gold.jsonl` 42줄 — 한 줄에 모델 입력(제목·한국어 요약·출처·주소)과 기대값·이유·근거·`needs_review`. DB 없이 돈다.
+  본문은 담지 않음(화면에 이미 나가는 제목·요약·링크만, 한국어 요약이 없는 글만 RSS 요약 400자).
+  - classify unneeded 24(검토 필요 4): 지금 잘못 보내는 것 14 + 지금 맞게 빼는 것 6 + 검토 4(경영진 전망·공공 서비스·기업 제품 강화·해외 협력의 label).
+  - classify ok 12(검토 필요 2): 지금 맞게 보내는 연구소·모델 공개·논문·bigtech 사례 10 + 빠졌을 수 있는 글 2(안전성 연구 other, 에이전트 제품 industry).
+  - explain wrong_explanation 3(강수 일반론 단점, 김미 음역, LLM Voice 지어내기) · explain ok 3(이름·핵심 수치가 남는지).
+- `suvisdev/scripts/eval_news_gold.py`: 운영 어댑터(`OllamaArticleClassifier`·`OllamaArticleExplainer`·`HttpArticlePageReader`)를 그대로 불러
+  분류는 운영과 같은 규칙(label tech 또는 focus bigtech·korea_global)으로 보낼지, 풀이는 `must`가 다 있고 `must_not`이 없는지 본다. 풀이가 비면(형식 실패) 틀림.
+  needs_review 줄은 기본 제외(`--include-review`), `--task`, `--no-page`, `--json`.
+
+### 데이터 — 기준선(노트북 7.8B, 원문 받기 켬, needs_review 제외 36건, 3회)
+| 항목 | 1회 | 2회 | 3회 |
+|---|---|---|---|
+| classify ok(보내야 함) | 10/10 | 10/10 | 10/10 |
+| classify unneeded(빼야 함) | 7/20 | 8/20 | 8/20 |
+| explain ok | 2/3 | 2/3 | 2/3 |
+| explain wrong_explanation | 2/3 | 2/3 | 0/3 |
+- 한 번 도는 데 50~95초. 분류도 temperature 0인데 199429 한 건이 korea_global↔none으로 흔들림. 풀이는 temperature 0.2라 회마다 다름.
+- 풀이 실패 모양: '김미'는 풀이기가 한국어 제목만 받아 매번 틀림(고칠 곳은 제목 번역). 원문을 읽은 글에서 풀이가 통째로 빈 경우가 3회 중 3번(42184 2회, 804 1회) — 모델 JSON이 깨진 것으로 보이며(원인은 아직 확인 안 함) 운영에선 그 기사가 풀이 없이 나간다. 강수 기사는 1회 '개인정보'가 다시 나옴.
+- 11-13 사례: LGU+ 해외 공급망(37621)은 지금 맞게 뺌, 검증원-오스트리아(37643)는 여전히 korea_global(검토 필요로 둠).
+
+### 오류·막힌 점
+- 실험 큐에 docker 작업은 메모리 관문이 막아(큐가 컨테이너 메모리를 못 셈) `uv run --with httpx --with beautifulsoup4 --with feedparser`로 바꿔 큐(`--res gpu`, 상한 512M)로 돌림.
+- 고치는 건 이번 범위 밖(SPEC: 먼저 정답셋·평가). 규칙(§2)대로 코드 가드가 아니라 지시문·학습 데이터로 고친 뒤 이 평가로 잰다.
+
+### 산출물
+- 브랜치 `feat/news-gold-set`(커밋 전, 메인 세션이 리뷰·PR).
 
 ## 2026-12-16(오후 2) — 홈 AI 운영 재측정·news 정답셋·PR 정리
 
