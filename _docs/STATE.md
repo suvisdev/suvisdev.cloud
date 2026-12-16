@@ -10,7 +10,7 @@ Last updated: 2026-12-16
   (head `20261208_0001`, migrated 12-16 15:42). `BFF_SHARED_SECRET` is still empty in `.env` — set the same value in `.env` and Vercel
   (until then visitor events are accepted without the BFF check, as before).
 - Sentry drill (temporary): `SENTRY_DRILL_TOKEN` + header `X-Sentry-Drill` make `POST /portfolio/chat`, `POST /mova/chat`,
-  `GET /mova/rankings/hot` raise `SentryDrillError` (500). User checks Sentry Issues for 3 events (`service` home-ai/mova), then remove
+  `GET /mova/rankings/hot` raise `UpstreamPayloadError` (500). User checks Sentry Issues for 3 events (`service` home-ai/mova), then remove
   `shared/sentry_drill.py`, the two `main.py` lines and the env var.
 - news gold set (`suvisdev/apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`, public is fine — no secrets): label the 6 `needs_review`
   rows (37643, 197289, 200877, 209600 drop?; 201491, 202045 send?) and the "알비서" pair (new product = tech or industry?).
@@ -24,6 +24,9 @@ Last updated: 2026-12-16
 - Open questions with no owner yet: rate-limit counts Vercel IPs (fix method), offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
+- Sentry autofix (ADR-0056, `.github/workflows/sentry-autofix.yml`): user adds Secret `CLAUDE_CODE_OAUTH_TOKEN`, turns on main protection
+  (ruleset: PR + code-owner review, admin bypass) and "Allow GitHub Actions to create PRs", then a test run with a fake issue_id.
+  The drill error is now `UpstreamPayloadError` (token-gated, `shared/sentry_drill.py`) for the end-to-end test.
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.637, ~0.43 s/question; harnesses 36/36, 18/20.
   4 mood cells (m01, s12, s17 ×2) are unjudged and counted as not relevant — judge them. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.

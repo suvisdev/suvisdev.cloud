@@ -26,8 +26,8 @@ DRILL_TARGETS = frozenset(
 _HEADER = b"x-sentry-drill"
 
 
-class SentryDrillError(RuntimeError):
-    """훈련용으로 일부러 낸 오류 — Sentry Issues에서 이 이름으로 찾는다."""
+class UpstreamPayloadError(RuntimeError):
+    """훈련용으로 일부러 낸 오류. 자동 수리 시험에 쓰려고 이름·메시지는 실제 버그처럼 둔다(12-16 사용자)."""
 
 
 class SentryDrillMiddleware(BaseHTTPMiddleware):
@@ -37,7 +37,9 @@ class SentryDrillMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         if (request.method, request.url.path) in DRILL_TARGETS and self._is_drill(request):
-            raise SentryDrillError(f"sentry drill {request.method} {request.url.path}")
+            raise UpstreamPayloadError(
+                f"unexpected upstream payload for {request.method} {request.url.path}: missing key 'items'"
+            )
         return await call_next(request)
 
     def _is_drill(self, request: Request) -> bool:

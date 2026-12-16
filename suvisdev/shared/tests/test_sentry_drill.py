@@ -50,7 +50,7 @@ def test_drill_raises_real_500_that_reaches_sentry(
     assert [t for t, _ in items] == ["event"]
     event = json.loads(items[0][1])
     assert event["tags"]["service"] == service
-    assert "SentryDrillError" in json.dumps(event["exception"])
+    assert "UpstreamPayloadError" in json.dumps(event["exception"])
     assert _TOKEN not in items[0][1].decode()  # 훈련 토큰은 Sentry로 가지 않는다
 
 
