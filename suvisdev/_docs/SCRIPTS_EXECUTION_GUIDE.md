@@ -32,6 +32,15 @@ docker compose exec -T backend \
 | `backfill_movie_embeddings_cli.py --limit 950` | 1 | `~/backfill_embeddings.log` |
 | `backfill_review_embeddings_cli.py` | 2 | `~/backfill_review_embeddings.log` |
 | `backfill_taste_vectors_cli.py` | 3 | `~/backfill_taste_vectors.log` |
+| `collect_glossary_candidates_cli.py` | 4 | `~/collect_glossary_candidates.log` |
+
+- **용어 사전 후보 수집(2026-12-10, ADR-0049)**: 최근 2일 채팅 발화에서 모르는 말을 찾아 공개 자료 근거와 함께
+  `mova_glossary_candidates`에 넣는다. 사전에는 어드민(`/admin/glossary`)이 승인한 것만 들어간다.
+  자료 파일 둘이 노트북 `suvisdev/datasets/mova_glossary/`(git 무시, 파드에 마운트)에 있어야 하고 없으면 그 단계만 실패한다.
+  만드는 스크립트는 저장소 밖 `~/data/mova_glossary/`(원자료가 200MB라 저장소에 두지 않는다):
+  `words.txt` — `raw/`에서 `uv run --no-project --with pyarrow python ../build_words.py ../words.txt`(우리말샘에서 속어·줄임말을 뺀 58만 낱말),
+  `sources.jsonl` — `python3 build_sources.py sources.jsonl`(우리말샘·위키낱말사전·위키백과·최신 유행어 6,259줄). 만든 뒤 그 폴더로 복사한다.
+  자료에 없는 말은 풀이 사이트 한 곳에 1초 간격으로 묻는다(`--no-web`으로 끔, 한 번에 최대 `--limit` 50개).
 
 - movies와 reviews 백필은 **차례로** 돈다 — 같은 Gemini 무료 티어
   쿼터(임베딩 하루 1000건, 프로젝트 단위)를 공유하기 때문.
