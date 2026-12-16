@@ -13,11 +13,11 @@ from ontology.app.ports.output.page_fetcher_port import PageFetcherPort
 _KST = timezone(timedelta(hours=9))
 
 _BOXOFFICE_URL = (
-    "http://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
+    "https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/"
     "searchDailyBoxOfficeList.json?key={key}&targetDt={target_dt}"
 )
 _MOVIE_DETAIL_URL = (
-    "http://kobis.or.kr/kobisopenapi/webservice/rest/movie/"
+    "https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/"
     "searchMovieInfo.json?key={key}&movieCd={movie_cd}"
 )
 

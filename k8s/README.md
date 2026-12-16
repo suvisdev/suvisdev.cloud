@@ -263,13 +263,31 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 
 ## 야간 백필 (2026-12-07)
 
-- mova 백필 3종(영화 임베딩 `--limit 950` → 리뷰 임베딩 → 취향 벡터)을 `k8s/backfill/nightly_backfill.sh`가 차례로 돈다. 로그는 `~/backfill_embeddings.log`·`~/backfill_review_embeddings.log`·`~/backfill_taste_vectors.log`.
+- mova 백필 3종(영화 임베딩 `--limit 950` → 리뷰 임베딩 → 취향 벡터)과 검색 기록 사본 정리(`export_query_training.py --prune`, 12-09 ADR-0043)를 `k8s/backfill/nightly_backfill.sh`가 차례로 돈다. 로그는 `~/backfill_embeddings.log`·`~/backfill_review_embeddings.log`·`~/backfill_taste_vectors.log`·`~/export_query_training.log`.
 - systemd 사용자 타이머 03:00, `Persistent=true` — 그 시각에 노트북이 꺼져 있었으면 다음에 켜질 때 한 번 돈다(옛 crontab은 그날을 건너뛰었다). 켜진 직후엔 백엔드가 `available`이 될 때까지 최대 30분 기다린다.
 - 설치(백업과 같은 방식, 저장소 판이 바뀌면 다시):
   스크립트 사본은 main 배포(backend-deploy)가 매번 갱신한다. 처음 설치·단위 파일이 바뀔 때: `install -Dm700 k8s/backfill/nightly_backfill.sh ~/.local/bin/suvisdev-nightly-backfill.sh && install -Dm644 -t ~/.config/systemd/user k8s/backfill/nightly-backfill.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now nightly-backfill.timer`.
   옛 crontab 백필 줄이 남아 있으면 지운다(같이 돌면 잠금을 안 거쳐 같은 영화를 두 번 처리하고 Gemini 한도를 나눠 쓴다):
   `crontab -l | grep -vE 'backfill_(movie_embeddings|review_embeddings|taste_vectors)_cli\.py' | crontab -`(옮긴 세 개만).
   확인 `systemctl --user list-timers | grep backfill`, 손 실행 `systemctl --user start nightly-backfill.service`, 기록 `journalctl --user -u nightly-backfill`.
+- 12-15: 주연 배우 인기도(`scripts/backfill_lead_popularity_cli.py`, 로그 `~/backfill_lead_popularity.log`)가 4번째 단계로 붙었다 — 값이 없거나 7일 지난 주연만
+  TMDB에서 다시 받는다(한 명 약 0.6초 — 처음 6,100명은 45분 단계 상한을 넘어 두 번에 나눠 받는다, 한 명씩 저장해 이어 받음). 단계가 7개라 서비스 상한을 7시간으로 올렸다 — 단위 파일을 다시 설치한다(위 설치 줄).
+  검색 기록 사본 정리가 5번째 단계로 붙어 단계가 8개 — 서비스 상한 8시간(단위 파일 다시 설치).
+  용어 사전 후보 모으기(`scripts/collect_glossary_candidates_cli.py`, 로그 `~/collect_glossary_candidates.log`, ADR-0049)가 6번째 단계로 붙어 단계가 9개 — 서비스 상한 9시간(단위 파일 다시 설치).
+
+## 검색 리랭커 (2026-12-09)
+
+- mova 영화 검색은 벡터 상위 30편을 리랭커(BAAI/bge-reranker-v2-m3, llama-server `--reranking`)로 다시 채점해 8편을 고른다.
+  `RERANKER_URL`이 비면 예전처럼 벡터 순서 그대로, 리랭커가 죽어도 벡터 순서로 계속 답한다. 근거는 `suvisdev/apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md` 12-09.
+- 모델 변환(1회, 남이 올린 GGUF 말고 원본에서): `HF_HOME=/tmp/hf uv run --no-project --with "torch==2.6.0+cpu" --with transformers --with sentencepiece --with protobuf --with numpy --with ~/llama.cpp/gguf-py --index https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match python - <<<'from huggingface_hub import snapshot_download; print(snapshot_download("BAAI/bge-reranker-v2-m3"))'`
+  로 받은 폴더를 `python ~/llama.cpp/convert_hf_to_gguf.py <폴더> --outtype q8_0 --outfile ~/models/bge-reranker-v2-m3-q8_0.gguf`(같은 uv 옵션으로)로 바꾼다(629MB).
+- 키: `umask 077; openssl rand -hex 32 > ~/.config/mova-reranker.keys`, 같은 값을 `suvisdev/.env`의 `RERANKER_API_KEY`에. `RERANKER_URL=http://host.docker.internal:8220`.
+- 설치: `install -Dm644 -t ~/.config/systemd/user k8s/reranker/mova-reranker.service && systemctl --user daemon-reload && systemctl --user enable --now mova-reranker`.
+  확인 `curl -s localhost:8220/health`, 그다음 `./k8s/deploy.sh --external-db`(Secret 갱신)와 백엔드 재시작. 로그 `[HubRagInteractor] ... rerank 30편`.
+- 어드민 "서버 끄기·켜기"가 lora-server와 함께 끄고 켠다(설치 안 했으면 넘김, `k8s/ops-agent`). 설치 사본을 쓰므로 ops-agent도 다시 설치한다.
+- GPU: 7.8B가 계속 올라가 있어서(ADR-0044) 리랭커 자리는 7.8B KV 캐시를 8비트로 줄여 만든다(ADR-0054, 1,024 → 544MB).
+  리랭커보다 먼저 한 번 설치한다(sudo): `printf '[Service]\nEnvironment="OLLAMA_FLASH_ATTENTION=1"\nEnvironment="OLLAMA_KV_CACHE_TYPE=q8_0"\n' | sudo tee /etc/systemd/system/ollama.service.d/kv.conf && sudo systemctl daemon-reload && sudo systemctl restart ollama`.
+  확인: Ollama 로그 `llama_kv_cache: size = 544.00 MiB ... K (q8_0)`, 세 개(7.8B·lora·리랭커)가 다 올라간 뒤 `nvidia-smi` 약 7.8/8.2GB(12-15).
 
 ## Redis 비밀번호 (2026-11-28)
 
@@ -324,6 +342,18 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
   (먼저 `disable --now`로 옛 판의 자동 시작 연결을 지우고 멈춘다. `start`를 `enable`보다 먼저 — `RequiredBy` 연결이 생긴 뒤 이 유닛을
   `restart`하면 systemd가 docker까지 다시 시작해 DB·Redis가 끊긴다. 운영 중에는 이 유닛을 restart하지 않는다). 확인 `sudo iptables -t raw -S PREROUTING`·`sudo ip6tables -t raw -S PREROUTING`에 `-i tailscale0 … --dports 5432,5433,5434,6379 -j DROP`.
   첫 판(11-29 오전 설치)이 넣은 `DOCKER-USER`의 `-i tailscale0 -j DROP`은 남아도 해가 없다(재부팅 때 사라짐).
+
+## 클러스터 DNS 상위 서버 고정 (2026-12-15)
+
+- CoreDNS는 k3s가 넘겨주는 `resolv.conf`로 바깥 이름을 묻는다. 기본값은 노트북 `/etc/resolv.conf`인데, 이 파일은 WSL이
+  만들고 Tailscale이 덮어써서 내용이 바뀐다(12-15 아침: `100.100.100.100` + `fd7a:115c:a1e0::53`). 파드에는 IPv6가 없어
+  `fd7a:…::53`이 걸리면 SERVFAIL — 파드 안 질의의 약 5%가 실패해 카카오 지도 영화관 찾기 등 바깥 호출이 가끔 "Name or service not known"으로 죽었다.
+- 고정(sudo, 1회): `printf 'nameserver 10.255.255.254\nnameserver 100.100.100.100\n' | sudo tee /etc/rancher/k3s/resolv.conf &&
+  echo 'resolv-conf: /etc/rancher/k3s/resolv.conf' | sudo tee -a /etc/rancher/k3s/config.yaml && sudo systemctl restart k3s`,
+  그다음 `kubectl -n kube-system delete pod -l k8s-app=kube-dns`(새 설정은 파드를 다시 만들 때 들어감). 두 주소 모두 IPv4라 파드에서 닿는다
+  (WSL DNS·Tailscale DNS, 파드 안에서 각 160번 실패 0).
+- 확인: `sudo k3s crictl inspectp $(sudo k3s crictl pods --name coredns -q | head -1) | grep -A3 dns_config`, CoreDNS 로그에 `ERROR` 없음.
+  12-15 적용 뒤 파드 안 이름 조회 460번 실패 0, 멀티턴 하네스 17/20 → 19/20(예매 지역 2문항).
 
 ## 메모리 상한 (2026-12-12, ADR-0052)
 

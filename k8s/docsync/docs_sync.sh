@@ -31,6 +31,12 @@ for t in $TARGETS; do
     && mv "$HOME/.docs_sync.base.$t.tmp" "$HOME/.docs_sync.base.$t"; } \
     || { echo "--- $t: 시작점 기록 실패 — 이번 실행 중단"; exit 1; }   # 비어 있으면 없는 것으로, 한 번에 바꿔 쓴다
 done
+# 서버를 끈 날(어드민·바탕화면 "서버 끄기" → ops-agent가 off를 적는다, DB도 꺼짐)은 실패 대신 건너뛴다 — 30분 DB를 기다리다
+# 실패로 끝나던 것. 다음 예약(또는 켜진 뒤 놓친 예약)에 같은 범위를 본다(성공 기록을 남기지 않으므로).
+# 시작점 기록(위, git만 본다) 뒤에 둔다 — 첫 예약부터 며칠 꺼져 있어도 범위가 밀리지 않게
+if [ "$(cat "$HOME/.config/ops-agent/server_state" 2>/dev/null)" = off ]; then
+  echo "=== $(date '+%F %T') 서버 꺼짐 — 건너뜀"; exit 0
+fi
 git -C "$REPO" fetch -q origin || { echo "--- 모노레포 가져오기 실패 — 건너뜀"; exit 1; }
 # 이번 실행이 보는 커밋을 고정한다 — 도는 동안 누가 fetch해 origin/main이 나아가도 보지 못한 커밋을 처리한 것으로 적지 않게
 HEAD_REPO=$(git -C "$REPO" rev-parse origin/main)
@@ -95,6 +101,8 @@ run() {  # $1 = 대상 이름, $2 = 작업 폴더, 나머지 = claude 추가 인
   [ -e "$TMP/db_failed" ] && { echo "--- $name: 집계 중 DB 조회 실패 — 건너뜀"; return 1; }
   # 프로젝트 훅은 읽지 않는다(--setting-sources user) — 저장소의 Stop 훅이 "머지까지 끝내라"며 마지막 답을 바꾸지 않게.
   # 메인 폴더 쓰기와 .env 읽기는 거부 규칙으로 막는다(거부가 acceptEdits보다 우선, 12-12 시험)
+  # Claude Code 자동 업데이트가 실행 파일을 갈아 끼우는 몇 초 동안 claude가 없다(12-16 resume 127) — 2분까지 기다린다
+  for _ in $(seq 24); do command -v claude >/dev/null && break; sleep 5; done
   ( cd "$dir" && cat "$HERE/prompts/common.md" "$HERE/prompts/$name.md" "$TMP/facts.md" \
       | timeout 1800 claude -p --model "$MODEL" --permission-mode acceptEdits --setting-sources user \
           --disallowedTools "$DENY${EXTRA_DENY:+,$EXTRA_DENY}" "$@" > "$SUMMARY" 2>&1 )

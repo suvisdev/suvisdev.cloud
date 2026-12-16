@@ -16,6 +16,7 @@ from mova.adapter.inbound.api.schemas.studio_search_schema import MovaSearchItem
 from mova.adapter.outbound.orm.market_chat_orm import MovaChat
 from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
 from mova.adapter.outbound.orm.market_picks_orm import MovaPick
+from mova.adapter.outbound.orm.market_query_traces_orm import MovaQueryTrace
 from mova.adapter.outbound.orm.market_reviews_orm import MovaReview
 from mova.adapter.outbound.orm.market_user_actions_orm import (
     ACTION_WATCHED,
@@ -32,6 +33,12 @@ from mova.app.ports.output.market_chat_repository import ChatRepositoryPort
 from mova.domain.services.term_glossary import GlossaryTerm
 from mova.domain.value_objects.mood_expansion import POPULAR_GENRES
 from mova.domain.value_objects.movie_title import MovieTitle, loose_title_key
+
+_LEAD_BILLING = 3  # 주연 = 출연 순서 0·1·2
+_LEAD_MIN_VOTES = 100
+_LEAD_MIN_AGE = 20
+_GENDER_CODE = {"female": 1, "male": 2}  # TMDB person gender
+_REFINED_QUERY_MAX = 255  # mova_chats.refined_query 칼럼 길이
 
 logger = logging.getLogger(__name__)
 
@@ -363,6 +370,56 @@ class ChatPgRepository(ChatRepositoryPort):
         match_type = "hard_filter" if has_hard_filter else "popular_fallback"
         return _to_search_items(fb, match_type, await self._genres_for(fb))
 
+    async def search_lead_popular(
+        self,
+        genres: list[str],
+        gender: str | None,
+        limit: int,
+        *,
+        countries: list[str] | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+    ) -> list[MovaSearchItemSchema]:
+        lead_conds = [
+            MovaCharacter.billing_order < _LEAD_BILLING,
+            MovaActor.popularity.is_not(None),
+        ]
+        if gender in _GENDER_CODE:
+            lead_conds.append(MovaActor.gender == _GENDER_CODE[gender])
+        # 외모 질문이라 아역 시절 출연(개봉 당시 20세 미만)·생년 모르는 출연은 빼고, 목소리 출연인 애니메이션도 뺀다.
+        lead_conds.append(MovaMovie.release_year - MovaActor.birth_year >= _LEAD_MIN_AGE)
+        movie_conds = [
+            *self._hard_conds(countries, year_min, year_max),
+            MovaMovie.vote_count >= _LEAD_MIN_VOTES,  # 인기 배우의 무명작까지 앞세우지 않게
+            MovaMovie.id.not_in(select(MovaTag.movie_id).where(MovaTag.label == "애니메이션")),
+            *[MovaMovie.id.in_(select(MovaTag.movie_id).where(MovaTag.label == g)) for g in genres],
+        ]
+        # 배우 인기도순, 같은 배우는 투표 많은 대표작 한 편만 — 한 배우의 시리즈가 후보를 다 채우지 않게(트와일라잇 5편).
+        ranked = await self._session.execute(
+            select(MovaMovie.id, MovaActor.id, MovaActor.name)
+            .join(MovaCharacter, MovaCharacter.movie_id == MovaMovie.id)
+            .join(MovaActor, MovaActor.id == MovaCharacter.actor_id)
+            .where(*lead_conds, *movie_conds)
+            .order_by(MovaActor.popularity.desc(), MovaMovie.vote_count.desc())
+            .limit(limit * 20)
+        )
+        lead: dict[int, str] = {}
+        seen_actors: set[int] = set()
+        for movie_id, actor_id, name in ranked:
+            if actor_id in seen_actors or movie_id in lead:
+                continue
+            seen_actors.add(actor_id)
+            lead[int(movie_id)] = str(name)
+            if len(lead) == limit:
+                break
+        if not lead:
+            return []
+        rows = await self._session.execute(select(MovaMovie).where(MovaMovie.id.in_(lead)))
+        order = list(lead)
+        movies = sorted(rows.scalars().all(), key=lambda m: order.index(m.id))
+        items = _to_search_items(movies, "lead_popularity", await self._genres_for(movies))
+        return [i.model_copy(update={"lead": lead.get(int(i.id), "")}) for i in items]
+
     async def get_catalog_items(self, movie_ids: list[int]) -> list[MovaSearchItemSchema]:
         if not movie_ids:
             return []
@@ -544,7 +601,9 @@ class ChatPgRepository(ChatRepositoryPort):
             user_id=user_id,
             assistant_id=assistant_id,
             raw_message=raw_message,
-            refined_query=refined_query,
+            refined_query=refined_query[
+                :_REFINED_QUERY_MAX
+            ],  # 칼럼 String(255) — 긴 잡담 원문이 500이 되지 않게
             keywords=keywords,
             intent_type=intent_type,
             search_filters=search_filters,
@@ -557,6 +616,39 @@ class ChatPgRepository(ChatRepositoryPort):
         await self._session.commit()
         logger.debug("[ChatPgRepository] saved chat_id=%d", chat_id)
         return chat_id
+
+    async def save_query_trace(
+        self,
+        *,
+        chat_id: int | None,
+        conversation_id: int | None,
+        user_id: int | None,
+        raw_message: str,
+        context: list[dict[str, str]],
+        final_query: str,
+        understander: str,
+        top_refs: list[str],
+        top_score: float | None,
+    ) -> None:
+        self._session.add(
+            MovaQueryTrace(
+                chat_id=chat_id,
+                conversation_id=conversation_id,
+                user_id=user_id,
+                raw_message=raw_message,
+                context=context,
+                final_query=final_query,
+                understander=understander,
+                top_refs=top_refs,
+                top_score=top_score,
+            )
+        )
+        try:
+            await self._session.commit()
+        except Exception:
+            # 호출부가 예외를 삼킨다 — 롤백 없이 두면 같은 세션의 대화 저장까지 도미노로 깨진다.
+            await self._session.rollback()
+            raise
 
     async def save_picks(
         self,

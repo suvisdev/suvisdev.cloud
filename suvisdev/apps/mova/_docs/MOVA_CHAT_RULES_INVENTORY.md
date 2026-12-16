@@ -298,7 +298,7 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 
 | 줄 | 이름 | 값 |
 |---|---|---|
-| 15 | `KOFIC_BASE` | `'http://www.kobis.or.kr/kobisopenapi/webservice/rest'` |
+| 15 | `KOFIC_BASE` | `'https://www.kobis.or.kr/kobisopenapi/webservice/rest'` |
 
 ### `apps/mova/adapter/outbound/http/kofic_box_office_adapter.py` — 외부 API 어댑터
 
@@ -908,8 +908,8 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 | 줄 | 이름 | 값 |
 |---|---|---|
 | 13 | `_KST` | `timezone(timedelta(hours=9))` |
-| 15 | `_BOXOFFICE_URL` | `'http://kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json?key={key}&targetDt={target_dt}'` |
-| 19 | `_MOVIE_DETAIL_URL` | `'http://kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json?key={key}&movieCd={movie_cd}'` |
+| 15 | `_BOXOFFICE_URL` | `'https://www.kobis.or.kr/kobisopenapi/webservice/rest/boxoffice/searchDailyBoxOfficeList.json?key={key}&targetDt={target_dt}'` |
+| 19 | `_MOVIE_DETAIL_URL` | `'https://www.kobis.or.kr/kobisopenapi/webservice/rest/movie/searchMovieInfo.json?key={key}&movieCd={movie_cd}'` |
 
 ### `apps/ontology/adapter/outbound/scraper/kobis_scraper.py` — 수집기
 
@@ -956,7 +956,7 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 |---|---|---|
 | 21 | `_MIN_HIT_SCORE` | `0.15` |
 
-### `apps/ontology/app/use_cases/semantic_router_interactor.py` — 허브 RAG 답변(홈 AI)
+### `apps/ontology/app/use_cases/semantic_router_interactor.py` — 허브 RAG 답변(홈 AI) — 12-16 삭제(호출처 없음)
 
 | 줄 | 이름 | 값 |
 |---|---|---|

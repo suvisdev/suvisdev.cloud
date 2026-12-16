@@ -11,6 +11,7 @@ from mova.adapter.outbound.orm.market_game_scores_orm import MovaGameScore
 from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
 from mova.adapter.outbound.orm.market_movie_views_orm import MovaMovieView
 from mova.adapter.outbound.orm.market_picks_orm import MovaPick
+from mova.adapter.outbound.orm.market_query_traces_orm import MovaQueryTrace
 from mova.adapter.outbound.orm.market_rankings_orm import MovaRanking
 from mova.adapter.outbound.orm.market_review_comments_orm import MovaReviewComment
 from mova.adapter.outbound.orm.market_review_votes_orm import MovaReviewVote
@@ -64,6 +65,7 @@ __all__ = [
     "MovaGameScore",
     "MovaGlossaryCandidate",
     "MovaPick",
+    "MovaQueryTrace",
     "MovaReview",
     "MovaUserAction",
     "ACTION_FAVORITE",

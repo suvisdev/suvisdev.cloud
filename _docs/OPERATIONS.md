@@ -1,48 +1,52 @@
-# 운영 환경 참고 (환경 변수·노트북 배포·VRAM)
+# Operations reference (laptop server, VRAM, env vars)
 
-루트 `CLAUDE.md`에서 옮긴 운영 세부(2026-12-10, CLAUDE.md 정리). 늘 지킬 규칙은 CLAUDE.md, 여기는 필요할 때 찾아보는 사실이다.
-배포 절차는 `k8s/README.md`, 노트북 단독 운영 결정은 ADR-0008·`_docs/NOTEBOOK_ONLY_PLAN.md`.
+Facts to look up when needed; rules that always apply are in `CLAUDE.md`. Deploy and infra procedures are in `k8s/README.md`;
+the laptop-only decision is ADR-0008.
 
-## 노트북 단독 운영 (2026-11-08~, ADR-0008)
+## Laptop-only production (2026-11-08~, ADR-0008)
 
-- **노트북 `teagy` 한 대가 전부 맡는다** — k3s 앱(backend·auth·cloudflared 파드) · 도커 DB·Redis · lora-server · Ollama · CD 러너 · 이미지 빌드.
-  **노트북이 꺼지거나 덮이거나 집 밖이면 사이트 전체가 꺼진다**(예비 서버 없음).
-- 배포: `./k8s/deploy.sh --external-db [--build]`. `suvisdev/.env`를 매번 Secret(`suvisdev-env`)으로 바꿔 넣는다(.env 없으면 즉시 실패).
-- 운영 DB·Redis(`suvisdev-db-1`·`suvisdev-redis-1`)는 노트북의 untracked `docker-compose.yaml`(프로젝트 `suvisdev`)이 띄운다.
-  `docker compose down -v`처럼 볼륨을 지우는 명령은 쓰지 않는다. 구 `docker-compose.yaml`(저장소)은 2026-09-07 삭제됐다.
-- CI/CD(2026-10-01): PR·main push마다 GitHub Actions가 3스택 검사. main에 백엔드가 머지되고 backend-ci가 통과하면 노트북 셀프호스티드 러너가
-  `deploy.sh --external-db --build`로 빌드·배포한다. 수동 배포는 Secret(.env)만 바꿀 때.
-- 끄기는 어드민 "서버 끄기", 켜기는 노트북 바탕화면 `서버 켜기`(`k8s/ops-agent/server_on.py`).
-- 집컴 `DESKTOP-T89E5ID`는 완전히 내렸다(k3s·도커·WSL 자동 시작 해제, 11-08 Postgres 크래시 3회·HDD 복구 지연).
-  DB 볼륨 `suvisdev_db_data`와 덤프 `~/backups/suvisdev_20261108_final.dump`는 보존. 다시 쓰려면 WSL을 켜고 `docker start suvisdev-db-1`.
-  집컴에서 SSH로 `journalctl`·`systemctl --user status`는 멈춘다(저널 3.4GB) — 원격 timeout 필수.
-- Tailscale: 노트북 100.118.78.100, 집컴 100.91.129.31. 구 개인 EC2는 중지 보관(Arda는 별도 `arda-api`).
+- **One laptop (`teagy`) runs everything** — k3s apps (backend, auth, cloudflared pods), docker DB and Redis, lora-server, Ollama,
+  reranker, CD runner, image builds, and Arda on-prem (docker compose, controlled by `k8s/ops-agent`). **If the laptop is off, closed or away, the whole site is down**
+  (no standby server).
+- **Off by default (12-15 user).** Turn on with the desktop shortcut `서버 켜기.cmd`, off with `서버 끄기.cmd` (asks y/N) or the admin "서버 끄기" button.
+  Off disables every service so it stays off across reboots; only the ops agent and Tailscale remain. Details: `k8s/ops-agent/README.md`.
+  While off, the 03:00 nightly backfill and 04:30 DB backup cannot run, and merged PRs wait for the deploy runner (GitHub fails queued jobs after 24 h).
+- Deploy: `./k8s/deploy.sh --external-db [--build]`. It loads `suvisdev/.env` into the Secret `suvisdev-env` every time (fails at once if `.env` is missing)
+  and `.env.auth` too when present.
+- Production DB and Redis (`suvisdev-db-1`, `suvisdev-redis-1`) come from the untracked `docker-compose.yaml` in the main folder (project `suvisdev`).
+  Never use volume-deleting commands like `docker compose down -v`.
+- CI/CD: GitHub Actions run backend and frontend checks by changed path. When `backend-ci` passes on a main push, the laptop self-hosted runner
+  deploys with `deploy.sh --external-db --build`. Deploy by hand only to change the Secret (`.env`).
+- Cluster DNS uses a fixed file (12-15): k3s `resolv-conf: /etc/rancher/k3s/resolv.conf` (WSL DNS and Tailscale DNS, IPv4 only). The laptop's
+  `/etc/resolv.conf` is rewritten by WSL/Tailscale and can carry an IPv6 DNS pods cannot reach — see `k8s/README.md` "클러스터 DNS" if external API name lookups fail.
+- The old home PC (`DESKTOP-T89E5ID`) is fully shut down. Its DB volume `suvisdev_db_data` and dump `~/backups/suvisdev_20261108_final.dump` are kept.
 
-## VRAM (노트북 RTX 4060 8GB)
+## VRAM (laptop RTX 4060, 8 GB)
 
-- Ollama `exaone3.5:7.8b`(mova·홈 AI·뉴스 공용, ADR-0044)와 `lora-server`(EXAONE-3.5-2.4B, llama.cpp GGUF Q5_K_M, `~/llama.cpp` sm_89 빌드,
-  모델 경로 `~/lora_adapters/LATEST_GGUF`)가 함께 올라가 거의 꽉 찬다(11-08 실측 약 7.9/8.2GB).
-- 임베딩은 그래서 CPU 변형 `bge-m3-cpu`(`num_gpu 0`, `OLLAMA_EMBED_MODEL`)다.
-- 모델 학습 전 `systemctl --user stop lora-server`, 학습 후 `start` + `:8200/health` 확인. 재학습 후엔 `export_mova_gguf.py`로 GGUF 변환 필수.
-- `nvidia-smi`의 free 수치는 WSL2에서 불안정하니 그것만 믿지 말 것.
+- Resident on the GPU: Ollama `exaone3.5:7.8b` (shared by mova, home AI and news, ADR-0044), `lora-server` (EXAONE-3.5-2.4B, llama.cpp GGUF Q5_K_M,
+  `~/llama.cpp` sm_89 build, model path `~/lora_adapters/LATEST_GGUF`) and the mova reranker (`mova-reranker`, bge-reranker-v2-m3 q8_0, about 0.7 GB).
+  The reranker fits only because the 7.8B KV cache is 8-bit (`OLLAMA_KV_CACHE_TYPE=q8_0`, 1,024 → 544 MB, ADR-0054). All three: about 7.8 / 8.2 GB (12-15) —
+  measure again before putting anything else on the GPU.
+- Embeddings therefore use the CPU variant `bge-m3-cpu` (`num_gpu 0`, `OLLAMA_EMBED_MODEL`).
+- Training runs on Colab. After retraining, convert with `export_mova_gguf.py`, then `systemctl --user restart lora-server` and check `:8200/health`.
+- `nvidia-smi` free numbers are unreliable on WSL2; don't trust them alone.
 
-## 환경 변수
+## Environment variables
 
-- 파일은 **`suvisdev/.env` 하나**다(`.env.local` 아님). `suvis/`에는 `.env`가 없고, 백엔드 주소는 `NEXT_PUBLIC_API_URL` 미설정 시
-  `http://127.0.0.1:8000`으로 폴백한다. `.env.example` 키가 `.env`에 다 있는지: `python scripts/check_env_drift.py`(suvisdev/에서).
-- 필수: `DATABASE_URL`, `MOVA_DATABASE_URL`, `JWT_SECRET`
-- 외부 API: `GEMINI_API_KEY`, `TMDB_API_KEY`, `KOFIC_API_KEY`, `OPENWEATHERMAP_API_KEY`
-- OAuth: `{GOOGLE,KAKAO,NAVER}_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI`
-- **S3는 연결돼 있다**(2026-08-10 실측): `AWS_ACCESS_KEY_ID`·`AWS_SECRET_ACCESS_KEY`·`AWS_REGION`·`VISION_S3_BUCKET`.
-  버킷은 **비공개**라 객체 공개 URL은 403이다. 표시에는 `Tank.generate_presigned_url()`(기본 1시간)을 쓴다.
-- **`RECOMMENDATION_BACKEND`(mova 추천, 기본 `lora`)**: `LORA_SERVER_URL=http://host.docker.internal:8200` — 노트북 유저 서비스 lora-server(GPU, `:8200`)
-  (k3s hostAliases가 `host.docker.internal`→`10.42.0.1`). lora 호출 실패 시 Gemini 자동 폴백. 수동 전환은 `.env`에서 `RECOMMENDATION_BACKEND=gemini`로
-  바꾸고 `./k8s/deploy.sh --external-db` + `kubectl -n suvisdev rollout restart deploy/backend`.
-  확인: `kubectl -n suvisdev exec deploy/backend -- printenv | grep -E 'RECOMMENDATION_BACKEND|LORA_SERVER_URL'`.
-- **`MOVA_CHAT_AGENT`(기본 0)**: 운영은 0(ADR-0010). 1이면 학습한 판단 모델(`MOVA_AGENT_MODEL`, 기본 `mova-agent-v9`, Ollama CPU)이 도구를 골라 답한다.
-  설명 `suvisdev/apps/mova/_docs/MOVA_CHAT_ORCHESTRATOR.md` §8.
-- **`MOVA_ORCHESTRATOR_SHADOW_MODEL`**: 학습한 이해 모델을 응답에 영향 없이 백그라운드로 비교해
-  `suvisdev/datasets/understanding/shadow_log.jsonl`에 쌓는다. 비우면 꺼짐. **운영은 10-02부터 꺼져 있다**(값 빈 문자열, 12-12 확인 —
-  Ollama에는 `mova-understand-v7`만 있다). 설명 같은 문서 §7.
-- **리뷰 감성 분석은 운영에서 안 돈다**(GPU 없는 파드, 10-05부터 — 스케줄러·리뷰 작성 경로 모두). 감성 값이 빈 리뷰가 쌓인다
-  (12-12 778건 중 266건). 채울 때는 GPU가 빈 때 `suvisdev/scripts/backfill_review_sentiment_cli.py`를 손으로 돌린다.
+- One file: **`suvisdev/.env`** (not `.env.local`); `suvisdev/.env.example` lists most keys (not all — e.g. `MOVA_CHAT_AGENT`, `MOVA_AGENT_MODEL` are read from code only).
+  `suvis/` has no `.env`; the frontend uses `BACKEND_URL`, then `NEXT_PUBLIC_API_URL`, then `http://127.0.0.1:8000`. Check drift with `python scripts/check_env_drift.py` (from `suvisdev/`).
+- Required: `DATABASE_URL`, `JWT_SECRET`, and for deploy `REDIS_PASSWORD` (letters and digits; `deploy.sh` refuses without it).
+  `MOVA_DATABASE_URL` falls back to `DATABASE_URL` in the app, but some eval scripts require it directly.
+- External APIs: `GEMINI_API_KEY`, `TMDB_API_KEY`, `KOFIC_API_KEY`, `OPENWEATHERMAP_API_KEY`. OAuth: `{GOOGLE,KAKAO,NAVER}_CLIENT_ID` / `_CLIENT_SECRET` / `_REDIRECT_URI`.
+- Feature keys: `PROJECT_REPORT_TOKEN` (project reports, ADR-0053), `RERANKER_URL` / `RERANKER_API_KEY` (mova reranker, key file `~/.config/mova-reranker.keys`).
+- **S3 is connected**: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `VISION_S3_BUCKET`. The bucket is **private** (public object URLs return 403);
+  display through `Tank.generate_presigned_url()` (default 1 h).
+- **`RECOMMENDATION_BACKEND`** (mova recommender, default `lora`): `LORA_SERVER_URL=http://host.docker.internal:8200` — the laptop user service lora-server
+  (k3s hostAliases map `host.docker.internal` → `10.42.0.1`). On lora failure it falls back to Gemini automatically. To switch by hand set
+  `RECOMMENDATION_BACKEND=gemini` in `.env`, run `./k8s/deploy.sh --external-db` and `kubectl -n suvisdev rollout restart deploy/backend`.
+- **`MOVA_CHAT_AGENT`** (default 0): production is 0 (ADR-0010). With 1 a trained judge model (`MOVA_AGENT_MODEL`, default `mova-agent-v9`, Ollama CPU)
+  picks tools and answers. See `suvisdev/apps/mova/_docs/MOVA_CHAT_ORCHESTRATOR.md` §8.
+- **`MOVA_ORCHESTRATOR_SHADOW_MODEL`**: compares a trained understanding model in the background and logs to
+  `suvisdev/datasets/understanding/shadow_log.jsonl`. Empty = off. **Off in production since 10-02** (checked 12-12). Same doc §7.
+- **Review sentiment analysis does not run in production** (pods have no GPU, since 10-05 — neither the scheduler nor the review write path), so reviews
+  pile up with empty sentiment (266 of 778 on 12-12). Fill them by running `suvisdev/scripts/backfill_review_sentiment_cli.py` by hand when the GPU is free.

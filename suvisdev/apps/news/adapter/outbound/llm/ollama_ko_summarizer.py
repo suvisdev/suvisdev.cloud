@@ -121,7 +121,8 @@ class OllamaKoSummarizer(ArticleSummarizerPort):
                 res = await client.post(f"{self._base_url}/api/chat", json=body)
         except httpx.HTTPError as e:  # 연결 실패·시간 초과
             raise SummarizerUnavailableError(f"{type(e).__name__}: {e}") from e
-        if res.status_code >= 500 or res.status_code == 404:  # 서버 오류·모델 없음
+        # 서버 오류·모델 없음·잘못된 요청 — 형식 틀린 출력과 달리 장애다
+        if res.status_code >= 400:
             raise SummarizerUnavailableError(f"HTTP {res.status_code}")
         try:
             return str(res.json()["message"]["content"])

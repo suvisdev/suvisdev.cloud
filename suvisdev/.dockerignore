@@ -14,3 +14,5 @@ __pycache__/
 _docs/PORTFOLIO.md
 apps/*/_docs/PORTFOLIO.md
 datasets/portfolio_docs/
+# mova 검색 기록 학습 파일(실제 대화 원문) — 이미지에 넣지 않는다. 파드는 datasets/ hostPath 마운트로 쓴다(ADR-0043).
+datasets/query_rewrite/

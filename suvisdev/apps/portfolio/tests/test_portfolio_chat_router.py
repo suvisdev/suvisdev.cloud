@@ -74,6 +74,20 @@ class PortfolioChatRouterTests(unittest.TestCase):
         )
         self.assertEqual(res.status_code, 422)
 
+    def test_blank_message_is_422(self) -> None:
+        # 공백만이면 명령에서 strip() 되어 빈 질문으로 임베딩·LLM을 불렀다(12-15 점검)
+        uc = _FakeUseCase()
+        res = _client(uc).post(
+            "/portfolio/chat", json={"message": "   "}, headers={"cf-connecting-ip": "10.0.0.4"}
+        )
+        self.assertEqual(res.status_code, 422)
+        # strip()은 공백으로 보지만 정규식 \S는 아닌 문자(12-16 Codex)
+        res = _client(uc).post(
+            "/portfolio/chat", json={"message": "\u001c"}, headers={"cf-connecting-ip": "10.0.0.4"}
+        )
+        self.assertEqual(res.status_code, 422)
+        self.assertEqual(uc.commands, [])
+
     def test_history_over_ten_turns_is_422(self) -> None:
         history = [{"role": "user", "content": str(i)} for i in range(11)]
         res = _client(_FakeUseCase()).post(

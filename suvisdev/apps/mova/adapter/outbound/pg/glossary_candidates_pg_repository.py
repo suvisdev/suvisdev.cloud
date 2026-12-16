@@ -82,13 +82,24 @@ class GlossaryCandidatesPgRepository(GlossaryCandidateRepositoryPort):
     async def add_many(self, candidates: list[NewGlossaryCandidate]) -> int:
         if not candidates:
             return 0
+        # 수집이 외부 자료를 찾는 동안 대화가 지워졌을 수 있다 — 남은 메시지만 FOR KEY SHARE로 잡아(커밋까지 못 지움)
+        # 쓰고 나머지는 NULL로(ON DELETE SET NULL은 이미 저장된 행에만 걸려, 없으면 외래 키 위반으로 전부 실패)
+        alive = set(
+            await self._session.scalars(
+                select(MovaConversationMessage.id)
+                .where(MovaConversationMessage.id.in_({c.example_message_id for c in candidates}))
+                .with_for_update(key_share=True)
+            )
+        )
         result = await self._session.execute(
             pg_insert(MovaGlossaryCandidate)
             .values(
                 [
                     {
                         "term": c.term,
-                        "example_message_id": c.example_message_id,
+                        "example_message_id": c.example_message_id
+                        if c.example_message_id in alive
+                        else None,
                         "sources": [asdict(s) for s in c.sources],
                         "status": STATUS_PENDING if c.sources else STATUS_NO_SOURCE,
                     }

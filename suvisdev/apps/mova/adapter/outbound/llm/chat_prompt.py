@@ -120,9 +120,11 @@ class ChatPromptBuilder:
                 "질문이 연도나 최신만 말했으면 그냥 소개하세요."
             )
         for item in hits[:12]:
-            kind = {"keyword": "태그", "hard_filter": "연도·국가만 맞춤"}.get(
-                item.match_type, item.match_type
-            )
+            kind = {
+                "keyword": "태그",
+                "hard_filter": "연도·국가만 맞춤",
+                "lead_popularity": f"인기 주연 {item.lead}",
+            }.get(item.match_type, item.match_type)
             # 제목·연도만 주면 LLM이 작품 내용을 모른 채 제목으로 추측한다 —
             # "형사물"에 무관한 작품을 고르거나 줄거리를 지어내는 실패의 원인이었다
             # (2026-09-22, v3 평가 패배 25건 중 최다 사유). 장르·한 줄 요약을 함께 준다.

@@ -78,7 +78,7 @@ def test_glossary_file_is_well_formed():
 @pytest.mark.asyncio
 async def test_read_api_attaches_terms_using_korean_title_and_summary():
     class Repo(FakeRepo):
-        async def list_latest(self, *, section, group, limit, before):
+        async def list_latest(self, *, section, group, limit, before, before_id=None):
             return [
                 ArticleDto(
                     id=1,

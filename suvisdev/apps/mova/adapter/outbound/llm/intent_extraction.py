@@ -106,6 +106,14 @@ _COUNTRY_ALIASES: dict[str, str] = {
 
 _DECADE_RE = re.compile(r"(\d{2,4})\s*년대")
 _YEAR_RE = re.compile(r"(19\d{2}|20\d{2})\s*년(?!대)")
+# 연도·연대가 개봉 조건인가(12-15): 줄거리 속 배경 연도("1999년 거제를 배경으로…")를 개봉 연도로 읽어
+# 정답을 지웠다(평가 배경 연도 22문항 후보 단계 0/22). 운영 질문의 연도는 모두 개봉 뜻이었고 "2025년 한국 영화"처럼
+# 뒤 네 낱말 안에 영화·작품·추천 같은 말이 온다 — 그런 말이 있고 그 사이에 "배경"이 없을 때만 조건으로 쓴다.
+_RELEASE_WORDS = re.compile(
+    r"^(?:작|도|영화|작품|개봉|나온|나왔|만든|애니|신작|드라마|추천|알려|보여|찾아)"
+)
+_RELEASE_WINDOW = 4
+_SHORT_REQUEST_WORDS = 3
 
 # "클래식 명작 처음 보는 사람용" 실사고(2026-08-28): 시대 어휘가 연도 조건으로
 # 해석되지 않아 하드 필터 0개 → 인기작 폴백이 클래식 요청에
@@ -122,25 +130,54 @@ _RECENT_LOOSE_WORDS = ("최근",)
 _RECENT_LOOSE_SPAN = 3
 
 
+# 나라 이름은 낱말 첫머리에서, 뒤에 조사·"영화" 같은 말이 오거나 낱말이 끝날 때만 나라로 본다 — 그냥 포함 여부로 보면
+# "대만족"이 대만, "인도네시아"·"인도하는"이 인도로 잡혔다(12-15 코드 점검).
+_COUNTRY_TAIL = (
+    r"(?:영화|작품|드라마|애니|감독|배우|산|판|풍|식|적|쪽|꺼|거|인|사람|"
+    r"의|에서|에|은|는|이|가|도|만|로|으로|랑|하고|과|와)"
+)
+
+
 def _guess_countries(text: str) -> list[str]:
     hay = text.lower()
     out: list[str] = []
     for alias, code in _COUNTRY_ALIASES.items():
-        if alias in hay and code not in out:
+        if code in out:
+            continue
+        if alias.isascii():
+            pat = rf"\b{alias}\b"
+        else:
+            pat = rf"(?<![가-힣]){alias}(?:(?![가-힣])|(?={_COUNTRY_TAIL}))"
+        if re.search(pat, hay):
             out.append(code)
     return out
 
 
+def _means_release(text: str, end: int) -> bool:
+    """연도 표현 바로 뒤(end부터)가 개봉 뜻인가 — "년작"·"년 한국 영화"는 예, "년 거제를 배경으로"는 아니오."""
+    rest = text[end:].split()
+    for word in rest[:_RELEASE_WINDOW]:  # "1999년작"은 붙은 "작"이 첫 낱말
+        if "배경" in word:
+            return False
+        if _RELEASE_WORDS.match(word):
+            return True
+    # "90년대 한국 코미디"처럼 짧은 요청은 줄거리 설명이 아니다 — 뒤가 세 낱말 이하면 개봉 뜻으로 본다.
+    return len(rest) <= _SHORT_REQUEST_WORDS
+
+
 def _guess_year_range(text: str) -> tuple[int | None, int | None]:
-    """ "2020년대"→(2020,2029), "90년대"→(1990,1999), "2015년"→(2015,2015)."""
+    """ "2020년대 영화"→(2020,2029), "90년대 로맨스 영화"→(1990,1999), "2015년 영화"→(2015,2015).
+    뒤에 개봉을 뜻하는 말이 없으면(줄거리 속 배경 연도) 연도 조건으로 쓰지 않는다."""
     m = _DECADE_RE.search(text)
+    if m and not _means_release(text, m.end()):
+        m = None
     if m:
         raw = int(m.group(1))
         # "90년대"처럼 두 자리면 1900년대로 본다(2000년대 이후는 네 자리로 쓴다).
         start = raw if raw >= 1000 else 1900 + raw
         return start, start + 9
     m = _YEAR_RE.search(text)
-    if m:
+    if m and _means_release(text, m.end()):
         year = int(m.group(1))
         return year, year
     if any(word in text for word in _ERA_WORDS):
@@ -177,6 +214,7 @@ def _empty_filters() -> dict[str, Any]:
         "year_min": None,
         "year_max": None,
         "newest_first": False,
+        "lead_looks": None,
     }
 
 
@@ -188,6 +226,37 @@ def _coerce_str_list(value: Any) -> list[str]:
     return []
 
 
+# 외모를 묻는 말(2026-12-15 사용자) — 미의 기준은 정할 수 없어 주연 인기도로 대신 고른다. 형용사는 사람 낱말과 붙어야
+# 잡는다("아름다운 영화"는 분위기). 성별은 "여/남"이 붙은 말로만 정하고, 없으면 성별 없이(None) 둔다.
+# 외모가 분명한 말은 "남자·여자"만 와도 잡는다("잘생긴 남자"). "멋진·매력적인 남자"는 캐릭터일 수 있어 뺀다.
+_LOOKS_PERSON = re.compile(
+    r"(?:아름다운|예쁜|이쁜|잘생긴|잘\s생긴|섹시한|매력적인|훈훈한|멋진)\s*"
+    r"(?:(여|남)(?:자|성)?\s*(?:배우|주인공|주연)|(여|남)주|배우|주인공|주연)"
+    r"|(?:아름다운|예쁜|이쁜|잘생긴|잘\s생긴|섹시한)\s*(여|남)(?:자|성)"
+)
+_LOOKS_NOUNS = {
+    "미녀": "female",
+    "미인": "female",
+    "여신": "female",
+    "미남": "male",
+    "꽃미남": "male",
+    "훈남": "male",
+    "존잘": "male",
+}
+
+
+def guess_lead_looks(text: str) -> dict[str, str | None] | None:
+    """외모 조건이 있으면 {"gender": "female"|"male"|None}, 없으면 None."""
+    m = _LOOKS_PERSON.search(text)
+    if m:
+        side = m.group(1) or m.group(2) or m.group(3)
+        return {"gender": {"여": "female", "남": "male"}.get(side or "")}
+    for noun, gender in _LOOKS_NOUNS.items():
+        if noun in text:
+            return {"gender": gender}
+    return None
+
+
 def _guess_actors(text: str) -> list[str]:
     found: list[str] = []
     for m in re.finditer(
@@ -196,6 +265,14 @@ def _guess_actors(text: str) -> list[str]:
     ):
         name = m.group(1).strip()
         if name.lower() in _STOPWORDS or name.lower() in _GENRE_SET:
+            continue
+        # "여자배우가 나오는"·"남자 배우" — '배우'로 끝나면 이름이 아니라 사람을 가리키는 말이다(12-15).
+        # "미남 배우"의 '미남', "남자가 나오는"의 '남자'도 이름이 아니다
+        if (
+            name.endswith("배우")
+            or name in _LOOKS_NOUNS
+            or name in {"남자", "여자", "남성", "여성"}
+        ):
             continue
         found.append(name)
     return merge_keyword_lists(found, limit=8)
@@ -294,6 +371,7 @@ def build_search_filters(
         "year_min": year_min,
         "year_max": year_max,
         "newest_first": newest_first,
+        "lead_looks": guess_lead_looks(cleaned),
     }
     return intent_type, search_filters
 

@@ -42,6 +42,20 @@ class ChatRepositoryPort(ABC):
         """
 
     @abstractmethod
+    async def search_lead_popular(
+        self,
+        genres: list[str],
+        gender: str | None,
+        limit: int,
+        *,
+        countries: list[str] | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+    ) -> list[MovaSearchItemSchema]:
+        """주연(출연 순서 0~2) 중 `gender`("female"|"male"|None=무관) 배우의 인기도가 높은 영화 — `match_type`
+        "lead_popularity", `lead`에 그 주연 이름. `genres`는 모두 가진 영화만, 국가·연도는 하드 조건(2026-12-15)."""
+
+    @abstractmethod
     async def get_catalog_items(self, movie_ids: list[int]) -> list[MovaSearchItemSchema]:
         """RAG 시맨틱 히트의 movie_id를 카탈로그 아이템(연도·장르·줄거리·투표 수)으로 채운다.
 
@@ -119,6 +133,25 @@ class ChatRepositoryPort(ABC):
         reply: str | None,
     ) -> int:
         """chat 저장 → chat.id 반환. `reply`는 LLM 응답 본문(학습 자료용)."""
+
+    @abstractmethod
+    async def save_query_trace(
+        self,
+        *,
+        chat_id: int | None,
+        conversation_id: int | None,
+        user_id: int | None,
+        raw_message: str,
+        context: list[dict[str, str]],
+        final_query: str,
+        understander: str,
+        top_refs: list[str],
+        top_score: float | None,
+    ) -> None:
+        """추천 검색 기록 1줄(mova_query_traces) — 검색어 만들기 모델 학습 데이터.
+
+        실패하면 세션을 롤백하고 예외를 그대로 올린다(같은 세션을 쓰는 뒤 단계가 깨지지 않게).
+        """
 
     @abstractmethod
     async def save_picks(

@@ -9,6 +9,8 @@ from typing import Any
 import httpx
 
 logger = logging.getLogger(__name__)
+# httpx는 INFO로 요청 URL 전체를 찍는데 키가 쿼리에 들어간다 — 이 어댑터를 쓰는 백엔드·백필 모두 WARNING으로 올린다.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 TMDB_BASE = "https://api.themoviedb.org/3"
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
@@ -86,7 +88,8 @@ class TmdbAdapter:
                     pass
                 msg = detail or f"TMDB HTTP {e.response.status_code}"
                 logger.warning("[TmdbAdapter] %s %s — %s", path, e.response.status_code, msg)
-                raise TmdbAdapterError(msg, status_code=e.response.status_code) from e
+                # from None: httpx 예외 메시지에 api_key가 든 URL이 있어 traceback에 키가 남는다.
+                raise TmdbAdapterError(msg, status_code=e.response.status_code) from None
             except httpx.RequestError as e:
                 raise TmdbAdapterError(f"TMDB 연결 실패: {e!s}") from e
         msg = "TMDB 429 rate limit — 재시도 초과"
@@ -176,6 +179,13 @@ class TmdbAdapter:
         """vote_count만 필요할 때의 경량 조회 — append_to_response 없는 기본 상세."""
         data = await self._get(f"/movie/{int(tmdb_id)}")
         return int(data.get("vote_count") or 0)
+
+    async def fetch_person_popularity(self, person_id: int) -> tuple[float, int, int | None]:
+        """인물의 (popularity, gender, 생년) — 주연 인기도 백필용(2026-12-15). gender 0 미상·1 여·2 남·3 논바이너리."""
+        data = await self._get(f"/person/{int(person_id)}")
+        birthday = str(data.get("birthday") or "")
+        birth_year = int(birthday[:4]) if birthday[:4].isdigit() else None
+        return float(data.get("popularity") or 0.0), int(data.get("gender") or 0), birth_year
 
     async def fetch_movie_keywords(self, tmdb_id: int) -> list[str]:
         """TMDB 키워드 이름 목록(영어 소문자) — 키워드 태그 백필용."""

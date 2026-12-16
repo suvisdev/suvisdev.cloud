@@ -8,6 +8,7 @@ export type NewsView = {
   topic?: number
   q?: string
   before?: string
+  beforeId?: number
   hideAi?: boolean
 }
 
@@ -18,6 +19,7 @@ export function newsHref(view: NewsView): string {
   if (view.topic !== undefined) params.set("topic", String(view.topic))
   if (view.group) params.set("group", view.group)
   if (view.before) params.set("before", view.before)
+  if (view.before && view.beforeId !== undefined) params.set("before_id", String(view.beforeId))
   if (view.hideAi) params.set("hide_ai", "1")
   return `?${params.toString()}`
 }

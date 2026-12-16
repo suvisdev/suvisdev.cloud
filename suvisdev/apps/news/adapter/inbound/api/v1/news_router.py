@@ -25,6 +25,7 @@ from news.dependencies.news_provider import get_news_read_use_case
 news_router = APIRouter(tags=["news"])
 
 _BEFORE_DESC = "이 시각보다 오래된 기사 (다음 페이지)"
+_BEFORE_ID_DESC = "before와 같은 시각이면 이 id보다 작은 기사 (마지막 글의 id)"
 _SECTION_DESC = "ai(메인) · economy(부록)"
 
 
@@ -70,10 +71,13 @@ async def list_topic_articles(
     topic_id: int,
     limit: int = Query(default=30, ge=1, le=100),
     before: datetime | None = Query(default=None, description=_BEFORE_DESC),
+    before_id: int | None = Query(default=None, description=_BEFORE_ID_DESC),
     use_case: NewsReadUseCase = Depends(get_news_read_use_case),
 ) -> list[ArticleSchema]:
     try:
-        rows = await use_case.list_topic_articles(topic_id, limit=limit, before=before)
+        rows = await use_case.list_topic_articles(
+            topic_id, limit=limit, before=before, before_id=before_id
+        )
     except TopicNotFoundError as e:
         raise HTTPException(status_code=404, detail="없는 탭입니다.") from e
     return [_article(r) for r in rows]
@@ -85,10 +89,13 @@ async def list_latest(
     group: str | None = Query(default=None, max_length=16, description="출처 묶음 (/sections)"),
     limit: int = Query(default=30, ge=1, le=100),
     before: datetime | None = Query(default=None, description=_BEFORE_DESC),
+    before_id: int | None = Query(default=None, description=_BEFORE_ID_DESC),
     use_case: NewsReadUseCase = Depends(get_news_read_use_case),
 ) -> list[ArticleSchema]:
     try:
-        rows = await use_case.list_latest(section=section, group=group, limit=limit, before=before)
+        rows = await use_case.list_latest(
+            section=section, group=group, limit=limit, before=before, before_id=before_id
+        )
     except NewsQueryError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return [_article(r) for r in rows]
@@ -100,10 +107,13 @@ async def search_articles(
     section: SectionCode = Query(default="ai", description=_SECTION_DESC),
     limit: int = Query(default=30, ge=1, le=100),
     before: datetime | None = Query(default=None, description=_BEFORE_DESC),
+    before_id: int | None = Query(default=None, description=_BEFORE_ID_DESC),
     use_case: NewsReadUseCase = Depends(get_news_read_use_case),
 ) -> list[ArticleSchema]:
     try:
-        rows = await use_case.search(q, section=section, limit=limit, before=before)
+        rows = await use_case.search(
+            q, section=section, limit=limit, before=before, before_id=before_id
+        )
     except NewsQueryError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return [_article(r) for r in rows]

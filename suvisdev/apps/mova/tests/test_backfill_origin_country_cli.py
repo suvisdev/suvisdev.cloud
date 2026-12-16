@@ -90,3 +90,18 @@ class MissingTargetsQueryTests(unittest.IsolatedAsyncioTestCase):
 
         sql = str(session.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
         self.assertIn("origin_country IS NULL OR movies.origin_country =", sql)
+
+    async def test_json_null_rows_are_targets_too(self) -> None:
+        """박스오피스 경로가 JSON `null`로 저장한 영화(12-14 6158편)도 다시 조회 대상이어야 한다."""
+        from unittest.mock import MagicMock
+
+        from sqlalchemy.dialects import postgresql
+
+        from mova.adapter.outbound.pg.movies_pg_repository import MoviesPgRepository
+
+        session = AsyncMock()
+        session.execute.return_value = MagicMock(__iter__=lambda self: iter([]))
+        await MoviesPgRepository(session).list_missing_origin_country(limit=None)
+
+        sql = str(session.execute.await_args.args[0].compile(dialect=postgresql.dialect()))
+        self.assertIn("jsonb_typeof(movies.origin_country) =", sql)

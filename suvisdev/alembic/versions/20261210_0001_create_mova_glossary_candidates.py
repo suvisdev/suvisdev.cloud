@@ -1,7 +1,7 @@
 """mova_glossary_candidates 테이블 생성 — 채팅에서 나온 모르는 말 후보와 어드민 승인(ADR-0049).
 
 Revision ID: 20261210_0001
-Revises: 20261212_0001
+Revises: 20261209_0001
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "20261210_0001"
-down_revision: str | None = "20261212_0001"
+down_revision: str | None = "20261209_0001"
 branch_labels: tuple[str, ...] | None = None
 depends_on: tuple[str, ...] | None = None
 

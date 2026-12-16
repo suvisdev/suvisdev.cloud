@@ -6,6 +6,8 @@
 실행 시간이 늘지 않는다.
 begin 의 확인(보냄·실패 횟수)과 잠금 획득은 Lua 스크립트 하나로 원자적이다 — 배포 중 두 파드가 겹쳐도 한도를 넘지 않는다.
 Redis 가 안 되면 예외가 그대로 올라간다 — 기록 없이 보내면 주기마다 중복 발송되기 때문이다.
+발송 직전에 '보내는 중'(sending)을 먼저 남긴다(12-16) — 보낸 뒤 '보냄' 기록이 실패해도 begin 이 다시 열지 않는다.
+대신 표시와 발송 사이에 프로세스가 죽으면 그날 메일은 빠진다(두 번 보내기보다 한 번 빠지는 쪽을 고름).
 """
 
 from __future__ import annotations
@@ -55,6 +57,12 @@ class RedisDigestLedger(DigestLedgerPort):
 
     def release(self, day: date) -> None:
         self._client.eval(_RELEASE_IF_MINE, 1, f"news:digest:{day.isoformat()}:lock", self._token)
+
+    def mark_sending(self, day: date) -> None:
+        self._client.set(f"news:digest:{day.isoformat()}", "sending", ex=_KEEP_S)
+
+    def unmark_sending(self, day: date) -> None:
+        self._client.delete(f"news:digest:{day.isoformat()}")
 
     def finish(self, day: date) -> None:
         self._client.set(f"news:digest:{day.isoformat()}", "sent", ex=_KEEP_S)

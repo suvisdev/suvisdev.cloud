@@ -135,6 +135,13 @@ async def test_ollama_adapter_raises_unavailable_on_connect_error_and_5xx():
     with pytest.raises(SummarizerUnavailableError):
         await s5.summarize(_target(1))
 
+    # 4xx(잘못된 요청 등)도 장애다 — '형식 틀린 출력'으로 보고 글을 실패로 세지 않는다
+    s4 = OllamaKoSummarizer(
+        base_url="http://x.test", transport=httpx.MockTransport(lambda r: httpx.Response(400))
+    )
+    with pytest.raises(SummarizerUnavailableError):
+        await s4.summarize(_target(1))
+
 
 def test_user_prompt_adds_body_once_and_caps_length():
     t = SummaryTarget(

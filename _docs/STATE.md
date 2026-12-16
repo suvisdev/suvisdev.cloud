@@ -1,63 +1,41 @@
-# STATE — 지금 상태
+# STATE — current state
 
-CLAUDE.md가 `@`로 매 세션 불러온다. **단계를 마칠 때마다(PR 머지 때) 덮어쓴다** — 쌓지 않는다.
-끝난 일은 한 줄로 줄이거나 지우고(상세는 `WORK_LOG_<앱>.md`), 긴 백로그는 `SUVIS_ADMIN_MULTIAGENT_PROGRESS.md`에 둔다.
-30줄 안팎으로 유지한다. 코드를 바꾼 PR은 이 파일도 고쳐야 머지된다(`codex_gate.py`).
+Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)** — don't accumulate. Finished work leaves this file
+(details in `WORK_LOG_<app>.md`, lessons in `LESSONS.md`). Keep it around 30 lines. A PR that changes any non-`.md` file must also change this file (`codex_gate.py`).
 
-마지막 갱신: 2026-12-15
+Last updated: 2026-12-16
 
-## 진행 중
-- mova 12-15 평가 2차 결정 반영(이 PR, 사용자 "추천대로"): 일반 대화 지시 주입 방어(구분자·방어 지시·출력 거르기, Gemini 직접 HACKED 3/3 → 0/3) · KOFIC 기본 날짜 지난 일요일 · 배우 이름은 낱말 단위("크리스마스" ≠ 크리스) · 교차 판정 두 판정자 일치분만 반영(25쌍 바꿈·18쌍 채움, AI 판정 29문항 P@12 0.480 → 0.443) · `match_mode` 삭제·섀도·감성·콜드스타트 문서 현행화. mova·ontology 657 통과. 배포 뒤 운영 하네스로 주입 4문항 확인.
-- 공통 12-12: 문서 맞춤 에이전트(#429, 사용자 "하루 텀으로 지킬과 노트북 문서 자동 업데이트") — 매일 06:30 타이머가 Claude 헤드리스로 지킬·PORTFOLIO.md·저장소 문서(PR만)·이력서 출처표를 맞춤. 손 실행 네 대상 실패 0(지킬 푸시 444dc16, PORTFOLIO 3개 수정, 저장소 문서 바뀐 것 없음, 이력서 출처표·세션 정리 추가). 공개 전 검사(비밀값·내부 주소·허용 파일·YAML·Pages 빌드)·전용 작업 폴더·대상별 범위로 Codex 16회차 승인. 타이머는 이 PR 머지 뒤 설치(설치 줄 `k8s/README.md` "문서 맞춤 에이전트").
-- 메인 12-12: 다른 프로젝트 보고 받기 — 독립 스포크 `apps/reports`(ADR-0053, 이 PR — 마이그레이션 적용·토큰 Secret 반영 12-12): 보안 점검(같은 project·ran_at 한 번만)·일별 지표(같은 project·day 덮어쓰기)를 토큰 `PROJECT_REPORT_TOKEN`으로 받고, 어드민 `/admin/stats/projects`에서 홈 AI·mova·arda·kumoniji를 골라 봄. 쿠모니지 보내는 쪽은 완성(kumoniji #140·#141). 머지 전 사용자: `.env`에 토큰 → `alembic upgrade head`(20261212_0001) → 머지, 배포 뒤 쿠모니지 세션에 주소·토큰 파일 전달. 홈 AI·mova 방문자는 방문자 추적 PR 머지 뒤 연결. 마이그레이션 부모(20261020_0001)가 방문자 추적 20261208·검색 기록 20261209·용어 사전 20261210과 같아, 나중에 머지되는 쪽이 `down_revision`을 그때 main의 머리로 고친다(안 고치면 `alembic upgrade head`가 머리 둘로 실패).
-- mova 12-12 평가 보강 2차(사용자 6항목, #427 머지): 제목 낱말 후보 332편 중 12편 · s17 기준 문구 변경(두 판정자 일치 17 → 20/25, 분위기 32문항 P@12 0.531 → 0.529) · 하네스 `--repeat`(고장·흔들림) · 지시 주입 4문항(운영 32문항 30/32, 주입 2개 3번 중 3번 실패 — 프롬프트 노출·구분자 흉내, 미수정) · 교차 판정 내보내기 `scripts/export_cross_judge.py` · 안 도는 기능 점검(KOFIC 수입이 사실상 월요일만, 감성 분석 작성 경로도 안 돎 — NULL 266건, 섀도 10-02부터 꺼짐, `match_mode` 읽는 곳 없음). 상세 WORK_LOG_MOVA 12-12(저녁).
-- mova 12-12 검색 평가 고도화 1차(사용자 7항목): 1·3번 #426 머지. 4번 판정 파일 `_meta`(기준 식별값·근거) · 5번 같은 판정자 두 번 일치 0.983(29문항 P@12 차이 0.003 → 흔들림 기준 0.01) · 6번 Sonnet 대 Gemini 0.909(27쌍 갈림) · 2번 규칙별 횟수(연도 재검증이 줄거리의 배경 연도를 개봉 연도로 읽어 정답 5건을 뺌 — 95문항 Hit@12 0.053어치)(이 PR, 머지는 사용자 확인 뒤). 7번 리랭커는 #395 뒤. 이어서 2차 6항목(제목 낱말 후보 집계·s17 기준·하네스 반복·지시 주입 문항·교차 판정 내보내기·안 도는 기능 점검).
-- 공통 12-12: FDE 실습 02 배포 실습(#430)은 별도 저장소 `suvisdev/fde-ops-agent`로 옮김 — 이 저장소의 `deploy/lighthouse/`·`lighthouse-deploy.yml` 삭제(이 PR). 운영 배포와 무관.
-- 공통 12-12: 서비스별 메모리 상한 + WSL 22GB(이 PR, ADR-0052, 사용자 "각각의 에이전트가 올라갈 수 있게") — backend 3Gi·auth 512Mi·cloudflared 256Mi, lora-server 4G(적용됨)·Ollama 9G(사용자), `.wslconfig`(`memory=22GB`·`swap=8GB`)는 파일만 써 둠. 표·설치 줄은 `k8s/README.md` "메모리 상한". earlyoom은 안 씀.
-- mova 12-11: "최신 영화"가 2025년작만 주고 다시 물으면 0편이던 문제 수정(이 PR) — ① 이미 소개한 영화 집합에 영화 번호도 담음(후보는 번호, 추천은 slug라 8-12부터 후보 제외가 안 됐음), ② "최신·신작"은 후보를 개봉 연도 최신순으로(개봉일 칼럼이 없어 연도 단위), ③ 마지막 필터가 추천을 지우면 경고 로그. mova 테스트 537 통과, 운영 DB 읽기 전용으로 실제 코드 확인("최신영화" → 2026년작 10편, 대화 81 후보 중 이미 소개 3편이 걸림). 배포 뒤 운영 채팅으로 확인. 이어서 식별자 혼용 전수 점검(mova 전체) → 1건 더: 마지막 필터가 slug만 봐서 "봤어요"(번호만) 영화가 후보 소진 때 다시 나올 수 있었음 → 번호로도 거르고 중복 제거 테스트의 가짜 데이터를 운영 형식으로(이 PR, mova 538 통과). 그 밖의 비교 지점은 형식이 맞음. 말풍선 "DB 저장" 표시 삭제는 #412 머지.
-- 공통 12-10: Codex 리뷰는 위험 경로만(보안·DB·배포·훅, 이 PR, ADR-0046), Codex 무응답이면 서브에이전트 리뷰 뒤 `approve-fallback`. 이어서 CLAUDE.md 정리 PR(`suvisdev-wt-diet`).
-- 공통 12-10: 테스트 중 노트북 멈춤 → 메모리 관문 `.claude/scripts/mem_guard.py`(#403, ADR-0045) — 남은 메모리 2GB 미만·압박 높으면 새 명령 거부, 무거운 명령은 `MemoryMax`+스왑 차단 필수, 도는 작업 몫을 여유에서 뺌, 큐 작업도 4GB 상한(Codex 21회차 승인). CLAUDE.md 359 → 약 120줄 정리(이 PR, 운영 세부는 `_docs/OPERATIONS.md`, 모델 학습 규칙은 `.claude/rules/model-training.md`). 다음: STATE·메모리 정리.
-- 공통 12-09: 실험·측정 큐 `.claude/scripts/exp_queue.py` + 규칙 `.claude/rules/experiment-queue.md`(이 PR, ADR-0041) — 같은 자원은 하나씩, 안 겹치면 같이, 예약해 이어서.
-- **쿠모니지는 비공개 저장소 `suvisdev/kumoniji`(`~/projects/kumoniji`)로 옮겼다(11-28, ADR-0030)** — 상태·워크로그·ADR은 그 저장소 `_docs/`, 작업은 그 폴더에서 연 세션에서. CI/CD는 그 저장소 + 전용 러너 `~/actions-runner-kumoniji`(첫 자동 배포 확인).
-  이 저장소: 배포 워크플로 삭제 #355 · 관문은 `kumoniji/`를 지우기만 받게 #356 · `kumoniji/`·kumoniji-ci·쿠모니지 문서 삭제(이 PR). 메인 폴더에 남는 `kumoniji/.env`(무시 파일)는 옛 사본 — 새 저장소 `.env`가 기준.
-- 공통 11-28 보안 체크리스트(충식님 자료): 백업 타이머·머리글·CORS·dispatch 제한 #358 배포·타이머 설치 완료. Redis 비밀번호 #359 배포 완료 — 파드는 app 사용자로 붙고 무인증은 NOAUTH(11-29 확인).
-- 공통 11-24: 공개 기록에 남았던 약한 비밀값 교체·운영 반영 완료(연결 확인).
-- 메인 12-06 홈 AI 채팅 9/15 → 범위 판단 분리·프로필 따로 검색 #377 배포, 재색인 후 운영 하네스 20/20. 12-08 2.4B 비교(홈 18/20·news 일본어 4건 실패)로 지금은 7.8B 유지 — 사용자 방침 "상황에 맞게 최대 효율": 홈은 검색을 고친 뒤 2.4B 재측정, news는 평가셋 100건 + JSON 스키마 강제·지시문 → 부족하면 7.8B 요약 5.3만 건으로 2.4B 증류(코랩).
-- 메인 12-08 홈 AI RAG: 검색 평가셋 33문항(`scripts/eval_portfolio_retrieval.py`) + 프로젝트 소개는 각 프로젝트 `_docs/PORTFOLIO.md`에 두면 야간 백필이 허브에 넣음(ADR-0037, #399 — 사본 평가 Hit@6 0.697 → 0.818). 배포 뒤 백필 설치 사본 다시 설치 + 손 실행. 이어서 사이트 소개 문서·쿠모니지(kumoniji #98) 확인, 멀티턴 10문항 추가, 보안 세부 비공개 규칙, **하이브리드 검색(ADR-0038, 벡터+두 글자 BM25 RRF) — 43문항 Hit@6 0.837 → 0.930, MRR@6 0.746 → 0.791**, 리랭커(bge-reranker-v2-m3 17초, 작은 mMiniLM 1.6초 모두 순이득 없음 — 완벽한 리랭커 상한도 0.977) 안 씀, **이어 묻는 질문 검색어 다시 쓰기(ADR-0039, 로컬 7.8B 약 0.3초) — 0.953/0.866, 멀티턴 MRR 0.628 → 0.950**. 스트리밍은 안 하고 대기 문구를 시간에 따라 바꿈(질문 이해 → 자료 찾기 → 답변 쓰기, 12-08 사용자). 꼬리표는 재 보고 안 씀(53문항 0.96 → 0.92). 문서 상세화(프로젝트 조각 38 → 85) 뒤 0.962/0.882, 실제 코드 비공개 규칙, 2.4B 재측정 20/23 vs 7.8B 22/23 → 7.8B 유지. 쿠모니지 상세 문서는 쿠모니지 저장소 PR(사용자 머지). 쿠모니지 문서 보안 수치 주석 처리(kumoniji #99 머지됨). 12-09 Codex 19회차 승인: 색인 거르기를 유형째(코드 안 `<!--`도 주석, 파서와 다른 펜스·닫지 않은 주석 문서는 색인 내림, 제목은 첫 백틱·`<`에서 자름), 배포가 프로필을 무시 대상 사본 `datasets/portfolio_profile`로 맞춘 뒤 재색인(야간 백필도 그 사본을 읽음), 프로필만 바꿔도 CI·배포, 색인끼리 잠금. **#399 머지·배포(12-09, 배포 색인 실패 0)** — 남은 것: 단위 파일 재설치(TimeoutStartSec 6h, 사용자)·백필 손 실행 뒤 운영 평가(머지 전 Hit@6 0.623 — 프로젝트 문서 미색인). PORTFOLIO.md는 git에 안 올림(메인 폴더가 원본, 백필이 복사·`~/backups/portfolio_docs/` 사본). 남은 것: 각 문서를 상세하게 다시 쓰기, ARDA PORTFOLIO.md(그 저장소), 길들 지킬 글 정리.
+## Waiting on the user
+- **PRs held for prerequisites**: #409 mova term glossary merged (head `20261210_0001`, parent `20261209_0001`). After deploy:
+  run `alembic upgrade head` in the backend pod, then reinstall the nightly-backfill unit (9 steps, `TimeoutStartSec=9h`, `k8s/README.md` install line).
+  Next #434 visitor tracking (migration + `BFF_SHARED_SECRET` in `.env` and Vercel) — still points to `20261212_0001`; sync it and
+  re-point `down_revision` to `20261210_0001`.
+- news gold set (`feat/news-gold-set`, not committed): 42 rows of titles/summaries/links — OK to keep in the public repo? Label 6 `needs_review` rows
+  and the "알비서" pair (new product = tech or industry?).
+- mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
+  `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
+  gone from TMDB (404) and would mark it failed every night.
+- Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
+- mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
+- Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
+  public `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional (they were in local pod logs only).
+- Open questions with no owner yet: rate-limit counts Vercel IPs (fix method), offsite backup copy (deferred until there is a second machine, 11-28).
 
-- news·mova 12-04: 채팅 7~8초 원인(뉴스 7.8B 가 2.4B 를 밀어냄) 수정 #368 — 12-06 운영 확인(3.3초). 답변 스트리밍은 안 하기로(12-07 사용자 — 대기 중 클래퍼보드 영상·안내 문구가 이미 돎, 08-13).
-- news 12-07: 18:34 노트북 멈춤(뉴스 요약이 7.8B를 올릴 때 스왑 0) → 7.8B를 부르는 어댑터가 모델이 내려가 있을 때 호스트 MemAvailable ≥ 모델 크기 + KV 캐시 + 여유(7.8B 6.2GB) 확인, 모자라면 기다리고(수집 주기당 최대 9분) 그래도 모자라면 그 주기만 미룸(이 PR, `news/adapter/outbound/llm/host_memory.py`, 주기는 시작 기준 30분이라 수집 간격 그대로). 아침 메일 발송 잠금 연장·내 토큰일 때만 해제도 함께. 배포 뒤 로그 `[news] 호스트 여유 메모리` 확인.
-- 공통 12-07: 야간 백필을 crontab → systemd 사용자 타이머 `nightly-backfill.timer`(03:00, 꺼져 있던 날은 켜질 때, 백엔드 준비까지 최대 30분 대기)로(이 PR, `k8s/backfill/`). 설치·손 실행 확인(영화 3·리뷰 68·취향 2, 44초), crontab 줄 삭제.
-- mova 영화 검색: 하이브리드·포스터 검색은 보류(12-06, `suvisdev/apps/mova/_docs/MOVA_RETRIEVAL_RUNLOG.md` — 포스터는 번역 단계가 필요해 사용자 결정 대기). 12-07 색인 문서 형식 통일(이 PR): 만드는 곳 4개 → `movie_rag_content()` 하나, 줄거리 맨 앞(분위기 31문항 P@8 0.551 → 0.609, 줄거리 MRR@8 0.828 → 0.863), 출연 5명을 이름순 → 크레딧 순으로(87% 영화가 틀려 있었음, 상세 화면 출연진도 같이 고쳐짐). 키워드·국가 칸은 운영 질문에서 이득 없어 뺌. 채팅 회귀 하네스 A/B(임시 DB): 재색인 전(A)·후(B) 두 번씩 모두 단일턴 28/28 · 멀티턴 17/20으로 같음 — 나빠지지 않아 머지. #383 배포 후 12-07 운영 전체 재색인 완료(3,490편 실패 0, 옛 `줄거리:` 형식 2,829 → 0, 다른 언어 9편은 원래 줄거리 맨 앞 형식이라 그대로), 운영 단일턴 하네스 28/28.
-- mova 12-07 멀티턴 하네스 17/20 → 18/20: 인턴 문항은 2026년작이 박스오피스에서 빠져 하네스가 KOFIC을 직접 봐서 상영이 끝났을 때만 연도를 안 보게 함(이 PR, `KOFIC_API_KEY` 필요). 남은 2개("인 타임은 어디서 볼 수 있어" 제목을 지역으로, "인셉션 봤어 4점" 평가로)는 오케스트레이터(학습 안 한 2.4B) 판단 실수 — RAG 밖이라 우선순위에서 내림(12-07).
-- mova 12-07: 포트폴리오 주제는 RAG, 검색만 고도화(사용자, ADR-0033). 구조 문서 `suvisdev/apps/mova/_docs/MOVA_RAG_ARCHITECTURE.md`(이 PR) — RAG를 바꾸는 PR은 같이 고친다. 다음 후보: 리랭커·하이브리드 재검토·데이터 보강·포스터(번역 단계 결정 대기).
-- 메인 12-06: 구조 정리 끝 — 주 mova·Arda·쿠모니지(둘은 별도 저장소), 부 news. 길들·덜미 → 비공개 `suvisdev/gildle`·`deolmi`(ADR-0031), 실험 앱 → `suvisdev/suvisdev-labs`(ADR-0032), 개발일지·홈 AI 채팅 프로필 #375(운영 색인 6청크 다시 만듦). 운영 DB 테이블은 남김. 허브의 비전·스팸(814파일)도 labs로(이 PR, 크롤러는 수집기가 써서 남김). `.env.example`·운영 `.env`의 GILDLE_*·DEOLMI_* 삭제(12-08, 이 PR — #380 대체, `.env` 백업 `~/backups/suvisdev_env_before_gildle_deolmi_20261208.bak`). 남은 것: 지킬 블로그·바탕화면 이력서의 길들·덜미 내용(사용자 결정 대기 — 블로그 글이 남아 있는 동안은 홈 AI 채팅이 지킬 색인으로 길들을 계속 소개할 수 있음, 블로그를 고치면 지킬 재색인). Play Console 길들 테스트 트랙 닫기는 사용자.
+## Open work (Claude)
+- mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.637, ~0.43 s/question; harnesses 36/36, 18/20.
+  4 mood cells (m01, s12, s17 ×2) are unjudged and counted as not relevant — judge them. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
+  a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
+- news gold set baseline (7.8B, 36 rows): sends the right articles 10/10 but drops only 7–8 of 20 unneeded ones — improve via prompt/training data, re-measure.
+- docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
+  12-14 portfolio failure (agent's compound Bash command stuck on approval) is not fixed.
+- Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
+  nickname, past intents) is on `fix/mova-prompt-fence` — held until the chat harnesses confirm LoRA v5 quality does not drop.
+- Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).
+  The chart fills days with no row as 0 between the first and last received day. New reporters must send a User-Agent.
+- Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.
 
-- 공통 12-06: Dependabot 9개를 한 PR로(이 PR) — next 16.4.6(postcss 8.5.23·sharp 0.35.6 동반)·nanoid·js-yaml·source-map-js·baseline-browser-mapping·PyJWT 2.15.0, `mcp`는 쓰는 곳이 없어져(#379) 삭제. transformers 5(#346)는 감성 어댑터 API가 깨져(mypy 7건) 4.47.1 유지·닫음.
-
-- 메인 12-08: 허브는 여러 앱이 같이 쓰는 기능만(ADR-0036) — 홈 AI 채팅을 `apps/portfolio` 스포크로 옮김(이 PR, URL·DB 그대로). 다음: 프로젝트별 자료를 각 앱이 허브에 넣고 홈 채팅이 꺼냄(쿠모니지·arda는 공개 문서만), news → mova 영화 기사. Codex 한도로 리뷰는 12-10 이후.
-- 공통 12-09: 쓰지 않는 의존성 삭제(이 PR, ADR-0042) — xgboost·catboost·sklearn·pandas·matplotlib·langchain 등 13개 + 프론트 2개·npm 잠금 파일, 이미지 5.07GB → 2.36GB.
-- 공통 12-07: Codex 리뷰는 코드와 지시 문서만(ADR-0034). 12-08: 리뷰 통계(지적 1,367건 중 실제 버그 4%·과한 방어 68%, 10회차 이후 실제 버그 2%) → 지시문에 운영 전제, 10회차부터 보안·버그만 막음(이 PR, ADR-0040), 쿠모니지 관문도 같게.
-
-- 공통 12-10(저녁): 노트북 멈춤 원인은 7.8B 상주가 아니라 Ollama 프롬프트 캐시(RAM 8GB까지, 실측 7.3GB) → `LLAMA_ARG_CACHE_RAM=512`(`/etc/systemd/system/ollama.service.d/cache.conf`, 설치 줄은 WORK_LOG_MAINPAGE 12-10 저녁 — `k8s/README.md`엔 다음 코드 PR에서) 뒤 0.4GB. 캐시가 512MiB에서 멈추는지·응답 시간은 아직 안 잼.
-- mova 12-11: 채팅 규칙 전수 조사(`MOVA_CHAT_RULES_INVENTORY.md`, #415) → 미측정 13개 측정(ADR-0050, 이 PR): 조건 추천의 품질 하한(투표 30)·"최근 15년 우선" 정렬·키워드 상한 24개 삭제. 실제 코드로 후보 12편을 뽑는 하네스 `~/data/mova_glossary/rules_measure_1211/`(127문항 정답 포함률 0.716 → 0.789). 이어서 결함 2개·재검토 15개(이 PR): 싫은 장르 구절을 의도 추출 전에 지움 · 후보를 프롬프트와 같은 12편으로 맞춤 · 검색어 40자 자르기 삭제(정답 포함률 0.789 → 0.853). 합치기 순서(벡터 먼저)·태그 정확 일치·태그 키워드 수·프롬프트 16편은 재 보니 이득 없어 그대로. 남은 것: 후보에 정답이 있어도 모델이 안 고름(46문항 중 10) — 생성 쪽(RAG 밖), 픽사 사전의 "업"(제목 20편에 걸림, 운영 사용 0건). 운영 하네스 단일턴 28/28·멀티턴 19/20. 아르다 거짓말 탐지 컨테이너는 꺼 둠(사용자 12-11, 상한 5GB가 메모리 관문 여유를 다 먹었음).
-- mova 12-11(저녁): "한국 영화" 요청의 국가 조건 후보가 0편 — 목록 수집(popular·discover)에 없는 `origin_country`를 `[]`로 적어 3,936편 중 2,628편이 비었고(한국 영화 1,202편 전부) 다시 수집할 때 채운 값도 덮었음. 수집은 "모름"(None)으로 두고 백필이 `[]`도 다시 조회하게 고침(이 PR, mova 544 통과, dry-run 6편 확인). 운영 백필 1회 실행 완료(12-11 밤, 사용자 확인 — 2,628편 중 2,624편 채움·TMDB에 국가 없음 2·404 2, 지금 빈 칸 15편·한국 영화 1,225편). 남은 것: 새 영화는 NULL로 들어오니 야간 백필에 넣을지.
-- mova 12-11(저녁): 후보 단계 평가를 저장소에 넣음(이 PR, `scripts/eval_chat_candidates.py` — 줄거리·배우 Hit@12 0.853, 분위기 P@12 0.518, 고전·최근 20문항 0.825). 고전 상한 1999는 재 보니 유지, "최근"은 5년 → 3년(0.425 → 0.842, 판정자 한 명). 취향 추천 3종·프롬프트 문맥은 여전히 못 잼.
-- 공통 12-11(밤): 채팅 오케스트레이터 뼈대를 허브로(#421 배포, ADR-0051, 사용자 "오케스트레이터는 허브만 보게") — 순서(이해 호출·폴백·섀도)는 `ontology/app/agent/chat_orchestrator.py`, mova 지식은 `mova/app/use_cases/chat_profile.py`. 동작 그대로(mova·허브 테스트 649 통과). 작품명 확인은 허브 색인에 448편이 없어 mova 카탈로그에 둠. 배포 뒤 운영 하네스 단일턴 28/28·멀티턴 19/20(전과 같음, 남은 실패는 "인셉션 봤어 4점").
-- mova 12-10: 이해 단계 7.8B로(#401 배포, ADR-0044) — mova·홈 AI·뉴스가 7.8B 한 벌(`num_ctx` 8192, 상주 -1m). 운영 단일턴 28/28·멀티턴 19/20, 응답 3.5~6.6초. 부정 조건("로맨스는 없고") 처리 방향은 사용자 결정 대기(권장: 평가 문항 → 학습 데이터).
-
-## 사용자 답·작업 대기
-- mova 12-15 배경 연도 오인("1999년 거제를 배경으로" → 개봉 1999 조건, 정답 5건 빠짐): 모델이 아니라 정규식 `_YEAR_RE`(08-07)가 뽑음 — 학습 데이터로는 못 고침. 정규식을 "N년작·N년 영화·N년에 나온"처럼 개봉을 뜻할 때만 잡게 좁힐지 사용자 결정.
-- 메인 12-12: 쿠모니지 보안 점검 결과를 받는 어드민 API·화면(쿠모니지 #140이 보낼 준비 끝, 사용자 승인) — 평가 2차 뒤 착수, 마이그레이션·토큰 환경 변수라 머지 전 사용자 작업.
-- 공통 12-12 메모리 상한 마무리(사용자): 터미널에서 Ollama 상한 설치 줄(`k8s/README.md` "메모리 상한", sudo) — 12-15 아직 `MemoryMax=infinity`. WSL 22GB는 적용됨(12-15 `free -g` 21GB). 아르다 거짓말 탐지는 다시 켜지 않음(12-15 사용자).
-- mova 12-10 용어 사전 + 자동 추가(ADR-0047~0049, #409): 사전 118항목·검색어 따로 묻기 + 후보 테이블·어드민 API·`/admin/glossary`·야간 수집. 12-15 main과 합침 — 오케스트레이터가 허브로 옮겨져(#421) 사전 검색어는 mova 포트·`MovaChatOrchestrator` 하위 클래스로 붙임, 마이그레이션 부모를 main 머리(20261212_0001)로. **머지 보류**: 운영 마이그레이션 `20261210_0001`(사용자, 먼저 머지된 마이그레이션 PR이 있으면 머지 직전 부모를 그 머리로 고침) · 머지 뒤 야간 백필 단위 파일 재설치(상한 7h). 뜻풀이 검수는 사용자 결정 대기.
-- 메인 12-10 방문자 추적(`suvisdev-wt-visitor`, staged): IP 출처 지문(HMAC, IPv6 /64, 차단은 나중) 추가, Codex 7회차까지 반영, 8회차는 한도(17:01) — 승인 뒤 PR·CI, 머지는 마이그레이션 20261208_0001·`BFF_SHARED_SECRET`(.env·Vercel) 뒤.
-- mova 12-09 리랭커 #395: CI 통과, 머지 보류 — 키 파일 `~/.config/mova-reranker.keys`·`.env`(`RERANKER_URL`·`RERANKER_API_KEY`)·서비스 설치·`./k8s/deploy.sh --external-db`(사용자).
-- mova 12-09 검색 기록 `mova_query_traces`(ADR-0043, `suvisdev-wt-traces`): Codex 6회차까지 반영, 한도로 7회차 대기 → 커밋·PR·CI 뒤에도 마이그레이션이라 머지 보류(운영 `alembic upgrade head` 먼저).
-- mova 12-12 색인 보강 510편(Haiku, 근거 대조 1,895/1,898): 분위기 32문항 벡터 P@8 0.598 → 0.578(Sonnet 판정 더함, 오름 3·내림 7) — 벡터 단계에선 이득 없음, 전체 색인에는 넣지 않음. 리랭커 뒤 값은 안 잼(#395 머지 뒤). 원자료 `~/data/mova_enrich_1212/`. 12-09 말투 평가: 줄임말·장황이 원문보다 11~13% 낮음 → 이해 모델에 검색어 칸 시험(시작 여부 대기).
-- 메인 11-28 길들 → 쿠모니지: 사이트 홈·이력서 #336, 지킬 c3daa07(Codex 점검 8차 반영, 운영 구성·mova 상태 현행화), 바탕화면 이력서 v26·자소서 v34·포트폴리오·붙여넣기 완료. 면접노트 PDF·intro.html은 그대로(필요하면 사용자 요청).
-- 공통: 요청 제한 IP(Vercel IP로 세짐) 고칠 방법, 서버 끄기·켜기 실제 시험 1회.
-- 공통: 백업 다른 곳 사본은 나중에(서버·백업처 생기면, 사용자 11-28). Tailscale→도커 포트 차단은 `raw PREROUTING` 판(`k8s/firewall/`)으로 11-29 다시 설치 완료(IPv4·IPv6 규칙 확인, DB·Redis·파드 정상).
-
-## 고정 상태(바뀌면 고친다)
-- mova 운영 `MOVA_CHAT_AGENT=0`(6칸 이해 + lora v5), 켜지 않기로 함(ADR-0010).
+## Fixed state (change when it changes)
+- Sentry error reporting is on since 12-16 (#450): errors only, PII stripped, `service` tag, release baked into the image.
+- The laptop server stays **off by default** (12-15 user — gaming GPU, boot speed). Turn on only with the desktop shortcut `서버 켜기.cmd`; turn off with
+  `서버 끄기.cmd` or the admin button (the admin is down while off). Off survives reboot. Arda lie detection is kept off (ops-agent AI mode `off`, #446).
+- One shared Ollama `exaone3.5:7.8b` for mova/home AI/news (ADR-0044), KV cache q8_0 to fit the reranker (ADR-0054).
