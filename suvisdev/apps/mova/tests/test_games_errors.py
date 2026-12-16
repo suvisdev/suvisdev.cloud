@@ -58,7 +58,9 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         app.include_router(games_router)
         app.dependency_overrides[get_games_use_case] = lambda: use_case
-        res = TestClient(app).get("/games/chosung/next", params={"exclude": "1,²," + "9" * 20})
+        res = TestClient(app).get(
+            "/games/chosung/next", params={"exclude": "1,²," + "9" * 20 + "," + "9" * 5000}
+        )
         self.assertEqual(res.status_code, 200)
         use_case.next_chosung_question.assert_awaited_once_with("all", [1])
 

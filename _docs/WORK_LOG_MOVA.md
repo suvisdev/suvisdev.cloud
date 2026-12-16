@@ -8,6 +8,17 @@
 
 **항목 템플릿**:
 ```
+## 2026-12-16(저녁) — 초성 게임 exclude 500 (Sentry 자동 수리 첫 PR)
+
+### 작업 내용
+- `GET /mova/games/chosung/next?exclude=`가 `²`(유니코드 숫자, `isdigit()` 참인데 `int()` 실패)와 int4 범위를 넘는 수에서 500을 냈다(운영에서 재현).
+- sentry-autofix 워크플로 시험 입력으로 넘겨 헤드리스 Claude가 고친 초안 PR #459: `isascii() and isdigit() and int(tok) <= 2**31 - 1`, 회귀 시험 1개.
+- Codex 지적: 4,301자리 이상이면 `int()` 변환 제한(ValueError)으로 여전히 500 → 변환 전 `len(tok) <= 10`을 더하고 시험에 5000자리 값 추가(red-green 확인).
+- 같은 오류를 fde 감시실 봇이 Sentry에서 읽어 #460(`isdecimal()`만, 범위 초과는 못 고침)도 열렸다 — 중복으로 닫음.
+
+### 검증
+- 워크플로 verify 잡: CI와 같은 검사 1277 passed. 새 시험은 고치기 전 코드에서 실패, 고친 코드에서 통과(red-green 확인).
+
 ## YYYY-MM-DD
 
 ### 작업 내용
