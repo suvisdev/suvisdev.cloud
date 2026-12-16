@@ -23,7 +23,8 @@ Last updated: 2026-12-16
 - mova: new movies arrive with `origin_country` NULL — decide whether the nightly backfill should fill it.
 - Home AI: production retrieval eval after project docs (`PORTFOLIO.md`) were indexed is not re-measured (pre-merge Hit@6 0.623).
 - news: build a gold set from wrong explanations and unneeded articles (SPEC).
-- docs-sync timer: 12-14 run failed (exit 1, cause not checked), 12-15 ran fine.
+- docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
+  12-14 portfolio failure (agent's compound Bash command stuck on approval) is not fixed.
 - Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
   nickname, past intents) is on `fix/mova-prompt-fence` — held until the chat harnesses confirm LoRA v5 quality does not drop.
 - Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).
