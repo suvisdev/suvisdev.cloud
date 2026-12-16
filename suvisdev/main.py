@@ -35,6 +35,7 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
 from shared.health import health_response, ollama_up, redis_ping
 from shared.security.body_limit import BodySizeLimitMiddleware
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
+from shared.sentry_drill import SentryDrillMiddleware
 from shared.sentry_setup import init_sentry
 
 from analytics.adapter.inbound.api import analytics_router
@@ -427,6 +428,9 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     BodySizeLimitMiddleware, path_prefixes=("/api/v1/analytics/visitors/",), max_bytes=16 * 1024
 )
+# Sentry 연결 훈련(12-16, 일회성): 토큰이 있을 때만 붙는다 — 확인 뒤 이 두 줄과 shared/sentry_drill.py를 지운다
+if _drill_token := os.getenv("SENTRY_DRILL_TOKEN"):
+    app.add_middleware(SentryDrillMiddleware, token=_drill_token)
 
 
 @app.middleware("http")

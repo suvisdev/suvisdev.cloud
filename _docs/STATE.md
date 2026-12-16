@@ -7,7 +7,11 @@ Last updated: 2026-12-16
 
 ## Waiting on the user
 - Held PRs are done: #398 query traces, #409 glossary (backfill unit reinstalled, 9h) and #434 visitor tracking are merged and migrated
-  (head `20261208_0001`, run in the backend pod after deploy; `BFF_SHARED_SECRET` set in `.env` and Vercel).
+  (head `20261208_0001`, migrated 12-16 15:42). `BFF_SHARED_SECRET` is still empty in `.env` — set the same value in `.env` and Vercel
+  (until then visitor events are accepted without the BFF check, as before).
+- Sentry drill (temporary): `SENTRY_DRILL_TOKEN` + header `X-Sentry-Drill` make `POST /portfolio/chat`, `POST /mova/chat`,
+  `GET /mova/rankings/hot` raise `SentryDrillError` (500). User checks Sentry Issues for 3 events (`service` home-ai/mova), then remove
+  `shared/sentry_drill.py`, the two `main.py` lines and the env var.
 - news gold set (`suvisdev/apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`, public is fine — no secrets): label the 6 `needs_review`
   rows (37643, 197289, 200877, 209600 drop?; 201491, 202045 send?) and the "알비서" pair (new product = tech or industry?).
 - mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:

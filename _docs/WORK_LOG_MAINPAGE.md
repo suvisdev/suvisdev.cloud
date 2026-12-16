@@ -28,6 +28,17 @@
 
 ---
 
+## 2026-12-16(저녁 2) — 보류 PR 운영 반영·Sentry 훈련 오류
+
+### 작업 내용
+- #409 머지 뒤 배포 끝나고 마이그레이션 `20261210_0001`, 야간 백필 단위 재설치(9h). #434도 main에 다시 맞춰(STATE 충돌) 머지 뒤 `20261208_0001` 적용(visitor 표 3개).
+  `.env`의 `BFF_SHARED_SECRET`은 아직 비어 있음.
+- 사용자 "Sentry가 잘 받는지 실제 오류로 보자, Sentry에 직접 보내지는 말고". 임시 미들웨어 `shared/sentry_drill.py`:
+  `SENTRY_DRILL_TOKEN`이 있을 때만 붙고, 머리글 `X-Sentry-Drill`이 같을 때만 홈 AI 1곳(`POST /portfolio/chat`)·mova 2곳(`POST /mova/chat`, `GET /mova/rankings/hot`)에서
+  `SentryDrillError`를 던져 앱이 평소처럼 500 → SDK가 스스로 보냄. 토큰 없는 요청·다른 값은 그대로 지나감(테스트).
+- Zabbix는 `news/health`만 보므로 이 오류로는 경보가 안 난다(health는 그대로 200).
+- 확인 뒤 지운다(파일·main.py 두 줄·env).
+
 ## 2026-12-16(저녁) — 방문자 추적 #434 main 맞춤(#409 다음 머지용)
 
 ### 작업 내용
