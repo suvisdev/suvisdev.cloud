@@ -34,6 +34,7 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
 
 from shared.health import health_response, ollama_up, redis_ping
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
+from shared.sentry_setup import init_sentry
 
 from analytics.adapter.inbound.api import analytics_router
 from core.matrix.grid_oracle_database_manager import (
@@ -59,6 +60,8 @@ from viewer.adapter.outbound.pg.maintenance_pg_repository import (
 )
 
 keymaker = get_keymaker()
+# .env를 읽은 뒤, FastAPI 앱을 만들기 전에 켠다(SDK가 Starlette·FastAPI에 붙는 시점).
+init_sentry()
 
 # 집(GPU/EXAONE) vs EC2(GPU 없음, Gemini)처럼 배포 환경이 갈릴 때, mova의
 # 부팅 자동 작업(TMDB 시드·랭킹/KOFIC 스케줄러 — 전부 Ollama/GPU 의존)만

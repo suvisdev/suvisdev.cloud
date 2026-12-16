@@ -16,6 +16,8 @@ Last updated: 2026-12-16
 - Open questions with no owner yet: rate-limit counts Vercel IPs (fix method), offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
+- Sentry (backend errors only, PII stripped): on once `SENTRY_DSN` is in `.env` and the backend is redeployed. Test message sent 12-16
+  (event `23708d54…`) — user confirms it in Sentry Issues. `SENTRY_RELEASE` comes from `deploy.sh` (git short hash).
 - mova: re-measure mood P@8 and latency with the reranker on (#395, merged 12-15). Known chat failures outside RAG scope: "인셉션 봤어 4점" read as a question,
   the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
 - mova: new movies arrive with `origin_country` NULL — decide whether the nightly backfill should fill it.

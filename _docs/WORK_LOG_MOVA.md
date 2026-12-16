@@ -28,6 +28,20 @@
 
 ---
 
+## 2026-12-16 — Sentry 오류 보고(백엔드 전체)
+
+### 작업 내용
+- 사용자 지시(Sentry 연결): FastAPI 백엔드(`suvisdev/main.py` — mova·news·홈 AI가 한 프로세스)에 sentry-sdk 3.1.0. 쿠모니지는 손대지 않음.
+- `shared/sentry_setup.py`: `SENTRY_DSN` 없으면 SDK를 불러오지도 않음. 성능 추적·세션 끔(무료 한도는 오류에만).
+  3.x는 `send_default_pii`가 없어지고 `data_collection`으로 바뀌었는데 기본값이 사용자 정보·요청 본문·LLM 입출력·프레임 변수를 다 모음 → 전부 끔.
+  `before_send`로 /health·/healthz 이벤트 버림, 토큰·쿠키·IP 헤더·요청 본문·이메일 모양 문자열 지움. environment는 `SENTRY_ENVIRONMENT`(기본 production), release는 `SENTRY_RELEASE`.
+- 배포: `k8s/deploy.sh`가 체크아웃의 git 짧은 해시를 `SENTRY_RELEASE`로 backend에 넘김(없으면 빈 값, 앱은 release 없이).
+
+### 검증
+- 실제 FastAPI 요청을 SDK에 통과시켜 나가려던 봉투를 잡아 봄: 우리 설정은 오류 1건·누출 0. 비교로 before_send를 빼면 /health 오류와 메시지 속 이메일이 나가고, SDK 기본값은 토큰·쿠키·이메일 2개가 나감.
+- DSN 없이 `main.py` 불러오기(sentry-sdk 없는 운영 이미지·설치 이미지 둘 다) 정상, sentry_sdk 안 불림. 테스트 1125 통과.
+- 일회성 스크립트로 `capture_message("mova sentry 연결 시험")` 1회(event 23708d54…), 스크립트 삭제. Sentry 화면 수신은 사용자 확인.
+
 ## 2026-12-15(밤 5) — 코드 점검(mova·허브·홈 AI·news) 반영
 
 ### 작업 내용
