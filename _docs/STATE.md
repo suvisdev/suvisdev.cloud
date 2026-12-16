@@ -3,7 +3,7 @@
 Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)** — don't accumulate. Finished work leaves this file
 (details in `WORK_LOG_<app>.md`, lessons in `LESSONS.md`). Keep it around 30 lines. A PR that changes any non-`.md` file must also change this file (`codex_gate.py`).
 
-Last updated: 2026-12-15
+Last updated: 2026-12-16
 
 ## Waiting on the user
 - **PRs held for prerequisites** (approved, CI green): #434 visitor tracking (migration `20261208_0001` + `BFF_SHARED_SECRET` in `.env` and Vercel),
@@ -24,6 +24,8 @@ Last updated: 2026-12-15
 - docs-sync timer: 12-14 run failed (exit 1, cause not checked), 12-15 ran fine.
 - Code audit leftovers (no fix yet, see WORK_LOG_MOVA/MAINPAGE 12-15): news Ollama 4xx treated as bad output, possible duplicate digest mail if the
   Redis ledger write fails after sending, dead admin routes (nlp sentiment, semantic ask) loading torch at startup, mova prompt fields without fences.
+- Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).
+  The chart fills days with no row as 0 between the first and last received day. New reporters must send a User-Agent.
 - Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.
 
 ## Fixed state (change when it changes)
