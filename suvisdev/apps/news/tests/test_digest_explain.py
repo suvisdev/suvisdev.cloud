@@ -164,6 +164,9 @@ async def test_explainer_parses_model_output_and_raises_on_server_error():
     down = OllamaArticleExplainer(base_url="http://o", transport=_ollama(status=500))
     with pytest.raises(ClassifierUnavailableError):
         await down.explain(item, "")
+    client_error = OllamaArticleExplainer(base_url="http://o", transport=_ollama(status=400))
+    with pytest.raises(ClassifierUnavailableError):
+        await client_error.explain(item, "")
 
 
 def test_extract_text_keeps_article_paragraphs_only():

@@ -104,6 +104,12 @@ class _Ledger(DigestLedgerPort):
     def release(self, day: date) -> None:
         self.released.append(day)
 
+    def mark_sending(self, day: date) -> None:
+        pass
+
+    def unmark_sending(self, day: date) -> None:
+        pass
+
     def finish(self, day: date) -> None:
         self.finished.append(day)
 
@@ -329,6 +335,9 @@ class _Redis:
             return 1
         return 0
 
+    def delete(self, key):
+        return int(self.data.pop(key, None) is not None)
+
     def incr(self, key):
         self.data[key] = int(self.data.get(key, 0)) + 1
         return self.data[key]
@@ -346,6 +355,37 @@ def test_ledger_blocks_concurrent_and_after_send():
     del client.data[f"news:digest:{day}:lock"]
     ledger.finish(day)
     assert ledger.begin(day) is False  # 이미 보냄
+
+
+@pytest.mark.asyncio
+async def test_ledger_write_failure_after_send_never_sends_twice():
+    # 보낸 뒤 '보냄' 기록이 실패해도(Redis 끊김) 잠금이 풀린 다음 주기가 같은 메일을 다시 보내지 않는다
+    client, mailer = _Redis(), _Mailer()
+    first = RedisDigestLedger(client)
+
+    def redis_down(day):
+        raise ConnectionError("redis")
+
+    first.finish = redis_down
+    use_case, _, _ = _interactor([_article(1)], mailer=mailer, ledger=first)
+    with pytest.raises(ConnectionError):
+        await use_case.send_if_due(NOW)
+    client.data.pop(f"news:digest:{digest_day(NOW)}:lock", None)  # 15분이 지나 잠금 만료
+    again, _, _ = _interactor([_article(1)], mailer=mailer, ledger=RedisDigestLedger(client))
+    assert (await again.send_if_due(NOW)).status == "skipped"
+    assert len(mailer.sent) == 1
+
+
+@pytest.mark.asyncio
+async def test_mail_failure_with_redis_ledger_retries_next_cycle():
+    # 발송 실패는 '보내는 중' 표시를 지워 다음 주기가 다시 보낸다(한도 안에서)
+    client = _Redis()
+    use_case, _, _ = _interactor(
+        [_article(1)], mailer=_Mailer(fail=True), ledger=RedisDigestLedger(client)
+    )
+    assert (await use_case.send_if_due(NOW)).status == "mail_failed"
+    again, mailer, _ = _interactor([_article(1)], ledger=RedisDigestLedger(client))
+    assert (await again.send_if_due(NOW)).status == "sent" and len(mailer.sent) == 1
 
 
 def test_ledger_release_lets_next_cycle_retry_at_once():
@@ -411,9 +451,19 @@ async def test_classifier_accepts_only_known_labels(content, expected):
 
 
 @pytest.mark.asyncio
-async def test_classifier_server_error_is_unavailable():
+@pytest.mark.parametrize("status", [400, 404, 422, 500])
+async def test_classifier_http_error_is_unavailable(status):
     with pytest.raises(ClassifierUnavailableError):
-        await _classifier(lambda _: httpx.Response(500)).classify(_article(1))
+        await _classifier(lambda _: httpx.Response(status)).classify(_article(1))
+
+
+@pytest.mark.asyncio
+async def test_ollama_client_error_does_not_end_the_day_as_no_items():
+    # 올라마가 4xx 를 주면 '형식 틀린 출력'이 아니라 장애다 — 그날을 '기사 없음'으로 끝내지 않고 다음 주기에 다시 한다
+    classifier = _classifier(lambda _: httpx.Response(400, json={"error": "bad request"}))
+    use_case, mailer, ledger = _interactor([_article(1), _article(2)], classifier)
+    assert (await use_case.send_if_due(NOW)).status == "model_unavailable"
+    assert mailer.sent == [] and ledger.finished == []
 
 
 def test_classifier_prompt_contains_article():

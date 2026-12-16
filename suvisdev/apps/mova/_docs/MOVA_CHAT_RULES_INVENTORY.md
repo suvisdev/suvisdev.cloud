@@ -956,7 +956,7 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 |---|---|---|
 | 21 | `_MIN_HIT_SCORE` | `0.15` |
 
-### `apps/ontology/app/use_cases/semantic_router_interactor.py` — 허브 RAG 답변(홈 AI)
+### `apps/ontology/app/use_cases/semantic_router_interactor.py` — 허브 RAG 답변(홈 AI) — 12-16 삭제(호출처 없음)
 
 | 줄 | 이름 | 값 |
 |---|---|---|
