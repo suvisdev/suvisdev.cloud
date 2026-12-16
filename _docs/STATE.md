@@ -7,8 +7,8 @@ Last updated: 2026-12-16
 
 ## Waiting on the user
 - **PRs held for prerequisites**, merge order #398 → #409 → #434 (each re-points `down_revision` to the head left by the previous one):
-  #398 query traces — synced to main 12-16, migration `20261209_0001` → parent `20261215_0001`, CI green; after merge run the migration and reinstall
-  `nightly-backfill.service` (TimeoutStartSec 8h). #409 glossary (migration, reinstall backfill unit) and #434 visitor tracking (migration +
+  #398 query traces — merged; run its migration `20261209_0001` (head after it) in the backend pod and reinstall `nightly-backfill.service`
+  (8 steps, TimeoutStartSec 8h). Then point #409's `down_revision` at `20261209_0001`. #409 glossary (migration, reinstall backfill unit) and #434 visitor tracking (migration +
   `BFF_SHARED_SECRET` in `.env` and Vercel) still point to `20261212_0001` and are 38+ commits behind — sync after #398 merges.
 - news gold set (`feat/news-gold-set`, not committed): 42 rows of titles/summaries/links — OK to keep in the public repo? Label 6 `needs_review` rows
   and the "알비서" pair (new product = tech or industry?).
