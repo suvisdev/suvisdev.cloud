@@ -415,6 +415,7 @@ chat (refined_query, hit_count, keywords)
 | `user_actions` | `user_id` → `users.id` FK · `movie_id` → `movies.id` FK · UNIQUE 없음(로그, 중복 허용) |
 | `chat` | `user_id` → `users.id` · `assistant_id` → `assistants.id` (nullable) · `intent_type` 인덱스 |
 | `picks` | `user_id` → `users.id` FK (nullable) |
+| `mova_query_traces` | `chat_id` → `chat.id`, `conversation_id` → `chat_conversations.id`, `user_id` → `users.id` FK (nullable, `ON DELETE CASCADE` — 원문을 복제하므로 대화·회원이 지워지면 함께 지움) · CHECK `ck_mova_query_traces_review`: `review IN ('unreviewed','correct','wrong')` · 인덱스 `(review, trained_in)`·`created_at`·`chat_id`·`user_id` |
 | `groups` | `code` UNIQUE — `admin`, `user` |
 | `admins` | `username` UNIQUE · `group_id` → `groups.id` |
 | `users` | `username` UNIQUE · `group_id` → `groups.id` · 프로필 `gender`, `preferred_genres`, `bio` (age_group은 저장 안 함, §성별·연령대 코드) |
@@ -551,6 +552,28 @@ KOFIC import는 `source=box_office`로 유지. UI 기본 HOT는 **`chat` → `pi
 | created_at | 최초 저장 시각 |
 
 
+### mova_query_traces (추천 검색 기록 — 검색어 만들기 학습 데이터, 2026-12-09)
+
+추천 트랙(`_reply_recommend`)이 허브 검색을 할 때마다 1줄. 로그인 회원만 기록한다(비로그인 기록은 지울 길이 없다). 원문을 복제하므로 `chat_id`·`conversation_id`(대화 스레드)·`user_id`(회원) 어느 쪽이 지워져도 함께 지운다(CASCADE).
+
+| 필드 | 설명 |
+|------|------|
+| created_at | 기록 시각 |
+| chat_id | 같은 턴의 `chat.id` FK (nullable, chat 삭제 시 함께 삭제) |
+| conversation_id | 대화 스레드 `chat_conversations.id` FK (nullable, 대화 삭제 시 함께 삭제) |
+| user_id | 질문한 회원 `users.id` FK (탈퇴 시 함께 삭제; 지금은 로그인 회원만 기록) |
+| raw_message | 사용자 원문 |
+| context | JSONB `[{role, content}]` — 최근 4턴·턴당 160자(이해 단계 입력 규칙과 같음) |
+| small_query | 작은 이해 모델이 만들 검색어 — 지금은 비움 |
+| final_query | 실제 검색에 쓴 검색어(`refined_query` 또는 원문, 싫은 장르 제거 후) |
+| understander | 검색어를 만든 쪽 `rule`(지금 항상) · `small` · `large` · `large_search` · `clarify` |
+| escalation_reason | 큰 모델로 넘긴 이유 코드(nullable, 지금은 비움) |
+| top_refs | JSONB — 허브 검색 결과 `source_ref`(영화 id) 순서대로 |
+| top_score | 허브 검색 1위 점수(`HubKnowledgeHitDto.score`), 결과 0건이면 NULL |
+| review | `unreviewed`(기본) · `correct` · `wrong` — 사람이 표시 |
+| corrected_query | 사람이 고친 검색어(있으면 학습 정답) |
+| trained_in | 이 줄을 넣어 학습한 이름(`export_query_training.py --version`), 아직이면 NULL |
+
 ### reviews (별점·감상평, v2)
 
 | 필드 | 설명 |
@@ -596,6 +619,7 @@ UNIQUE 없음 — 로그 특성상 중복(동일 유저·영화·행동 반복)�
 | `rankings` | `MovaRanking` | `mova/adapter/outbound/orm/market_rankings_orm.py` |
 | `chat` | `MovaChat` | `mova/adapter/outbound/orm/market_chat_orm.py` |
 | `picks` | `MovaPick` | `mova/adapter/outbound/orm/market_picks_orm.py` |
+| `mova_query_traces` | `MovaQueryTrace` | `mova/adapter/outbound/orm/market_query_traces_orm.py` |
 | `reviews` | `MovaReview` | `mova/adapter/outbound/orm/market_reviews_orm.py` |
 | `user_actions` | `MovaUserAction` | `mova/adapter/outbound/orm/market_user_actions_orm.py` (v2 신규) |
 | `watchlist` | `MovaWatchlist` | `mova/adapter/outbound/orm/market_watchlist_orm.py` |

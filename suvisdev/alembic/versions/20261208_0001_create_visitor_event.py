@@ -4,8 +4,11 @@
 visitor_id로 남긴다. source는 요청 IP의 지문(shared/security/source_hash — 원 IP는 저장 안 함). 90일 지난 기록과 탈퇴한 회원의 기록은 analytics 정리 스케줄러가 지운다.
 visitor_presence는 로그인 회원의 마지막 heartbeat 시각(계정당 1행) — 읽기만 해도 '접속 중'이 유지되게.
 
+부모 20261210_0001은 용어 사전 PR(#409)의 마이그레이션이다. 이 PR은 #409가 main에 머지된 뒤에만 머지한다
+(그 전에는 main에 부모가 없어 머지를 보류한다 — PR 본문 "머지 순서").
+
 Revision ID: 20261208_0001
-Revises: 20261212_0001
+Revises: 20261210_0001
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "20261208_0001"
-down_revision: str | None = "20261212_0001"
+down_revision: str | None = "20261210_0001"
 branch_labels: str | None = None
 depends_on: str | None = None
 

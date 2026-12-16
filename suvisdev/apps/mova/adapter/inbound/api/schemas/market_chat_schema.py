@@ -2,12 +2,16 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, PrivateAttr, field_validator
+
+MESSAGE_MAX_CHARS = 2000
+_HISTORY_CONTENT_MAX = 4000  # 추천 답(카드 목록+근거)도 넉넉히 들어가는 길이
 
 
 class MovaChatRequest(BaseModel):
-    message: str
-    history: list[dict[str, Any]] = Field(default_factory=list)
+    # 공개 엔드포인트라 길이 상한을 둔다(프론트는 최근 10턴만 보낸다).
+    message: str = Field(max_length=MESSAGE_MAX_CHARS)
+    history: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
     model: Literal["flash", "flash15", "pro"] | None = None
     user_id: int | None = None
     conversation_id: int | None = Field(
@@ -19,6 +23,19 @@ class MovaChatRequest(BaseModel):
     # 진단용(2026-10-07) — 같은 질문이 드물게 두 번 저장되는 원인 추적. 프론트가 "어떻게 보냈나|화면 모드|마운트 id"
     # (예: "chip|db|m=k3f9a")를 실어 보내고 서버는 로그에만 남긴다. 동작에는 쓰지 않는다.
     send_source: str | None = Field(default=None, max_length=60)
+    # 서버 안에서만 쓰는 사용자 원문 — 서수 치환·후보 선택이 message를 바꾼 뒤에도 검색 기록에 원래 발화를 남긴다.
+    # PrivateAttr라 요청 본문으로 들어올 수 없고, model_copy가 그대로 옮긴다.
+    _original_message: str | None = PrivateAttr(default=None)
+
+    @property
+    def original_message(self) -> str:
+        return self._original_message if self._original_message is not None else self.message
+
+    @field_validator("history")
+    @classmethod
+    def _history_content_bounded(cls, v: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        # 거절하지 않고 자른다 — 프론트가 저장된 긴 답을 그대로 다시 보내므로 거절하면 그 대화가 계속 막힌다
+        return [{**h, "content": str(h.get("content", ""))[:_HISTORY_CONTENT_MAX]} for h in v]
 
     def history_dicts(self) -> list[dict[str, str]]:
         return [

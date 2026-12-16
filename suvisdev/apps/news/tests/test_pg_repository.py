@@ -172,3 +172,46 @@ async def test_digest_candidates_keep_window_and_only_hot_papers(repo):
         since=datetime(2026, 11, 5, 0, tzinfo=UTC), until=datetime(2026, 11, 6, 0, tzinfo=UTC)
     )
     assert {r.url for r in rows} == {"https://a.example/1", "https://a.example/3"}
+
+
+@pytest.mark.asyncio
+async def test_paging_keeps_articles_with_the_same_sort_at(repo):
+    # 날짜 없는 글은 한 배치가 같은 sort_at — 시각만으로 자르면 쪽 경계의 같은 시각 글이 빠졌다(12-15 점검)
+    await repo.save_articles([_a(n) for n in range(1, 6)])  # 다섯 글 모두 같은 시각
+    first = await repo.list_latest(section="ai", group=None, limit=2, before=None)
+    seen = [r.id for r in first]
+    while True:
+        last = first[-1]
+        first = await repo.list_latest(
+            section="ai", group=None, limit=2, before=last.sort_at, before_id=last.id
+        )
+        if not first:
+            break
+        seen += [r.id for r in first]
+    assert len(seen) == 5 and len(set(seen)) == 5
+
+
+@pytest.mark.asyncio
+async def test_too_long_url_is_skipped_not_failing_the_batch(repo):
+    long = FetchedArticle(
+        url="https://a.example/" + "x" * 1100,
+        title="긴 주소",
+        summary="요약",
+        source_domain="a.example",
+        origin="feed",
+        published_at=None,
+        section="ai",
+        group="lab",
+    )
+    stored = await repo.save_articles([_a(1), long])
+    assert [s.url for s in stored] == ["https://a.example/1"]
+
+
+@pytest.mark.asyncio
+async def test_digest_candidates_close_read_transaction(repo):
+    # 이어지는 분류·풀이가 몇 분 걸려도 읽기 잠금을 쥔 채 있지 않게
+    await repo.save_articles([_a(1)])
+    await repo.list_digest_candidates(
+        since=datetime(2026, 11, 5, tzinfo=UTC), until=datetime(2026, 11, 6, tzinfo=UTC)
+    )
+    assert not repo._session.in_transaction()

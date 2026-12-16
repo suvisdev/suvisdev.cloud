@@ -28,6 +28,146 @@
 
 ---
 
+## 2026-12-16(저녁) — 방문자 추적 #434 main 맞춤(#409 다음 머지용)
+
+### 작업 내용
+- #409(용어 사전) 바로 뒤에 머지할 수 있게 `feat/visitor-events`에 origin/main(56커밋)을 합침. 머지·운영 반영은 안 함(사용자 선행 대기).
+
+### 수정/구현
+- 충돌 2곳: `suvisdev/main.py` import(main의 `shared.health`와 이 PR의 `BodySizeLimitMiddleware` 둘 다 유지), `_docs/STATE.md`(main 판 + #434 줄을 머지 뒤 상태로).
+- 마이그레이션 `20261208_0001`의 부모를 `20261212_0001` → `20261210_0001`(#409)로. 사슬: `20261212_0001` → `20261215_0001` → `20261209_0001`(main 머리) → `20261210_0001`(#409) → `20261208_0001`.
+
+### 오류·막힌 점
+- 이 PR만 먼저 머지하면 `20261210_0001`이 main에 없어 `alembic upgrade head`가 실패한다 — 반드시 #409 다음. CI는 alembic을 돌리지 않아 이 문제를 못 잡는다.
+
+## 2026-12-16(오후 2) — 홈 AI 운영 재측정·news 정답셋·PR 정리
+
+### 작업 내용
+- **홈 AI**: 프로젝트 문서(PORTFOLIO.md) 86조각 색인 뒤 운영 검색 53문항 Hit@6 0.623 → 0.962(51/53), MRR@6 0.492 → 0.888. 정답이 프로젝트 문서뿐인 15문항이 0 → 15. 남은 2건("학력", "연락처")은 정답이 profile인데 운영 답은 프로필 2조각을 항상 근거에 넣어 하네스는 통과. 채팅 하네스 22/23(12-15와 같은 "쿠모니지 … 타일" 실패). 스크립트 docstring 실행법은 `.env`가 `host.docker.internal`로 덮어 `--add-host host.docker.internal:127.0.0.1`이 필요(안 고침).
+- **news 정답셋**(`feat/news-gold-set`, 아직 안 올림): 메일 분류·풀이 결과는 어디에도 저장되지 않아, 12-14·15 메일 후보 254건에 운영 분류기를 돌려 오류를 캠. 42줄(빼야 할 글 24·보낼 글 12·풀이 6, 검토 필요 6). 기준선(7.8B, 36줄, 3회): 보낼 글 10/10, 빼야 할 글 7~8/20, 풀이 ok 2/3. 공개 저장소에 둘지·검토 6줄은 사용자 결정.
+- **PR**: #451(문서 맞춤 건너뛰기)·#452(코드 점검 남은 것 1~3) 머지, mova 프롬프트 구분자는 LoRA v5 입력이 바뀌어 `fix/mova-prompt-fence`로 따로 둠. #398은 main에 맞춤(충돌 6곳, 부모 `20261215_0001`, 임시 DB에서 up/down/up) — 머지는 사용자 선행(마이그레이션·백필 유닛 재설치) 뒤.
+
+## 2026-12-16(오후) — 문서 맞춤 타이머: 서버 꺼진 날 건너뛰기
+
+### 작업 내용
+- 실패 원인 확인: 12-14 portfolio는 에이전트의 Bash 복합 명령이 승인 대기에 걸려 `결과: 건너뜀`, 12-16 resume은 `timeout: failed to execute process`(127) — 앞 세 대상은 돌았으니 그 순간 `claude`가 없었음. Claude Code 자동 업데이트가 npm 패키지를 갈아 끼우는 중으로 추정(11:33 재설치 흔적, 09:03 기록은 없음).
+- 사용자: 서버를 평소 꺼 두니 "서버 꺼져 있으면 건너뛰게". `server_state`가 off면 시작 줄 다음에 `서버 꺼짐 — 건너뜀`을 남기고 exit 0(성공 기록은 안 남겨 다음 실행이 같은 범위를 봄). 전에는 DB를 30분 기다리다 실패.
+- `claude`가 없으면 2분까지 기다린 뒤 실행.
+
+### 검증
+- 가짜 HOME으로 off: exit 0·건너뜀 줄만, on: 건너뛰지 않고 다음 단계로. `bash -n` 통과.
+- 남김: 12-14 승인 대기(에이전트 허용 도구 문제)는 안 고침. 서버를 켠 날에도 06:30·부팅 직후 한 번만 돌아, 나중에 켜면 그날은 안 돎.
+
+## 2026-12-16 — 코드 점검 머지·쿠모니지 보고 수신·지표 빈 날 0
+
+### 작업 내용
+- 12-15 코드 점검 #448 머지(Codex 4회차 승인, 아래 12-15(밤 2) 항목).
+- 쿠모니지 보고가 12-12부터 한 번도 안 들어왔던 것 확인: api.suvisdev.cloud 앞 Cloudflare가 Python-urllib 기본 User-Agent를 1010으로 막아 403.
+  쿠모니지 #161(UA 지정)로 고친 뒤 운영 DB에 보안 1행·지표 20행(11-21~12-16) 들어온 것 조회로 확인. 12-12 "배포 완료"는 실제 수신 확인 없이 적었던 것.
+- 어드민 프로젝트 지표 그래프: 쿠모니지는 활동 없는 날 행을 안 보내서 그날이 빠져 선이 이어져 보였음 → 받은 첫날~마지막 날 사이 빈 날을 모든 지표 0으로 채움(프론트만).
+- Zabbix: `api.suvisdev.cloud/news/health` 추가 항목은 뺌 — 사용자가 Vercel 경유 주소를 이미 감시 중이고 같은 백엔드를 거침.
+
+### 검증
+- tsc·eslint·prettier 통과, 채우기 로직은 월 경계(11-29→12-02) 표본으로 node 실행 확인. 어드민 화면 캡처는 로그인이 필요해 못 함.
+
+### 코드 점검 남은 것 정리(news·허브) — 12-15(밤 2) "고치지 않고 남긴 것"
+- 사용자 지시로 남겨 둔 항목을 origin/main에서 다시 확인하고 고침. 세 건 모두 그대로 남아 있었음.
+- **news: 올라마 4xx를 '형식 틀린 출력'으로 처리** — 분류·풀이·요약 어댑터 셋 다 `>= 500 or == 404`만 장애로 보고 400·422 등은 None/빈 값.
+  분류가 전부 4xx면 기술 기사 0건 → `no_items`로 그날 '끝냄' 기록 → 메일이 조용히 빠짐. 요약은 글마다 실패로 세어 3번이면 영영 안 함.
+  → 세 어댑터 모두 `>= 400`이면 장애 예외(분류: `model_unavailable`로 잠금을 풀고 다음 주기 재시도·경고 로그, 요약: 그 주기 멈춤, 풀이: 풀이 없이 보냄).
+- **news: 메일 보낸 뒤 Redis '보냄' 기록이 실패하면 다음 주기에 같은 메일을 또 보냄** — 기록이 발송 뒤에만 있었음(15분 잠금이 풀리면 begin이 다시 열림).
+  → 발송 직전에 같은 키에 `sending`을 먼저 남김(`mark_sending`), 발송 실패(OSError)면 지움(`unmark_sending`). begin은 키가 있으면 안 열어 보낸 뒤 기록이 실패해도 다시 안 보냄.
+  대가: 표시와 발송 사이에 프로세스가 죽거나 실패 뒤 지우기가 실패하면 그날 메일이 빠짐(키 값 `sending`으로 구분 가능). 하루 한 통 메일이라 두 번 가는 것보다 한 번 빠지는 쪽을 고름.
+  `sending` 기록 자체가 실패하면 보내지 않으므로 중복은 없음.
+- **허브: 안 쓰는 관리자 라우터가 시작 때 torch를 올림** — `POST /api/nlp/sentiment/analyze`·`/api/ontology/semantic/ask` 호출처를 프론트(suvis 전체)·백엔드·스크립트에서 찾아 0건 확인.
+  sentiment 라우터 → Echo 어댑터가 `import torch`·transformers·peft. 라우터·입력 포트·인터랙터·DI·스키마·DTO(10파일)와 인증 가드 테스트 삭제.
+  남긴 것: Echo 어댑터·`SentimentAnalysisPort`(mova 리뷰 감정 스케줄러·CLI가 lazy import로 씀), `get_intent_classifier`·`get_semantic_mycroft_use_case`(mova 채팅이 씀).
+  `main.py` 불러오기 실측(앱 이미지, 따뜻한 두 번째 실행): 3.6초·최대 RSS 380MB·torch 적재 → 1.4초·129MB·torch 없음.
+
+### 검증(코드 점검 남은 것)
+- 새 테스트를 옛 코드로 돌려 실패 확인(news 6건, 시작 시 torch 1건, mova 주입 2건) → 새 코드 통과. 전체 1194 통과·4 skip(aiosqlite 설치), mypy strict·ruff·import-linter 7계약·env drift 통과.
+
+## 2026-12-15(밤 2) — 코드 점검: 허브·홈 AI·news·공통
+
+### 작업 내용
+- mova 기록(WORK_LOG_MOVA 같은 날 "코드 점검")과 같은 점검에서 나온 mova 밖 몫.
+
+### 수정/구현
+- **/docs 로그인 쿠키**: 값이 `base64(아이디:비밀번호)`라 쿠키가 새면 비밀번호가 그대로 나옴 → 비밀번호를 키로 한 HMAC 값. 예전 쿠키는 무효라 한 번 다시 로그인.
+- **news "더 보기"**: 커서가 시각(sort_at) 하나라 같은 시각 글이 쪽 경계에서 빠짐(날짜 없는 글은 한 배치가 같은 시각) → `before_id`를 함께 넘겨 (시각, id)로 자름. 프론트 링크도 id를 실음.
+- **news 저장**: 1000자 넘는 주소 하나가 flush를 깨면 그 주기 저장이 통째로 롤백 → 그런 글만 건너뜀. 아침 메일 후보 조회 뒤 읽기 트랜잭션을 닫음(분류·풀이 몇 분 동안 잠금).
+- **CI**: news 저장소 테스트 3개 파일(56건)이 aiosqlite가 없어 CI에서도 로컬 이미지에서도 조용히 건너뛰어지고 있었음 → backend-ci에 aiosqlite 설치.
+- **허브·홈 AI**: OllamaClient가 200+비JSON 응답에서 JSONDecodeError를 그대로 올려 Gemini 폴백이 못 잡음 → OllamaClientError로. 홈 AI는 공백만 있는 질문을 422로.
+  허브 영화 백필은 임베딩 실패를 성공으로 셌음 → 실패 수를 따로 세고 있으면 exit 1. 안 쓰는 `DispatchEmailEvent` 삭제.
+- **12-16 Codex 2~4회차**: 홈 AI 공백 검사를 정규식 `\S`에서 `strip()` 기준으로(U+001C 하나만 보내면 통과하던 것). mova 채팅 history 4000자 초과는 거절 대신 자름(저장된 긴 답이 있는 대화가 계속 422가 되던 것). 4회차 승인.
+
+### 고치지 않고 남긴 것
+- news: Ollama 4xx를 "형식 틀린 출력"으로 처리(전부 4xx면 그날 메일이 조용히 끝남), 메일 발송 뒤 Redis 기록 실패 시 중복 발송 가능, 공개 검색의 `%x%` 전체 훑기.
+- 허브: 쓰지 않는 관리자 라우터(nlp sentiment·semantic ask)가 백엔드 시작 때 torch를 올림, 관리자 수집 URL에 SSRF 방어 없음(관리자 전용), Gemini 클라이언트 시간 제한 미확인.
+
+## 2026-12-15(밤) — CLAUDE.md·_docs 정리(Claude·Codex 교차 검토)
+
+### 작업 내용
+- 사용자: "너랑 코덱스 아스트라 모델이랑 둘이서 CLAUDE.md랑 docs 간추려줘, 필요 없는 거나 잘못된 부분 상의해서 수정" + "영어로 바꿔 써도 됨".
+- 범위: CLAUDE.md와 `_docs/`의 살아 있는 문서. 기록(WORK_LOG·INTERVIEW·decisions)은 제외.
+- 진행: Codex(gpt-6.3-astra)가 따로 검토(13개 문서, 근거 줄 포함) → Claude 초안과 비교, 다른 6가지를 상의 → 전부 합의 → 반영 → Codex가 실제 diff 재검토(7건 지적, 6건 반영).
+- 반영: CLAUDE.md·STATE·SPEC·OPERATIONS·README 영어로(답변·커밋 한국어 규칙은 유지). STATE 73 → 29줄(끝난 일 삭제, 사용자 대기·열린 일·고정 상태만). 끝난 계획 3개 삭제(NOTEBOOK_ONLY_PLAN·SUBDOMAIN_MIGRATION_PLAN·ARDA_AWS_DEPLOY_GUIDE). PROGRESS 641 → 446줄(완료 인덱스·운영 중복·AWS·덜미·길들·EC2·7월 감사). EXAONE 8장(옛 serve.py 서빙) 삭제·머리말 교체, 7-2절은 `train_mova_lora.py`가 참조해 유지. BLUEPRINT는 참고 템플릿 표기·titanic 예시 교체. SERVICE_STRUCTURE 틀린 상태 줄 수정. LESSONS는 첫 섹션 제목("재발·미결 67건"인데 해결 116건이 섞임)을 바로잡고 손으로 센 건수 삭제 — 열 구성이 달라 행 이동은 안 함(Codex 동의).
+- 바로잡은 사실: STATE 갱신 조건은 ".md 외 파일을 바꾼 PR"(`codex_gate.py`), 노트북에 pytest가 없어 테스트는 앱 이미지로, CI는 경로별 두 스택, 프론트 주소는 `BACKEND_URL` 우선, `.env.example`이 모든 키는 아님, 서버 켜기는 바탕화면만(어드민은 꺼진 동안 못 씀).
+- Codex 지적 중 안 받은 것 1건: "Ollama 9GB 상한 설치 대기"를 STATE에 남기라 — `systemctl show ollama -p MemoryMax` = 9663676416로 이미 설치돼 있어 대기 항목이 아님.
+
+## 2026-12-15(밤) — 바탕화면 서버 끄기 바로가기
+
+### 작업 내용
+- 사용자: 부팅하자마자 모델을 올리지 말고 원할 때 — 게임할 때 GPU를 쓰고, 부팅 직후 느려지고, 항상 띄워 둘 필요 없음.
+- 확인: 부팅 때 lora-server·mova-reranker(사용자 서비스)와 Ollama(시스템)가 켜지고, 7.8B는 백엔드 첫 요청에 올라가 `keep_alive -1`로 남음. 이미 있는 어드민 "서버 끄기"가 전부(앱·DB·k3s·Ollama·lora·리랭커·도커·러너)를 disable까지 해서 재부팅해도 꺼진 채 남음 → 새 구조 없이 이걸 씀.
+- 설치된 ops-agent가 리랭커를 넣기 전 판(12-09 이전)이라 끄기 때 리랭커가 GPU를 쥔 채 남을 뻔함 → `install.sh`로 다시 설치.
+- `server_on.py off` + 바탕화면 `서버 끄기.cmd`(y로 확인). 대체 호출로 취소·끄기·켜기 경로 확인, 에이전트 테스트 43 통과, 설치 사본에서 취소 확인.
+- 실제 시험(사용자가 바로가기로): 끄기 뒤 서비스 전부 inactive·disabled, GPU 685MiB(윈도 화면), WSL 1GB/21GB, 사이트 530. 켜기 뒤 `/healthz`·`/health`·`/news/health`·`/portfolio/health` 200, 리랭커·lora 200, 채팅 10.6초(7.8B 첫 로드).
+- 켜기가 Arda를 `compose up -d`로 통째로 띄워 꺼 두기로 한 거짓말 탐지(상한 5GB)도 켜짐 → 에이전트 AI 모드에 `off`(`--scale lie-detection=0`, 모드 파일에 남아 다음 켜기에도) 추가(사용자) — 전환은 `rm -s -f lie-detection`만(Codex: 꺼 둔 Arda를 같이 켜지 않게), 켜기는 `--scale lie-detection=0`. dry-run으로 다른 컨테이너는 그대로인 것 확인 뒤 적용, 에이전트 테스트 44 통과. Arda `/health`는 llm fail 503 — Anthropic 키 401로 llm 확인을 빼는 Arda 쪽 PR이 노트북에 아직 반영 안 됨(이번 일과 무관).
+
+## 2026-12-15(밤) — News 바깥 감시 주소 `/news/health`
+
+### 작업 내용
+- 사용자 요청: Mova `/health`·홈 AI `/portfolio/health`처럼 News 전용 감시 주소, News가 실제로 기대는 것만.
+- 읽기 화면(`news_router` 6개 GET)은 모두 `get_db`(기본 DB) 세션 하나로 `news_topics`·`news_articles`·`news_topic_articles`·`news_verdicts`만 읽는다. Redis(아침 메일 장부)·Ollama(분류·요약·풀이)·네이버·RSS·HN·HF는 수집·요약·메일 때만 쓰고, 끊겨도 모아 둔 기사는 그대로 보이므로 넣지 않음.
+- 확인은 한 쿼리로 네 테이블에 `LIMIT 1` — 테이블이 없거나 권한이 없으면 fail. 모델 호출 없음. 점검 모드는 `/mova`만 막아 영향 없음, Ingress가 `/`를 백엔드로 보내 바깥 주소 `https://api.suvisdev.cloud/news/health`로 닿음.
+- 확인(운영 DB 읽기 전용, 앱을 TestClient로): 200 `{"status":"ok","checks":{"db":"ok"}}`·`no-store`, 첫 호출 0.22초·이후 0.005초. 없는 테이블을 넣으면 503 `{"db":"fail"}`, 이유는 로그에만.
+
+### 수정/구현
+- `suvisdev/main.py`(`_NEWS_TABLES`·`_news_db`·`GET /news/health`).
+
+## 2026-12-15(밤) — 클러스터 DNS 간헐 실패 수정
+
+### 작업 내용
+- 리랭커 하네스 중 예매 지역 문항이 "'강남구' 지역을 찾지 못했어요"로 실패 — 로그 `[KakaoLocalTheaterAdapter] … [Errno -2] Name or service not known`. 20분에 12건.
+- 원인: 파드 안에서 CoreDNS(10.43.0.10)에 160번 물으니 약 5% SERVFAIL. CoreDNS 로그 `dial udp [fd7a:115c:a1e0::53]:53: network is unreachable` — 09:13 k3s 시작 때 노트북 `/etc/resolv.conf`가 Tailscale판(100.100.100.100 + IPv6)이었고, 파드엔 IPv6가 없음. 노트북 파일은 WSL·Tailscale이 번갈아 고침(14:15엔 WSL판 10.255.255.254).
+- 후보 상위 서버를 파드 안에서 직접 시험: 10.255.255.254·100.100.100.100 각 160번 실패 0, 1.1.1.1·8.8.8.8은 시간 초과 1~2번 → 앞의 둘로 고정.
+- 사용자가 sudo로 `/etc/rancher/k3s/resolv.conf`·`config.yaml`(`resolv-conf`) 설치·k3s 재시작, CoreDNS 파드 다시 만듦. 적용 뒤 파드 안 이름 조회 460번 실패 0, CoreDNS ERROR 0, 멀티턴 하네스 19/20(남은 1개는 예전부터의 "인셉션 봤어 4점").
+
+### 수정/구현
+- `k8s/README.md` "클러스터 DNS 상위 서버 고정", `_docs/OPERATIONS.md`, LESSONS, STATE.
+
+## 2026-12-15 (바깥 감시용 /health)
+
+### 작업 내용
+- Zabbix가 1분마다 `https://api.suvisdev.cloud/health`를 부르는데 그 주소가 없어(404) 첫 화면만 보고 있었다 — DB가 죽어도 "정상". 사용자 요청으로 의존성을 실제로 확인하는 상태 주소를 만들고, 홈 AI·아르다도 같이(사용자 추가 요청).
+
+### 수정/구현
+- `suvisdev/shared/health.py`: 확인 함수(Redis PING, Ollama `/api/version` — 생성 없음)와 응답(`{"status","checks"}`, 하나라도 fail이면 503, `Cache-Control: no-store`). 확인은 동시에, 각각 2초 제한. 실패 이유는 로그(`[health] <항목> 실패`)에만.
+- `suvisdev/main.py`: `GET /health`(Mova — mova DB·Redis·Ollama 이해+임베딩 주소), `GET /portfolio/health`(홈 AI — 기본 DB·Redis·임베딩+`PORTFOLIO_LLM_OLLAMA_URL`, gemini 모드면 임베딩만). 로그인·점검 모드와 무관.
+- `/healthz`는 그대로: 배포 확인·ops-agent 터널 판단이 쓰는데, Ollama까지 보는 `/health`로 바꾸면 모델 서버만 죽어도 터널을 내린다(10-29 사고와 같은 유형).
+- lora-server는 안 봄: 꺼지면 Gemini 폴백으로 서비스가 산다 — 넣으면 오경보.
+- readinessProbe에는 안 씀(의견): 지금 tcpSocket. `/health`를 쓰면 Ollama·Redis 장애 때 파드가 Service에서 빠져 mova 밖 API(로그인·뉴스·어드민)까지 502가 된다.
+
+### 오류·막힌 점
+- 다른 세션 pytest 두 개가 메모리 관문 몫을 써서 테스트를 기다림 → 1GB 상한으로 돌림.
+
+### 데이터
+- 운영 파드 안에서 새 확인 코드를 읽기 전용으로 돌림: mova 200 ok(0.58초), portfolio 200 ok(0.03초).
+
+### 산출물
+- 테스트 `shared/tests/test_health.py`(전부 ok 200·하나 실패 503·오류 내용 비노출·2초 제한·동시 실행·실제 Redis/Ollama 경로). 아르다는 `Seuk-Team/Arda` 별도 PR.
+
 ## 2026-12-15
 
 ### 작업 내용

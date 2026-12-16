@@ -128,11 +128,14 @@ class NewsDigestInteractor:
             await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("model_unavailable", len(candidates), len(tech))
         subject, text, html = render_digest(day, items, trend)
+        # 보내기 전에 남긴다 — 보낸 뒤 기록이 실패해도 다음 주기가 같은 메일을 다시 보내지 않는다
+        await asyncio.to_thread(self._ledger.mark_sending, day)
         try:
             await asyncio.to_thread(self._mailer.send, subject=subject, text=text, html=html)
         except OSError as e:  # smtplib 예외는 OSError 계열
             logger.warning("[news] 메일 발송 실패 — 다음 주기에 다시: %s", type(e).__name__)
             await asyncio.to_thread(self._ledger.record_failure, day)
+            await asyncio.to_thread(self._ledger.unmark_sending, day)
             await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("mail_failed", len(candidates), len(tech))
         await asyncio.to_thread(self._ledger.finish, day)

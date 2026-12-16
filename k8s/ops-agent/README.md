@@ -12,14 +12,15 @@ systemd 유저 서비스로 돈다. 1단계는 노트북(Arda 온프레미스 + 
 | `GET /status` | 노트북 서버 켜짐·꺼짐, Arda 컨테이너 상태, GPU(VRAM·사용률), Ollama 올라간 모델·설치된 모델 |
 | `POST /server/stop` · `/server/start` | 서버 전체 끄기·켜기(아래 "서버 켜기·끄기") |
 | `POST /arda/start` · `/arda/stop` | `docker compose -f infra/onprem/docker-compose.yml up -d` · `stop` (Arda 저장소) |
-| `POST /arda/ai-mode` `{"mode": "gpu"|"cpu"}` | 거짓말 탐지만 GPU 덮어쓰기(infra/onprem/docker-compose.gpu.yml) 포함·제외로 다시 띄움. 모드는 `~/.config/ops-agent/arda_ai_mode` 에 남아 다음 켜기에도 씀 |
+| `POST /arda/ai-mode` `{"mode": "gpu"|"cpu"|"off"}` | 거짓말 탐지만 GPU 덮어쓰기(infra/onprem/docker-compose.gpu.yml) 포함·제외로 다시 띄우거나, off 면 뺌(`--scale lie-detection=0`). 모드는 `~/.config/ops-agent/arda_ai_mode` 에 남아 다음 켜기·서버 켜기에도 씀. 노트북은 12-15부터 off(사용자) — 어드민엔 gpu·cpu 버튼만 있어 off 는 에이전트에 직접 보낸다 |
 | `POST /ollama/load` · `/ollama/unload` `{"model": ...}` | keep_alive -1 / 0. 임베딩 모델은 `/api/embed` 로 |
 
 ## 서버 켜기·끄기 (2026-11-08 노트북 단독으로 바꿈)
 
 서버는 이 노트북 한 대뿐이다(ADR-0008). 어드민 "서버 끄기"를 누르면 사이트·앱·로그인·DB·Arda 가 모두 멈추고
 **재부팅해도 꺼진 채 남는다**. 남는 건 이 에이전트와 Tailscale 뿐이다. 켜기는 노트북 바탕화면 `서버 켜기.cmd`(`server_on.py`)로 한다 —
-어드민은 백엔드를 거치는데 백엔드가 꺼져 있다.
+어드민은 백엔드를 거치는데 백엔드가 꺼져 있다. 끄기도 바탕화면 `서버 끄기.cmd`(`server_on.py off`, y로 확인)로 할 수 있다 —
+평소엔 꺼 두고(게임 GPU·부팅 속도) 쓸 때만 켠다(2026-12-15 사용자).
 
 | 순서 | 끄기 | 켜기 |
 |---|---|---|
@@ -28,7 +29,7 @@ systemd 유저 서비스로 돈다. 1단계는 노트북(Arda 온프레미스 + 
 | 3 | 상태 파일 off, 터널·backend·auth 0 | lora-server·러너 켜기 |
 | 4 | Arda `compose stop` | 터널·backend·auth 1(k3s 가 받을 때까지 다시 시도) → Arda `compose up -d` |
 | 5 | DB·Redis `docker stop -t 60`(정상 종료) | 터널 Ready + 사이트 `/healthz`·JWKS 200 까지 대기(최대 5분) |
-| 6 | `laptop-server-switch off` — k3s(`k3s-killall.sh` 까지)·Ollama·도커·파일 캐시, lora-server 끄기 | |
+| 6 | `laptop-server-switch off` — k3s(`k3s-killall.sh` 까지)·Ollama·도커·파일 캐시, lora-server 끄기(설치돼 있으면 mova-reranker도) | |
 
 - 3번부터는 일부가 실패해도 끝까지 간다. 멈추면 절반만 꺼진 채 남기 때문이다. 같은 버튼이나 켜기로 다시 시도할 수 있다.
 - DB 는 앱이 내려간 뒤, 도커를 끄기 전에 사용자 권한으로 멈춘다. 그래서 루트 스크립트(`laptop-server-switch.sh`)는 바꿀 필요가 없었다.

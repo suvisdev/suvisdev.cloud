@@ -1,5 +1,7 @@
 import asyncio
 import base64
+import hashlib
+import hmac
 import logging
 import os
 import secrets
@@ -12,6 +14,8 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s:\t%(message)s", force=True)
+# httpx는 INFO로 요청 URL 전체를 찍는다 — TMDB·KOFIC 키가 쿼리에 있어 운영 로그에 남았다(12-15 점검).
+logging.getLogger("httpx").setLevel(logging.WARNING)
 logger = logging.getLogger(__name__)
 
 from fastapi import FastAPI, Form, HTTPException, Request
@@ -28,14 +32,17 @@ for _p in (_BACKEND_ROOT, _APPS_ROOT):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
+from shared.health import health_response, ollama_up, redis_ping
 from shared.security.body_limit import BodySizeLimitMiddleware
 from shared.security.web_headers import SecurityHeadersMiddleware, allowed_origins
+from shared.sentry_setup import init_sentry
 
 from analytics.adapter.inbound.api import analytics_router
 from core.matrix.grid_oracle_database_manager import (
     create_tables,
     dispose_engine,
     get_mova_session_factory,
+    get_session_factory,
     verify_connection,
 )
 from core.matrix.vauly_keymaker_secret_manager import get_keymaker
@@ -43,7 +50,7 @@ from mova.adapter.inbound.api import mova_router
 from mova.adapter.outbound.llm.gemini_client import gemini_reply
 from mova.app.ports.output.llm_errors import LLMError
 from news.adapter.inbound.api import news_router_root
-from ontology.adapter.inbound.api import nlp_router, ontology_router
+from ontology.adapter.inbound.api import ontology_router
 from portfolio.adapter.inbound.api import portfolio_router
 from reports.adapter.inbound.api import reports_router
 from viewer.adapter.inbound.api import viewer_router
@@ -54,6 +61,8 @@ from viewer.adapter.outbound.pg.maintenance_pg_repository import (
 )
 
 keymaker = get_keymaker()
+# .env를 읽은 뒤, FastAPI 앱을 만들기 전에 켠다(SDK가 Starlette·FastAPI에 붙는 시점).
+init_sentry()
 
 # 집(GPU/EXAONE) vs EC2(GPU 없음, Gemini)처럼 배포 환경이 갈릴 때, mova의
 # 부팅 자동 작업(TMDB 시드·랭킹/KOFIC 스케줄러 — 전부 Ollama/GPU 의존)만
@@ -341,6 +350,11 @@ def _render_login(next_path: str, error: bool = False) -> str:
     return _LOGIN_HTML.replace("__NEXT__", safe).replace("__ERROR__", err)
 
 
+def _api_auth_token(username: str, password: str) -> str:
+    """/docs 로그인 쿠키 값 — 아이디·비밀번호를 그대로 담지 않는다(쿠키가 새도 비밀번호는 안 나온다)."""
+    return hmac.new(password.encode(), f"api_auth:{username}".encode(), hashlib.sha256).hexdigest()
+
+
 class _ApiAuthMiddleware(BaseHTTPMiddleware):
     """개발자 대시보드(/docs, /redoc, /openapi.json)만 막는다.
 
@@ -362,7 +376,7 @@ class _ApiAuthMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
         if request.url.path in self._BYPASS:
             return await call_next(request)
-        expected = base64.b64encode(f"{username}:{password}".encode()).decode()
+        expected = _api_auth_token(username, password)
         cookie = request.cookies.get(self._COOKIE, "")
         if cookie and secrets.compare_digest(cookie.encode(), expected.encode()):
             return await call_next(request)
@@ -431,7 +445,6 @@ app.include_router(mova_router)
 app.include_router(viewer_router)
 app.include_router(ontology_router, prefix="/api")
 app.include_router(portfolio_router)  # /portfolio/chat — 홈 AI 채팅(공개, IP 제한)
-app.include_router(nlp_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api/v1")
 app.include_router(
     reports_router, prefix="/api/v1"
@@ -457,7 +470,7 @@ async def login_submit(
         secrets.compare_digest(username.encode(), api_user.encode())
         and secrets.compare_digest(password.encode(), api_pass.encode())
     ):
-        token = base64.b64encode(f"{username}:{password}".encode()).decode()
+        token = _api_auth_token(username, password)
         resp = RedirectResponse(url=safe_next, status_code=303)
         resp.set_cookie(
             "api_auth", token, max_age=2 * 3600, httponly=True, samesite="strict", path="/"
@@ -487,6 +500,71 @@ async def healthz() -> JSONResponse:
         logger.warning("[healthz] DB 확인 실패: %s", e)
         return JSONResponse({"ok": False}, status_code=503)
     return JSONResponse({"ok": True})
+
+
+# 바깥 감시(Zabbix)용 — /healthz(배포 확인·ops-agent 터널 판단)와 따로 둔다. 여기는 Ollama 까지 봐서
+# 모델 서버만 죽어도 503 이 되므로, 터널을 내리는 판단에 쓰면 안 된다.
+# lora-server 는 안 본다: 꺼지면 Gemini 로 넘어가 서비스가 살아 있다(fallback_recommendation_adapter).
+async def _mova_db() -> None:
+    async with get_mova_session_factory()() as session:
+        await session.execute(text("SELECT 1"))
+
+
+async def _hub_db() -> None:  # 홈 AI 는 허브 색인을 get_db(기본 엔진)로 읽는다
+    async with get_session_factory()() as session:
+        await session.execute(text("SELECT 1"))
+
+
+def _redis_url() -> str:
+    return os.getenv("REDIS_URL") or "redis://localhost:6379/0"
+
+
+def _ollama_url() -> str:
+    return os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434"
+
+
+def _embed_url() -> str:  # ollama_embedding_adapter 와 같은 판정
+    return os.getenv("OLLAMA_EMBED_URL") or _ollama_url()
+
+
+@app.get("/health", include_in_schema=False)
+async def health() -> JSONResponse:
+    """Mova — DB, Redis(채팅 요청 제한), Ollama(질문 이해 + 검색 임베딩)."""
+    return await health_response(
+        {
+            "db": _mova_db,
+            "redis": redis_ping(_redis_url()),
+            "llm": ollama_up(_ollama_url(), _embed_url()),
+        }
+    )
+
+
+@app.get("/portfolio/health", include_in_schema=False)
+async def portfolio_health() -> JSONResponse:
+    """홈 AI 채팅 — DB(허브 색인), Redis(요청 제한), Ollama(검색 임베딩 + 답변 모델, gemini 모드면 임베딩만)."""
+    urls = [_embed_url()]
+    if os.getenv("PORTFOLIO_LLM_BACKEND", "exaone").strip().lower() != "gemini":
+        urls.append(os.getenv("PORTFOLIO_LLM_OLLAMA_URL", "").strip() or _ollama_url())
+    return await health_response(
+        {"db": _hub_db, "redis": redis_ping(_redis_url()), "llm": ollama_up(*urls)}
+    )
+
+
+# News 화면(news.suvisdev.cloud)은 기본 DB의 이 네 테이블만 읽는다. Redis·Ollama·네이버·RSS는 수집·요약·메일 때만
+# 쓰고, 끊겨도 모아 둔 기사는 그대로 보이므로 넣지 않는다(12-15 사용자).
+_NEWS_TABLES = ("news_topics", "news_articles", "news_topic_articles", "news_verdicts")
+
+
+async def _news_db() -> None:
+    probes = ", ".join(f"(SELECT 1 FROM {t} LIMIT 1)" for t in _NEWS_TABLES)
+    async with get_session_factory()() as session:
+        await session.execute(text(f"SELECT {probes}"))
+
+
+@app.get("/news/health", include_in_schema=False)
+async def news_health() -> JSONResponse:
+    """News — 기사 화면이 읽는 DB 테이블에 닿는지만."""
+    return await health_response({"db": _news_db})
 
 
 @app.get("/")

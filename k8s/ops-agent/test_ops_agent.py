@@ -180,6 +180,32 @@ def test_ai_mode_gpu_recreates_only_lie_detection_and_remembers(tmp_path):
     ]
 
 
+def test_ai_mode_off_removes_lie_detection_and_keeps_it_out_on_start(tmp_path):
+    seen = []
+    mode_file = tmp_path / "arda_ai_mode"
+    with (
+        mock.patch.object(oa, "AI_MODE_FILE", str(mode_file)),
+        mock.patch.object(
+            oa, "_run", side_effect=lambda args, timeout: seen.append(args) or ""
+        ),
+    ):
+        oa.act("/arda/ai-mode", {"mode": "off"})
+        assert mode_file.read_text() == "off"
+        assert seen[-1][-4:] == ["rm", "-s", "-f", "lie-detection"]  # Arda 나머지는 건드리지 않는다
+        seen.clear()
+        oa.act("/arda/start", {})  # 다음 켜기도 거짓말 탐지 없이
+    assert seen[0] == [
+        "docker",
+        "compose",
+        "-f",
+        oa.ARDA_COMPOSE,
+        "up",
+        "-d",
+        "--scale",
+        "lie-detection=0",
+    ]
+
+
 def test_ai_mode_defaults_to_cpu_when_file_missing_or_garbage(tmp_path):
     f = tmp_path / "m"
     with mock.patch.object(oa, "AI_MODE_FILE", str(f)):
@@ -305,6 +331,9 @@ def test_stop_shuts_apps_before_db_and_db_before_docker(monkeypatch):
         lap.index("scale", "deploy/cloudflared", "deploy/backend", "--replicas=0"),
         lap.index("compose", "stop"),  # Arda
         lap.index("docker", "stop", "-t", "60", "suvisdev-db-1", "suvisdev-redis-1"),
+        lap.index(
+            "disable", "mova-reranker"
+        ),  # 리랭커는 뒤 단계가 실패해도 GPU 를 놓게 먼저
         lap.calls.index(["sudo", "-n", oa.SERVER_SWITCH, "off"]),  # k3s·Ollama·도커
         lap.index("disable", "lora-server"),
     ]
@@ -383,6 +412,7 @@ def test_start_brings_db_up_before_apps(monkeypatch):
         lap.calls.index(["sudo", "-n", oa.SERVER_SWITCH, "on"]),
         lap.index("docker", "start", "suvisdev-db-1", "suvisdev-redis-1"),
         lap.index("enable", "lora-server", "actions-runner"),
+        lap.index("enable", "mova-reranker"),
         lap.index("scale", "deploy/cloudflared", "--replicas=1"),
         lap.index("compose", "up"),
     ]

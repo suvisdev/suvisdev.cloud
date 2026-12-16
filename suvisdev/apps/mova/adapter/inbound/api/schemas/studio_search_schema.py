@@ -23,6 +23,8 @@ class MovaSearchItemSchema(BaseModel):
     summary: str = ""
     # 2026-09-28: 추천 품질 하한(투표 30 미만은 뒤로) 판정용 — TMDB vote_count, 0=미수집
     vote_count: int = 0
+    # 2026-12-15: 주연 인기도 후보(`lead_popularity`)의 그 주연 이름 — 추천 근거 문장에 쓴다
+    lead: str = ""
 
 
 class SearchResultSchema(BaseModel):

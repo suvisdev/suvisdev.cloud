@@ -62,15 +62,21 @@ export default function AdminStatsProjectsPage() {
       .catch((e: Error) => setError(e.message))
   }, [project])
 
-  const rows = useMemo(
-    () => (data?.daily ?? []).map((d) => ({ day: d.day.slice(5), ...flattenMetrics(d.metrics) })),
-    [data]
-  )
-  const keys = useMemo(
-    () =>
-      Array.from(new Set(rows.flatMap((r) => Object.keys(r).filter((k) => k !== "day")))).sort(),
-    [rows]
-  )
+  const { rows, keys } = useMemo(() => {
+    const byDay = new Map((data?.daily ?? []).map((d) => [d.day, flattenMetrics(d.metrics)]))
+    const keys = Array.from(new Set([...byDay.values()].flatMap((m) => Object.keys(m)))).sort()
+    const days = [...byDay.keys()].sort()
+    const rows: Record<string, string | number>[] = []
+    if (days.length === 0) return { rows, keys }
+    // 활동이 없는 날은 보내는 쪽이 행을 안 만든다(쿠모니지) — 첫날~마지막 날 사이 빈 날은 0으로 채운다
+    const zero = Object.fromEntries(keys.map((k) => [k, 0]))
+    const end = new Date(`${days[days.length - 1]}T00:00:00Z`)
+    for (let d = new Date(`${days[0]}T00:00:00Z`); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const day = d.toISOString().slice(0, 10)
+      rows.push({ day: day.slice(5), ...zero, ...byDay.get(day) })
+    }
+    return { rows, keys }
+  }, [data])
   const shownKey = keys.includes(metricKey) ? metricKey : (keys[0] ?? "")
 
   return (

@@ -11,8 +11,10 @@ import httpx
 from mova.app.ports.output.box_office_port import BoxOfficeError
 
 logger = logging.getLogger(__name__)
+# httpx는 INFO로 요청 URL 전체를 찍는데 키가 쿼리에 들어간다 — 이 어댑터를 쓰는 백엔드·백필 모두 WARNING으로 올린다.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
-KOFIC_BASE = "http://www.kobis.or.kr/kobisopenapi/webservice/rest"
+KOFIC_BASE = "https://www.kobis.or.kr/kobisopenapi/webservice/rest"
 
 
 class KoficAdapterError(BoxOfficeError):
@@ -43,17 +45,9 @@ class KoficAdapter:
             raise KoficAdapterError(
                 f"KOFIC HTTP {e.response.status_code}",
                 status_code=e.response.status_code,
-            ) from e
+            ) from None  # httpx 예외 메시지에 key가 든 URL이 있다
         except httpx.RequestError as e:
             raise KoficAdapterError(f"KOFIC 연결 실패: {e!s}") from e
-
-    async def fetch_daily_boxoffice(self, target_date: str) -> list[dict[str, Any]]:
-        data = await self._get(
-            "/boxoffice/searchDailyBoxOfficeList.json",
-            params={"targetDt": target_date},
-        )
-        box_office_result = data.get("boxOfficeResult") or {}
-        return list(box_office_result.get("dailyBoxOfficeList") or [])
 
     async def fetch_weekly_boxoffice(
         self, target_date: str, *, week_gb: str = "0"

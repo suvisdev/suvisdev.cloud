@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -95,3 +96,22 @@ class PreloadTests(unittest.TestCase):
                 )
             ],
         )
+
+
+class GenerateErrorTests(unittest.TestCase):
+    def test_non_json_200_becomes_client_error(self) -> None:
+        """중계기가 200과 HTML을 주면 JSONDecodeError가 그대로 올라가 폴백(Gemini)이 못 잡았다(12-15 점검)."""
+        import httpx
+
+        from core.lol.ollama_client import OllamaClientError
+
+        transport = httpx.MockTransport(
+            lambda req: httpx.Response(200, text="<html>bad gateway</html>")
+        )
+        real_client = httpx.Client
+        with unittest.mock.patch(
+            "core.lol.ollama_client.httpx.Client",
+            side_effect=lambda **kw: real_client(transport=transport, **kw),
+        ):
+            with self.assertRaises(OllamaClientError):
+                OllamaClient(model="m").generate("q")

@@ -1,12 +1,8 @@
 """ontology inbound API 라우터 집약.
 
-라우터 import는 무겁다 — sentiment 라우터가 torch를 끌어온다. 예전엔 이
-패키지를 import하기만 해도(하위 모듈 import도 부모 패키지를 먼저 로드한다) torch가
-통째로 올라와, 무거운 것과 무관한 테스트까지 느려지고 HF 오프라인 환경에서 hang처럼
-멈췄다(WORK_LOG 09-29). 그래서 조립을 **지연**시킨다(PEP 562 `__getattr__`) — `import
-...api`만으로는 아무 무거운 모듈도 로드되지 않고, main.py(Composition Root)가 실제로
-각 라우터를 꺼낼 때만 해당 하위 모듈을 import한다. 한 번 만든 라우터는 모듈 전역에
-캐시해 재조립하지 않는다.
+조립을 **지연**시킨다(PEP 562 `__getattr__`) — `import ...api`만으로는 하위 라우터 모듈을 로드하지 않고,
+main.py(Composition Root)가 실제로 라우터를 꺼낼 때만 import한다. 한 번 만든 라우터는 모듈 전역에 캐시한다.
+torch를 끌어오던 nlp sentiment 라우터와 semantic ask 라우터는 호출처가 없어 12-16 삭제했다(시작 때 torch 적재 제거).
 """
 
 from __future__ import annotations
@@ -16,34 +12,21 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from fastapi import APIRouter
 
-__all__ = ["nlp_router", "ontology_router"]
+__all__ = ["ontology_router"]
 
 
 def _build_ontology_router() -> APIRouter:
     from fastapi import APIRouter
 
     from ontology.adapter.inbound.api.v1.harvester_router import harvester_router
-    from ontology.adapter.inbound.api.v1.semantic_router import semantic_router
 
     router = APIRouter(prefix="/ontology", tags=["ontology"])
-    router.include_router(semantic_router)
     router.include_router(harvester_router)
-    return router
-
-
-def _build_nlp_router() -> APIRouter:
-    from fastapi import APIRouter
-
-    from ontology.adapter.inbound.api.v1.sentiment_analysis_router import sentiment_analysis_router
-
-    router = APIRouter(prefix="/nlp", tags=["nlp"])
-    router.include_router(sentiment_analysis_router)
     return router
 
 
 _BUILDERS = {
     "ontology_router": _build_ontology_router,
-    "nlp_router": _build_nlp_router,
 }
 
 
