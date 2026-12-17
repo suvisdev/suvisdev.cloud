@@ -32,6 +32,7 @@
 | ai | commentary 해설·뉴스레터 | Simon Willison, Latent Space, Interconnects, Import AI, Lilian Weng, TLDR AI | 안 함 |
 | ai | community 커뮤니티 | GeekNews, Hacker News(LLM·50점 이상), r/LocalLLaMA | 안 함 |
 | ai | ko_media 국내 AI 매체 | AI타임스, 인공지능신문 | **함** |
+| ai | video 영상·팟캐스트 | 유튜브 채널 RSS 12곳(Two Minute Papers, Karpathy, Yannic Kilcher, AI Explained, Dwarkesh, Latent Space, MLST, No Priors, Practical AI, 테디노트, 조코딩, 안될공학), 쇼츠 건너뜀 | 안 함 |
 | economy | outlet 경제 언론 | 연합(경제·마켓+), 매경(경제·증권), 한경(경제·증권), 조선비즈, 머니투데이, 서울경제, 뉴시스·동아·경향·JTBC 경제 (13곳) | **함** |
 | economy | search 뉴스 검색 | 경제 검색어 탭의 네이버 뉴스 검색 결과(키 있을 때) | **함** |
 
@@ -48,7 +49,7 @@
 ```text
 스케줄러(30분) 또는 POST /admin/collect
  → NewsCollectInteractor
-     ├ RSS × latest_feeds.json(36곳) — 섹션·묶음 표시, 피드당 최신 N건, arXiv 개정 공지 건너뜀
+     ├ RSS × latest_feeds.json(48곳) — 섹션·묶음 표시, 피드당 최신 N건, arXiv 개정 공지 건너뜀
      ├ 검색어 탭: 자기 섹션의 이번 주기 RSS 글을 domain.relevance 로 고름
      │    └ 경제 탭은 NaverNewsSearchClient(키 없으면 건너뜀) 결과도 더함
      ├ canonical_url 로 중복 제거(먼저 온 RSS 묶음을 남김, 검색·RSS 둘 다면 RSS)
@@ -57,8 +58,10 @@
 스케줄러만, 수집 뒤
  → NewsHotInteractor: HF Daily Papers·Hacker News 반응 수치 → 새 글 저장 + hot_* 칸 갱신
  → NewsSummarizeInteractor: 핫한 글 먼저, 그다음 AI 섹션, 경제 순으로 NEWS_SUMMARY_BATCH 건
+     └ video 묶음: 자막(youtube-transcript-api, ko→en) → 핵심 인사이트 3~5줄("· ", summary_ko). 자막이 없으면 설명글 요약
 수집·요약 뒤 (NEWS_DIGEST_* 세 값이 있을 때, 한국 시각 7시 이후 하루 1통)
  → NewsDigestInteractor: 어제 AI 글(논문은 화제 수치 있는 것만) → 7.8B 분류·학습 가치 → tech 를 가치 순으로 10건 이내 → Gmail SMTP
+     └ video 는 분류하지 않고 인사이트가 있는 어제 영상 최신 5건을 '영상·팟캐스트' 칸에(기술 소식이 없어도 영상이 있으면 보냄)
 GET /sections · /hot · /topics · /topics/{id}/articles · /latest · /search → 배지 = llm 판정이 있으면 llm, 없으면 rules
 ```
 
@@ -88,7 +91,7 @@ GET /sections · /hot · /topics · /topics/{id}/articles · /latest · /search 
 ## 환경 변수
 
 `ENABLE_NEWS_SCHEDULER` · `NEWS_COLLECT_INTERVAL_SECONDS`(최소 300) · `NAVER_SEARCH_CLIENT_ID` · `NAVER_SEARCH_CLIENT_SECRET` ·
-`NAVER_SEARCH_API_URL`(비우면 개발자센터, `apigw.ntruss.com` 이면 API HUB 헤더). 키가 없어도 RSS 36곳과 검색어 탭(RSS 매칭)은 돈다 — 키는 경제 탭의 뉴스 검색에만 쓴다.
+`NAVER_SEARCH_API_URL`(비우면 개발자센터, `apigw.ntruss.com` 이면 API HUB 헤더). 키가 없어도 RSS 48곳과 검색어 탭(RSS 매칭)은 돈다 — 키는 경제 탭의 뉴스 검색에만 쓴다.
 
 ## 실측 (11-05, 로컬 SQLite, 네이버 키 없음)
 
@@ -128,6 +131,13 @@ GET /sections · /hot · /topics · /topics/{id}/articles · /latest · /search 
 - 화면은 AI 섹션 첫 화면에만(검색·탭·묶음·이전 글에는 없음), 출처별 3건. 수치 표시는 이 칸에서만.
 - 한계: HN 링크 글은 원문을 가져오지 않으므로 요약이 없고 **제목 번역과 수치만** 나온다. 11-06 실측 HN 19건 중 15건. 요약이 있는 건 작성자가 직접 쓴 글(Ask HN 등)뿐. HF 논문은 초록을 요약한다.
 - 11-06 실측(실제 API·로컬 EXAONE): HF 30건·HN 19건 오류 0, 요약 60건 176초(글당 2.9초) 실패 0.
+
+## 영상·팟캐스트 인사이트 (12-17, 12-09 사용자 요청)
+
+- **자막은 저장·노출하지 않는다.** 요약 모델에만 넘기고 만든 인사이트만 `summary_ko` 에 둔다(아침 메일 풀이가 원문 페이지를 읽는 것과 같은 원칙). DB 칸 추가 없음.
+- 자막 어댑터 `adapter/outbound/http/youtube_transcript.py`: 스레드에서 30초 제한, 실패(자막 없음·IP 막힘·네트워크)는 로그 한 줄 + 설명글 요약으로 대신.
+- 긴 자막은 2,500단어 조각마다 메모 → 한 번 더 불러 3~5줄로 합친다. 앞 6조각(약 15,000단어)까지만 읽는다(`domain/ko_summary.py` `MAX_CHUNKS`).
+- 화면은 묶음 탭에 자동으로 생기고, 인사이트 줄바꿈은 카드 요약에 `whitespace-pre-line` 으로 보인다.
 
 ## 남은 단계 (newsdesk `docs/구현가이드.md` §7)
 

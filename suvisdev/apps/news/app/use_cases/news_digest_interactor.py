@@ -1,4 +1,5 @@
-"""아침 메일 한 번 — 어제 AI 글을 분류해 기술 소식만 골라 보낸다(11-09)."""
+"""아침 메일 한 번 — 어제 AI 글을 분류해 기술 소식만 골라 보낸다(11-09).
+영상·팟캐스트는 분류하지 않고 인사이트가 있는 것을 따로 칸에 담는다(12-17)."""
 
 from __future__ import annotations
 
@@ -30,8 +31,10 @@ from news.domain.digest import (
     night_job_alert,
     render_digest,
     select_items,
+    select_videos,
 )
 from news.domain.glossary import find_terms
+from news.domain.sections import VIDEO_GROUP
 
 logger = logging.getLogger(__name__)
 
@@ -70,6 +73,17 @@ def _item(article: ArticleDto, judgement: ArticleJudgement) -> DigestItem:
     )
 
 
+def _video(article: ArticleDto) -> DigestItem:
+    return DigestItem(
+        title=article.title_ko or article.title,
+        url=article.url,
+        group=article.group,
+        source=article.source_name or article.source_domain,
+        summary=article.summary_ko or "",
+        sort_at=article.sort_at,
+    )
+
+
 class NewsDigestInteractor:
     def __init__(
         self,
@@ -97,7 +111,11 @@ class NewsDigestInteractor:
             return DigestReport("skipped")
 
         since, until = digest_window(day)
-        candidates = await self._repository.list_digest_candidates(since=since, until=until)
+        found = await self._repository.list_digest_candidates(since=since, until=until)
+        candidates = [a for a in found if a.group != VIDEO_GROUP]
+        videos = select_videos(
+            [_video(a) for a in found if a.group == VIDEO_GROUP and a.summary_ko]
+        )
         tech: list[DigestItem] = []
         try:
             for article in candidates:
@@ -116,7 +134,7 @@ class NewsDigestInteractor:
 
         items = select_items(tech)
         alerts = await self._night_alerts()
-        if not items and not alerts:
+        if not items and not videos and not alerts:
             # 잃은 잠금으로 '끝냄'을 남기면 넘겨받은 실행이 물러날 때 그날 메일이 빠진다
             try:
                 await self._hold(day)
@@ -134,7 +152,7 @@ class NewsDigestInteractor:
             logger.warning("[news] 풀이 모델을 올릴 메모리가 없음 — 메일을 다음 주기에: %s", e)
             await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("model_unavailable", len(candidates), len(tech))
-        subject, text, html = render_digest(day, items, trend, alerts)
+        subject, text, html = render_digest(day, items, trend, alerts, videos)
         # 보내기 전에 남긴다 — 보낸 뒤 기록이 실패해도 다음 주기가 같은 메일을 다시 보내지 않는다
         await asyncio.to_thread(self._ledger.mark_sending, day)
         try:

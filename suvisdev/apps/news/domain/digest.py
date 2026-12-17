@@ -21,6 +21,7 @@ MAX_ITEMS = 10
 MAX_PER_GROUP = 4  # 커뮤니티 글이 많아도 메일을 다 차지하지 않게
 # 같은 학습 가치면 1차 출처를 앞에 둔다. 논문은 하루 수백 건이라 화제 수치가 있는 것만 후보다(저장소 쿼리).
 _GROUP_ORDER = ("lab", "release", "paper", "commentary", "ko_media", "community")
+MAX_VIDEOS = 5  # 영상·팟캐스트 칸 — 분류하지 않고 인사이트가 있는 어제 영상을 최신순으로
 FOCUS_LABELS = {"new_tech": "새 기술", "bigtech": "대기업 적용", "korea_global": "한국·해외 차이"}
 _FOCUS_ORDER = tuple(FOCUS_LABELS)
 
@@ -85,12 +86,17 @@ def select_items(items: Sequence[DigestItem]) -> list[DigestItem]:
     return sorted(picked, key=_rank)
 
 
+def select_videos(items: Sequence[DigestItem]) -> list[DigestItem]:
+    newest = sorted(items, key=lambda i: i.sort_at.timestamp() if i.sort_at else 0.0, reverse=True)
+    return newest[:MAX_VIDEOS]
+
+
 def _href(url: str) -> str | None:
     # RSS 가 준 값이다. 메일 안 링크로 쓰니 http(s)만 받는다.
     return escape(url, quote=True) if url.startswith(("https://", "http://")) else None
 
 
-_NOTE = "풀이·분석은 노트북 EXAONE 7.8B가 쓴 것이라 틀릴 수 있습니다. 숫자와 사실은 원문에서 확인하세요."
+_NOTE = "풀이·분석·영상 인사이트는 노트북 EXAONE 7.8B가 쓴 것이라 틀릴 수 있습니다. 숫자와 사실은 원문에서 확인하세요."
 
 
 def _explanation_text(item: DigestItem) -> list[str]:
@@ -143,15 +149,52 @@ def night_job_alert(name: str) -> str:
     return f"{name}: 마지막 실행 실패 — 노트북 로그 확인"
 
 
+def _insights(item: DigestItem) -> list[str]:
+    """영상 요약(summary_ko)은 '· ' 로 시작하는 인사이트 줄들이다."""
+    return [line.removeprefix("· ") for line in item.summary.splitlines() if line.strip()]
+
+
+def _videos_text(videos: Sequence[DigestItem]) -> list[str]:
+    out = ["영상·팟캐스트"]
+    for n, v in enumerate(videos, 1):
+        out += [f"{n}. {v.title}", f"   {v.source}"]
+        out += [f"   · {line}" for line in _insights(v)]
+        out += [f"   {v.url}", ""]
+    return out
+
+
+def _videos_html(videos: Sequence[DigestItem]) -> str:
+    rows: list[str] = []
+    for n, v in enumerate(videos, 1):
+        href = _href(v.url)
+        title = escape(v.title)
+        linked = f'<a href="{href}" style="color:#1a56db">{title}</a>' if href else title
+        lis = "".join(f"<li>{escape(line)}</li>" for line in _insights(v))
+        rows.append(
+            '<div style="margin:0 0 16px">'
+            f'<div style="font-weight:600">{n}. {linked}</div>'
+            f'<div style="font-size:13px;color:#666">{escape(v.source)}</div>'
+            f'<ul style="margin:4px 0 0 18px;padding:0;font-size:14px">{lis}</ul></div>'
+        )
+    return (
+        '<div style="margin:8px 0 24px;padding:12px;border:1px solid #e2e5ea;border-radius:6px">'
+        f'<h3 style="font-size:16px;margin:0 0 10px">영상·팟캐스트</h3>{"".join(rows)}</div>'
+    )
+
+
 def render_digest(
     day: date,
     items: Sequence[DigestItem],
     trend: Sequence[str] = (),
     alerts: Sequence[str] = (),
+    videos: Sequence[DigestItem] = (),
 ) -> tuple[str, str, str]:
-    """(제목, 텍스트 본문, HTML 본문). alerts: 밤 작업 실패 등 '확인할 것' — 맨 위에 둔다."""
+    """(제목, 텍스트 본문, HTML 본문). alerts: 밤 작업 실패 등 '확인할 것' — 맨 위에 둔다.
+    videos: 영상·팟캐스트 칸 — 기술 소식 뒤에 따로 둔다."""
     count = f"{len(items)}건" if items else "없음"
     heading = f"{day.month}월 {day.day}일 AI 기술 소식 {count}"
+    if videos:
+        heading += f" · 영상 {len(videos)}건"
     subject = f"[AI 소식] {heading}"
     text_parts = [heading, ""]
     html_parts = [
@@ -185,7 +228,10 @@ def render_digest(
             f'<div style="font-size:13px;color:#666">{escape(meta)}</div>{summary}'
             f"{_explanation_html(item)}</div>"
         )
-    if any(item.explanation for item in items) or trend:
+    if videos:
+        text_parts += _videos_text(videos)
+        html_parts.append(_videos_html(videos))
+    if any(item.explanation for item in items) or trend or videos:
         text_parts.append(_NOTE)
         html_parts.append(f'<p style="font-size:12px;color:#888">{escape(_NOTE)}</p>')
     html_parts.append("</div>")

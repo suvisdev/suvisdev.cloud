@@ -413,6 +413,8 @@ class NewsPgRepository(NewsRepositoryPort):
                 body=r.body,
                 source_name=r.source_name,
                 section=r.section,
+                url=r.canonical_url,
+                group=r.feed_group,
             )
             for r in rows
         ]

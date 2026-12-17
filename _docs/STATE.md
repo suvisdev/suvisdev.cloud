@@ -19,6 +19,8 @@ Last updated: 2026-12-17
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
+- news video/podcast insights (12-17, user request from 12-09): 12 YouTube channels in group `video`, transcript → 3–5 Korean insight
+  lines in `summary_ko`, own box in the morning mail. Not seen yet: long-transcript path on the real model, first real mail with the box.
 - news gold set (12-17, all labels settled with Codex, 38 classify rows): sends the right articles 10/12 (misses Anthropic safety report g35,
   Gemini agent launch g36) and drops only 11 of 26 unneeded ones — improve via prompt/training data, re-measure. Agreed launch rule is in the rows' `why`.
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.

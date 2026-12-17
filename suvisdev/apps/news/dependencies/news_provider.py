@@ -15,6 +15,7 @@ from news.adapter.outbound.http.hot_sources import HackerNewsSource, HuggingFace
 from news.adapter.outbound.http.naver_news_search import NaverNewsSearchClient
 from news.adapter.outbound.http.ops_agent_night_jobs import OpsAgentNightJobs
 from news.adapter.outbound.http.rss_feed_reader import RssFeedReader, load_latest_feeds
+from news.adapter.outbound.http.youtube_transcript import YoutubeTranscriptReader
 from news.adapter.outbound.kvstore.redis_digest_ledger import RedisDigestLedger
 from news.adapter.outbound.llm import host_memory
 from news.adapter.outbound.llm.ollama_article_classifier import OllamaArticleClassifier
@@ -142,7 +143,9 @@ async def run_digest_once() -> DigestReport | None:
 
 def build_summarize_use_case(session: AsyncSession) -> NewsSummarizeUseCase:
     return NewsSummarizeInteractor(
-        repository=NewsPgRepository(session=session), summarizer=OllamaKoSummarizer()
+        repository=NewsPgRepository(session=session),
+        summarizer=OllamaKoSummarizer(),
+        transcripts=YoutubeTranscriptReader(),
     )
 
 

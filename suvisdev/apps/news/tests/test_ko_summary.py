@@ -249,6 +249,28 @@ async def test_repo_pending_order_save_failed_and_search_korean(repo):
 
 
 @pytest.mark.asyncio
+async def test_repo_pending_includes_videos_with_link_and_group(repo):
+    video = FetchedArticle(
+        url="https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        title="RAG talk",
+        summary="설명",
+        source_domain="youtube.com",
+        origin="feed",
+        published_at=datetime(2026, 11, 5, 9, 30, tzinfo=UTC),
+        section="ai",
+        group="video",
+    )
+    await repo.save_articles([_a(1, "ai", 0, "Paper"), video])
+    pending = await repo.pending_summaries(
+        limit=10, max_tries=3, economy_limit=10, economy_since=LONG_AGO
+    )
+    assert [(p.title, p.group, p.url) for p in pending] == [
+        ("RAG talk", "video", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+        ("Paper", "lab", "https://a.example/1"),
+    ]  # 영상도 AI 섹션 최신순에 들어간다
+
+
+@pytest.mark.asyncio
 async def test_repo_pending_closes_read_transaction(repo):
     # 첫 요약이 여유 메모리를 기다리는 동안(최대 9분) 테이블 읽기 잠금을 쥔 채 있지 않게 조회 트랜잭션을 닫는다
     await repo.save_articles([_a(1, "ai", 0, "Paper")])
