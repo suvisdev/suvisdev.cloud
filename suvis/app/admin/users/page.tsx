@@ -30,7 +30,8 @@ export default function AdminUsersPage() {
     return users.filter((u) => {
       const matchRole = roleFilter === "all" || u.role === roleFilter
       const q = search.toLowerCase()
-      const matchSearch = !q || u.email.toLowerCase().includes(q) || u.nickname.toLowerCase().includes(q)
+      const matchSearch =
+        !q || u.email.toLowerCase().includes(q) || u.nickname.toLowerCase().includes(q)
       return matchRole && matchSearch
     })
   }, [users, search, roleFilter])
@@ -45,11 +46,7 @@ export default function AdminUsersPage() {
             <p className="text-xs text-slate-400">로그인 사용자 관리</p>
           </div>
         </div>
-        {users && (
-          <span className="text-xs text-slate-400">
-            전체 {users.length}명
-          </span>
-        )}
+        {users && <span className="text-xs text-slate-400">전체 {users.length}명</span>}
       </header>
 
       <div className="p-4 md:p-6 lg:p-8">
@@ -61,14 +58,14 @@ export default function AdminUsersPage() {
 
         {/* 필터 바 */}
         <div className="mb-4 flex flex-wrap items-center gap-2">
-          <div className="relative flex-1 min-w-[180px]">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <div className="relative min-w-[180px] flex-1">
+            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="이메일 또는 닉네임 검색"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              className="w-full rounded-xl border border-slate-200 bg-white py-2 pr-3 pl-9 text-sm text-slate-800 placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-400 focus:outline-none"
             />
           </div>
           <div className="flex gap-1">
@@ -94,7 +91,7 @@ export default function AdminUsersPage() {
             불러오는 중...
           </div>
         ) : (
-          <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
             {filtered.length === 0 ? (
               <p className="px-5 py-10 text-center text-sm text-slate-400">
                 {search || roleFilter !== "all" ? "검색 결과가 없습니다." : "사용자가 없습니다."}
@@ -115,7 +112,7 @@ export default function AdminUsersPage() {
                     {filtered.map((user) => (
                       <tr
                         key={user.id}
-                        className="border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors"
+                        className="border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50"
                       >
                         <td className="px-5 py-3 text-slate-800">{user.email}</td>
                         <td className="px-5 py-3 text-slate-600">{user.nickname}</td>
@@ -123,7 +120,7 @@ export default function AdminUsersPage() {
                           <RoleBadge role={user.role} />
                         </td>
                         <td className="px-5 py-3">
-                          <div className="flex gap-1 flex-wrap">
+                          <div className="flex flex-wrap gap-1">
                             {user.providers.length === 0 ? (
                               <span className="text-xs text-slate-400">—</span>
                             ) : (
@@ -138,7 +135,7 @@ export default function AdminUsersPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-5 py-3 text-slate-400 text-xs whitespace-nowrap">
+                        <td className="px-5 py-3 text-xs whitespace-nowrap text-slate-400">
                           {new Date(user.created_at).toLocaleDateString("ko-KR")}
                         </td>
                       </tr>

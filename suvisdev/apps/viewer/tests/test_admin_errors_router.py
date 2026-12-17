@@ -60,8 +60,8 @@ def test_counts_errors_per_service(monkeypatch: pytest.MonkeyPatch):
     def handler(req: httpx.Request) -> httpx.Response:
         seen.append(req)
         rows = [
-            {"service": "mova", "count()": 3},
-            {"service": None, "count()": 1},
+            {"tag[service, string]": "mova", "count()": 3},
+            {"service": None, "count()": 1},  # 태그 없는 오류
             {"service": "news", "count()": 0},
         ]
         return httpx.Response(200, json={"data": rows})
@@ -73,6 +73,7 @@ def test_counts_errors_per_service(monkeypatch: pytest.MonkeyPatch):
     req = seen[0]
     assert req.url.host == "de.sentry.io" and req.url.path == "/api/0/organizations/111/events/"
     assert req.url.params["project"] == "222" and req.url.params["statsPeriod"] == "24h"
+    assert req.url.params.get_list("field") == ["tag[service, string]", "count()"]
     assert req.headers["authorization"] == "Bearer tok"
 
 

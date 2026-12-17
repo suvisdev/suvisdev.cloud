@@ -8,7 +8,7 @@ import httpx
 import pytest
 from news_fakes import FakeRepo
 
-from news.adapter.outbound.http.ops_agent_night_jobs import failed_units
+from news.adapter.outbound.http.ops_agent_night_jobs import failed_jobs
 from news.adapter.outbound.kvstore.redis_digest_ledger import (
     _KEEP_IF_MINE,
     MAX_TRIES,
@@ -539,7 +539,7 @@ class _NightJobs(NightJobsPort):
     def __init__(self, failed: list[str] | None = None, down: bool = False) -> None:
         self.failed, self.down = failed or [], down
 
-    async def failed_units(self) -> list[str]:
+    async def failed_jobs(self) -> list[str]:
         if self.down:
             raise NightJobsUnavailableError("ConnectError")
         return self.failed
@@ -554,7 +554,7 @@ def _with_night_jobs(articles, classifier, night_jobs):
 
 @pytest.mark.asyncio
 async def test_night_job_failure_goes_on_top_of_mail():
-    use_case, mailer, _ = _with_night_jobs([_article(1)], _Classifier(), _NightJobs(["db-backup"]))
+    use_case, mailer, _ = _with_night_jobs([_article(1)], _Classifier(), _NightJobs(["DB 백업"]))
     assert (await use_case.send_if_due(NOW)).status == "sent"
     _, text, html = mailer.sent[0]
     assert text.index("DB 백업: 마지막 실행 실패") < text.index("1. ")
@@ -579,12 +579,18 @@ async def test_no_news_and_no_failures_sends_nothing():
     assert mailer.sent == []
 
 
-def test_failed_units_reads_agent_timers():
+def test_failed_jobs_reads_agent_timers():
     timers = [
-        {"unit": "db-backup", "loaded": True, "result": "exit-code", "exit_status": 2},
+        {
+            "unit": "db-backup",
+            "label": "DB 백업",
+            "loaded": True,
+            "result": "exit-code",
+            "exit_status": 2,
+        },
         {"unit": "docs-sync", "loaded": True, "result": "success", "exit_status": 0},
         {"unit": "nightly-backfill", "loaded": True, "running": True, "result": "success"},
         {"unit": "kumoniji-vm-backup", "loaded": True, "error": "systemctl 시간 초과(5s)"},
         {"unit": "kumoniji-security-check", "loaded": False, "result": "exit-code"},  # 이 PC에 없음
     ]
-    assert failed_units(timers) == ["db-backup", "kumoniji-vm-backup"]
+    assert failed_jobs(timers) == ["DB 백업", "kumoniji-vm-backup"]  # label 없으면 유닛 이름

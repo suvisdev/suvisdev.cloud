@@ -534,6 +534,7 @@ def test_timers_status_one_call_in_unit_order(monkeypatch):
     assert len(calls) == 1  # 유닛마다 따로 부르지 않는다
     assert [t["unit"] for t in timers] == list(oa.TIMER_UNITS)
     assert timers[0]["running"] is True and timers[1]["running"] is False
+    assert timers[1]["label"] == "DB 백업"  # 사람이 읽는 이름은 에이전트 한 곳에서
 
 
 def test_timers_status_command_error_marks_every_unit(monkeypatch):

@@ -244,7 +244,7 @@ api가 502였다(auth는 정상). 지금은 deploy.sh가 별칭을 먼저 만들
 
 ## DB 백업·복구 (2026-11-28)
 
-- `k8s/backup/db_backup.sh`가 도커 DB 두 개(`kumoniji-db`·`suvisdev-db-1`)를 `pg_dump -Fc`로 `~/backups/auto_<이름>_<날짜_시각>.dump`에 받는다(잠금 대기 1분·덤프 1시간 상한).
+- `k8s/backup/db_backup.sh`가 도커 DB `suvisdev-db-1`을 `pg_dump -Fc`로 `~/backups/auto_<이름>_<날짜_시각>.dump`에 받는다(잠금 대기 1분·덤프 1시간 상한). 쿠모니지 DB는 12-11부터 Google Cloud VM에 있어 쿠모니지 저장소의 `kumoniji-vm-backup` 타이머가 받는다(12-17 여기서 뺌).
   나만 읽게(600) 만들고, 그날 백업에 성공한 DB만, 자동 덤프(`auto_`) 중 14일 지난 것을 지운다(실패가 이어지는 DB의 마지막 덤프·손으로 둔 덤프는 그대로). 한 DB가 실패해도 다른 DB는 받고 종료 코드 1. DB에는 읽기만 한다.
 - 매일 04:30 user 타이머. 스크립트 사본과 유닛을 함께 설치한다(서비스는 `~/.local/bin`의 사본을 돌린다 — 저장소 폴더가 어느 브랜치에 있든 상관없게, 스크립트가 바뀌면 다시 설치):
   `install -Dm700 k8s/backup/db_backup.sh ~/.local/bin/suvisdev-db-backup.sh && install -Dm644 -t ~/.config/systemd/user k8s/backup/db-backup.{service,timer} && systemctl --user daemon-reload && systemctl --user enable --now db-backup.timer`.

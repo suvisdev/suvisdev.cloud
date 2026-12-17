@@ -12,11 +12,9 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <AdminAuthGate>
       <AdminSidebarProvider>
-        <div className="min-h-screen w-full bg-slate-50 [overflow-x:clip]">
+        <div className="min-h-screen w-full [overflow-x:clip] bg-slate-50">
           <AdminSidebar />
-          <div className="w-full pb-16 md:pb-0 md:pl-16 lg:pl-60">
-            {children}
-          </div>
+          <div className="w-full pb-16 md:pb-0 md:pl-16 lg:pl-60">{children}</div>
         </div>
       </AdminSidebarProvider>
     </AdminAuthGate>

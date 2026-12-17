@@ -65,6 +65,8 @@ export type OpsStatus = {
 
 export type TimerStatus = {
   unit: string
+  /** 사람이 읽는 이름 — 에이전트(ops_agent.TIMER_UNITS) 한 곳에서 온다 */
+  label?: string
   loaded: boolean
   running?: boolean
   result?: string | null

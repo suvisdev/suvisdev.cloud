@@ -2,13 +2,7 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import {
-  BarChart3,
-  BookOpen,
-  Home,
-  Users,
-  X,
-} from "lucide-react"
+import { BarChart3, BookOpen, Home, Users, X } from "lucide-react"
 import { useAdminSidebar } from "./admin-sidebar-context"
 
 const navItems = [
@@ -25,8 +19,11 @@ export function AdminSidebar() {
   return (
     <>
       {/* 데스크탑: 고정 왼쪽 사이드바 */}
-      <aside className="fixed left-0 top-0 z-40 h-full w-16 flex-col border-r border-white/10 bg-[#1a1f2e] max-md:!hidden md:flex lg:w-60">
-        <Link href="/" className="flex h-16 shrink-0 items-center border-b border-white/10 px-4 lg:px-6 hover:opacity-80 transition-opacity">
+      <aside className="fixed top-0 left-0 z-40 h-full w-16 flex-col border-r border-white/10 bg-[#1a1f2e] max-md:!hidden md:flex lg:w-60">
+        <Link
+          href="/"
+          className="flex h-16 shrink-0 items-center border-b border-white/10 px-4 transition-opacity hover:opacity-80 lg:px-6"
+        >
           <span className="text-base font-bold text-white lg:text-lg">
             <span className="hidden lg:inline">
               Suvis<span className="font-extrabold">dev</span>
@@ -38,7 +35,7 @@ export function AdminSidebar() {
           </span>
         </Link>
 
-        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto py-4 px-2">
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-2 py-4">
           {navItems.map(({ href, label, icon: Icon }) => {
             const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
             return (
@@ -73,18 +70,19 @@ export function AdminSidebar() {
 
       {/* 모바일: 드로어 오버레이 */}
       {open && (
-        <div
-          className="fixed inset-0 z-50 md:hidden"
-          onClick={() => setOpen(false)}
-        >
+        <div className="fixed inset-0 z-50 md:hidden" onClick={() => setOpen(false)}>
           <div className="absolute inset-0 bg-black/50" />
 
           <aside
-            className="absolute left-0 top-0 h-full w-64 flex-col bg-[#1a1f2e] flex"
+            className="absolute top-0 left-0 flex h-full w-64 flex-col bg-[#1a1f2e]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
-              <Link href="/" onClick={() => setOpen(false)} className="flex items-center gap-2 hover:opacity-80 transition-opacity">
+              <Link
+                href="/"
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-2 transition-opacity hover:opacity-80"
+              >
                 <span className="text-lg font-bold text-white">
                   Suvis<span className="font-extrabold">dev</span>
                 </span>
@@ -101,7 +99,7 @@ export function AdminSidebar() {
               </button>
             </div>
 
-            <nav className="flex flex-1 flex-col gap-1 overflow-y-auto py-4 px-3">
+            <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
               {navItems.map(({ href, label, icon: Icon }) => {
                 const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
                 return (
@@ -138,7 +136,7 @@ export function AdminSidebar() {
       )}
 
       {/* 모바일: 하단 탭바 */}
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex border-t border-white/10 bg-[#1a1f2e] md:hidden">
+      <nav className="fixed right-0 bottom-0 left-0 z-40 flex border-t border-white/10 bg-[#1a1f2e] md:hidden">
         {navItems.slice(0, 5).map(({ href, label, icon: Icon }) => {
           const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
           return (

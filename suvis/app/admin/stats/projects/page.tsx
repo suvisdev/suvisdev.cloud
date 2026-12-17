@@ -18,13 +18,8 @@ import {
   type ProjectReport,
 } from "@/lib/project-reports-api"
 
-// 홈 AI·mova는 이 저장소 안이라 방문자 추적(별도 작업)이 붙으면 여기에 같이 나온다. 쿠모니지·arda는 각 저장소가 숫자만 보낸다.
-const KNOWN_PROJECTS = [
-  { id: "home", label: "홈 AI" },
-  { id: "mova", label: "mova" },
-  { id: "arda", label: "arda" },
-  { id: "kumoniji", label: "kumoniji" },
-]
+// 다른 저장소(쿠모니지 등)가 보낸 보안 점검·일별 지표. 실제로 보낸 프로젝트만 고를 수 있다(12-17) —
+// 이 저장소의 홈 AI·mova 방문자는 '방문자' 탭에 있다.
 
 const tooltipStyle = {
   background: "#fff",
@@ -39,8 +34,8 @@ function formatTime(iso: string): string {
 }
 
 export default function AdminStatsProjectsPage() {
-  const [projects, setProjects] = useState(KNOWN_PROJECTS)
-  const [project, setProject] = useState("kumoniji")
+  const [projects, setProjects] = useState<string[] | null>(null)
+  const [project, setProject] = useState<string | null>(null)
   const [data, setData] = useState<ProjectReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [metricKey, setMetricKey] = useState<string>("")
@@ -48,13 +43,14 @@ export default function AdminStatsProjectsPage() {
   useEffect(() => {
     listReportProjects()
       .then((ids) => {
-        const extra = ids.filter((id) => !KNOWN_PROJECTS.some((p) => p.id === id))
-        setProjects([...KNOWN_PROJECTS, ...extra.map((id) => ({ id, label: id }))])
+        setProjects(ids)
+        setProject(ids[0] ?? null)
       })
       .catch((e: Error) => setError(e.message))
   }, [])
 
   useEffect(() => {
+    if (!project) return
     setData(null)
     setError(null)
     getProjectReport(project)
@@ -82,21 +78,25 @@ export default function AdminStatsProjectsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
-        {projects.map((p) => (
+        {projects?.map((p) => (
           <button
-            key={p.id}
+            key={p}
             type="button"
-            onClick={() => setProject(p.id)}
+            onClick={() => setProject(p)}
             className={`rounded-full border px-4 py-1.5 text-sm font-medium ${
-              project === p.id
+              project === p
                 ? "border-emerald-600 bg-emerald-600 text-white"
                 : "border-slate-200 bg-white text-slate-600 hover:border-slate-400"
             }`}
           >
-            {p.label}
+            {p}
           </button>
         ))}
       </div>
+
+      {projects?.length === 0 && (
+        <p className="text-sm text-slate-400">아직 보고를 보낸 프로젝트가 없습니다.</p>
+      )}
 
       {error && (
         <p className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600">
@@ -104,7 +104,7 @@ export default function AdminStatsProjectsPage() {
         </p>
       )}
 
-      {!data && !error && (
+      {!data && !error && projects?.length !== 0 && (
         <div className="flex items-center justify-center py-20 text-sm text-slate-400">
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           불러오는 중...
@@ -174,11 +174,7 @@ export default function AdminStatsProjectsPage() {
               )}
             </div>
             {rows.length === 0 ? (
-              <p className="mt-2 text-sm text-slate-400">
-                {project === "home" || project === "mova"
-                  ? "이 프로젝트의 방문자 지표는 방문자 추적 작업이 머지되면 여기에 붙습니다. 지금은 사이트 전체 방문자만 '방문자' 탭에 있습니다."
-                  : "받은 지표가 없습니다."}
-              </p>
+              <p className="mt-2 text-sm text-slate-400">받은 지표가 없습니다.</p>
             ) : (
               <div className="mt-3 h-64">
                 <ResponsiveContainer width="100%" height="100%">

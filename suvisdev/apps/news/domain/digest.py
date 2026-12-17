@@ -136,19 +136,11 @@ def _explanation_html(item: DigestItem) -> str:
     )
 
 
-# 노트북 user 타이머 → 메일에 쓰는 이름(어드민 홈 카드와 같은 이름)
-NIGHT_JOB_LABELS = {
-    "nightly-backfill": "야간 백필",
-    "db-backup": "DB 백업",
-    "docs-sync": "문서 맞춤",
-    "kumoniji-vm-backup": "쿠모니지 백업",
-    "kumoniji-security-check": "쿠모니지 보안 점검",
-}
 NIGHT_JOBS_UNREADABLE = "밤 작업 결과를 읽지 못함 — 운영 에이전트 확인"
 
 
-def night_job_alert(unit: str) -> str:
-    return f"{NIGHT_JOB_LABELS.get(unit, unit)}: 마지막 실행 실패 — 노트북 로그 확인"
+def night_job_alert(name: str) -> str:
+    return f"{name}: 마지막 실행 실패 — 노트북 로그 확인"
 
 
 def render_digest(
