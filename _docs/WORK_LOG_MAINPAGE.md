@@ -8,18 +8,6 @@
 
 **항목 템플릿**:
 ```
-## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
-
-### 작업 내용
-- 사용자가 main 규칙 "main 보호"를 켰다(PR·승인 1·코드 담당 리뷰·마지막 푸시 승인, 관리자 예외). #459는 마지막 커밋을 Claude가
-  사용자 계정으로 푸시해 사용자 승인이 세지지 않아 `--admin`으로 머지했다.
-- 사용자 결정(b): 규칙은 그대로 두고 Claude PR은 `gh pr merge <n> --merge --admin --match-head-commit <SHA>`. CLAUDE.md §6과 관문 안내 문구를 맞춤.
-  봇(autofix) PR은 사용자가 승인·머지한다.
-- BFF_SHARED_SECRET을 `.env`·Vercel에 넣고 백엔드 재시작(deploy.sh는 Secret만 갱신하고 파드를 다시 띄우지 않아 `rollout restart`가 필요했다).
-
-### 검증
-- 운영 파드에서 `client_ip`: 맞는 비밀값만 전달 IP를 쓰고, 틀리거나 없으면 Cloudflare IP(확인).
-
 ## YYYY-MM-DD
 
 ### 작업 내용
@@ -78,6 +66,31 @@
 ### 검증
 - 같은 권한(`--allowedTools Read,Glob,Grep,Edit,Write`, `--setting-sources user`)으로 sonnet 헤드리스에 새 지시문 + 시험 과제: 도구 호출은 Grep·Glob뿐, Bash 시도 없음, `결과: 완료`.
   (덤으로 본 것: 그 에이전트가 decisions 파일 수를 57이라 했으나 실제 43 — 숫자를 직접 세게 하지 않는 지금 구조(실측 값은 스크립트가 줌)가 맞다.)
+
+## 2026-12-17 — Sentry 훈련 코드 제거·에디터 평점 조사
+
+### 작업 내용
+- 사용자 "훈련 끝난 듯" → 임시 훈련 미들웨어(`shared/sentry_drill.py`와 테스트, `main.py` 두 줄, `.env.example` 두 줄)를 지웠다.
+  파드 env `SENTRY_DRILL_TOKEN`은 `kubectl set env ... SENTRY_DRILL_TOKEN-`로 먼저 뺐다(Secret이 아니라 배포에 직접 넣은 값이었다).
+- 사용자 "평점은 그대로, 리뷰 2개 중 하나가 0.5면 조사해서 악의적이면 비공개". 운영 DB 조회(읽기만): 별점 남긴 사용자는 2명뿐이고
+  1점 이하 9건은 전부 AI `Mova 에디터`(user 11)였다. 영화와 무관한 기사로 쓴 리뷰에 0.5~1점을 줬고, 그 값이 `movies.rating`을
+  덮어써 「듄: 파트 2」(TMDB 8,468표)가 0.5로 보인다. 악의적 사용자는 없어 비공개 처리는 안 했고, 처리 방법은 사용자 결정 대기.
+- 아침 문서 맞춤 PR #462 확인 뒤 머지. mova `origin_country` 백필은 사용자가 실행했다.
+
+### 검증
+- 이미지 `pytest shared` 31 passed·6 skipped, `import main` 성공, ruff 통과. 파드 env에서 DRILL 없음 확인, 재기동 뒤 `/mova/rankings/hot` 200.
+
+## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
+
+### 작업 내용
+- 사용자가 main 규칙 "main 보호"를 켰다(PR·승인 1·코드 담당 리뷰·마지막 푸시 승인, 관리자 예외). #459는 마지막 커밋을 Claude가
+  사용자 계정으로 푸시해 사용자 승인이 세지지 않아 `--admin`으로 머지했다.
+- 사용자 결정(b): 규칙은 그대로 두고 Claude PR은 `gh pr merge <n> --merge --admin --match-head-commit <SHA>`. CLAUDE.md §6과 관문 안내 문구를 맞춤.
+  봇(autofix) PR은 사용자가 승인·머지한다.
+- BFF_SHARED_SECRET을 `.env`·Vercel에 넣고 백엔드 재시작(deploy.sh는 Secret만 갱신하고 파드를 다시 띄우지 않아 `rollout restart`가 필요했다).
+
+### 검증
+- 운영 파드에서 `client_ip`: 맞는 비밀값만 전달 IP를 쓰고, 틀리거나 없으면 Cloudflare IP(확인).
 
 
 ## 2026-12-16(밤) — Sentry 자동 수리 워크플로(ADR-0056)

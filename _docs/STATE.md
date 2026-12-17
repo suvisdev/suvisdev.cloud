@@ -8,16 +8,9 @@ Last updated: 2026-12-17
 ## Waiting on the user
 - Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
   as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
-- Sentry drill (temporary, kept for the fde end-to-end test): `SENTRY_DRILL_TOKEN` (pod) + header `X-Sentry-Drill` make
-  `GET /mova/rankings/hot` etc. raise `UpstreamPayloadError` (500). When the user says training is over: remove the pod env,
-  `shared/sentry_drill.py`, the two `main.py` lines and the `.env.example` lines.
-- mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
-  `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
-  gone from TMDB (404) and would mark it failed every night.
-- Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
-- mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
-- Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
-  public `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional (they were in local pod logs only).
+- mova ratings (12-17, user approved cleanup): 502 films showed one old AI-editor score (mostly 5.0, 9 at ≤1) instead of TMDB; the editor stopped
+  rating on 10-05. Cleanup: clear the 506 editor scores, refetch TMDB rating, delete the 9 off-topic reviews (backup `~/backups/rating_fix_20261217/`).
+  Still open from the 12-15 audit: `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional.
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
