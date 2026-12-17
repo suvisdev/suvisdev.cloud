@@ -13,11 +13,7 @@ from pathlib import Path
 
 from ontology.adapter.outbound.scraper.registry import SITE_REGISTRY
 from ontology.app.ports.input.crawl_schedule_use_case import CrawlScheduleUseCase
-from ontology.app.ports.input.custom_url_scrape_use_case import CustomUrlScrapeUseCase
 from ontology.app.ports.input.scrape_dataset_use_case import ScrapeDatasetUseCase
-from ontology.app.ports.output.crawl_policy_port import CrawlPolicyPort
-from ontology.app.ports.output.crawl_schedule_state_port import CrawlScheduleStatePort
-from ontology.app.ports.output.harvester_command_parser_port import HarvesterCommandParserPort
 from ontology.app.ports.output.keyword_source_port import KeywordSourcePort
 from ontology.app.ports.output.site_scraper_port import SiteScraperPort
 
@@ -51,21 +47,6 @@ def default_scrape_out_path(site_id: str, keyword: str) -> Path:
     date = time.strftime("%Y%m%d")
     safe_keyword = keyword.replace("/", "_").replace(" ", "_")
     return Path("datasets") / f"{site_id}_{safe_keyword}_{date}.jsonl"
-
-
-def custom_url_scrape_out_path(url: str) -> Path:
-    from urllib.parse import urlparse
-
-    date = time.strftime("%Y%m%d")
-    domain = urlparse(url).netloc.replace(":", "_") or "custom"
-    # 크롤러 탭의 custom_{날짜}.jsonl(도메인 구분 없음, append)과는 파일명이 겹치지
-    # 않는다 — 같은 폴더에 둬도 서로 안 건드림.
-    return _CRAWLED_OUTPUT_DIR / f"custom_{domain}_{date}.jsonl"
-
-
-def custom_url_crawl_out_path() -> Path:
-    date = time.strftime("%Y%m%d")
-    return _CRAWLED_OUTPUT_DIR / f"custom_{date}.jsonl"
 
 
 def build_site_scraper(site_id: str, *, rate: float, dedup: bool) -> SiteScraperPort:
@@ -126,24 +107,6 @@ def build_scrape_dataset_use_case(scraper: SiteScraperPort) -> ScrapeDatasetUseC
     return ScrapeDatasetInteractor(scraper=scraper, writer=LocalJsonlDatasetRepository())
 
 
-def build_crawl_policy_port() -> CrawlPolicyPort:
-    """크롤링 탭(읽기 전용 정책 현황판)이 재사용하는, 정책 어댑터만 단독 노출."""
-    from ontology.adapter.outbound.config.yaml_crawl_policy_adapter import (
-        YamlCrawlPolicyAdapter,
-    )
-
-    return YamlCrawlPolicyAdapter()
-
-
-def build_crawl_schedule_state_port() -> CrawlScheduleStatePort:
-    """크롤링 탭이 site별 마지막 실행 시각을 읽기 위해 재사용하는 단독 노출."""
-    from ontology.adapter.outbound.cache.redis_crawl_schedule_state_adapter import (
-        RedisCrawlScheduleStateAdapter,
-    )
-
-    return RedisCrawlScheduleStateAdapter()
-
-
 def build_crawl_schedule_use_case(
     *, rate: float = 1.0, limit_per_keyword: int = 100
 ) -> CrawlScheduleUseCase:
@@ -191,33 +154,4 @@ def build_ai_review_generator() -> object:
     return AiReviewGeneratorInteractor(
         llm=GeminiLlmAdapter(),
         writer=AiReviewPgAdapter(),
-    )
-
-
-def build_harvester_command_parser() -> HarvesterCommandParserPort:
-    from ontology.adapter.outbound.llm.exaone_small_llm_adapter import ExaoneSmallLlmAdapter
-    from ontology.adapter.outbound.llm.llm_harvester_command_parser import (
-        LlmHarvesterCommandParser,
-    )
-
-    return LlmHarvesterCommandParser(llm=ExaoneSmallLlmAdapter())
-
-
-def build_custom_url_scrape_use_case() -> CustomUrlScrapeUseCase:
-    """등록된 사이트 밖의 임의 URL + 자연어 지시 수집 컴포지션."""
-    from ontology.adapter.outbound.http.httpx_page_fetcher_adapter import HttpxPageFetcherAdapter
-    from ontology.adapter.outbound.http.robots_checker_adapter import HttpxRobotsCheckerAdapter
-    from ontology.adapter.outbound.llm.gemini_llm_adapter import GeminiLlmAdapter
-    from ontology.adapter.outbound.llm.gemini_page_extractor import GeminiPageExtractorAdapter
-    from ontology.adapter.outbound.resource_adapters.dataset.local_jsonl_dataset_repository import (  # noqa: E501
-        LocalJsonlDatasetRepository,
-    )
-    from ontology.app.use_cases.custom_url_scrape_interactor import CustomUrlScrapeInteractor
-
-    fetcher = HttpxPageFetcherAdapter()
-    return CustomUrlScrapeInteractor(
-        fetcher=fetcher,
-        robots_checker=HttpxRobotsCheckerAdapter(fetcher=fetcher),
-        extractor=GeminiPageExtractorAdapter(llm=GeminiLlmAdapter()),
-        writer=LocalJsonlDatasetRepository(),
     )
