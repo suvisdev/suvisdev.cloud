@@ -38,7 +38,9 @@
 
 ### 검증
 - viewer pytest 76 passed(새 4개, 가짜 Sentry로 주소·토큰·집계 확인). de.sentry.io events API가 토큰 없이 401(주소 맞음).
-- tsc·eslint 통과. 못 한 것: 실제 토큰으로 읽기(토큰 없음).
+- tsc·eslint 통과.
+- 실제 토큰(사용자, Organization·Issue & Event Read)으로 확인: 문서의 `tag[service, string]`은 errors 데이터셋에서 400("Invalid characters"),
+  `tags[service]`가 맞음 → 바꿈. 최근 24시간 mova 5건·home-ai 1건 읽힘. 이슈 링크는 지역 주소(de.sentry.io/organizations/..)가 404라 sentry.io로.
 
 
 ## 2026-12-17(밤 3) — 어드민 다듬기: 남은 빈틈

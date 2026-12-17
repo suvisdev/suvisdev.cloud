@@ -21,8 +21,9 @@ from shared.security.require_admin import AdminPrincipal, require_admin
 admin_errors_router = APIRouter(prefix="/admin/errors", tags=["admin"])
 
 _TIMEOUT = 10.0
-# 사용자 태그는 tag[이름, 형식]으로 적는다(Sentry 문서). 응답 열 이름은 문서에 없어 count() 아닌 열을 서비스로 읽는다.
-_SERVICE_FIELD = "tag[service, string]"
+# 12-17 실측: errors 데이터셋은 문서의 tag[service, string]을 400으로 거절하고 tags[service]는 받는다(응답 열 이름도 같음).
+# 열 이름이 바뀌어도 읽히게 count() 아닌 열을 서비스로 읽는다.
+_SERVICE_FIELD = "tags[service]"
 _DSN = re.compile(r"@o(\d+)\.ingest\.(?:([a-z]+)\.)?sentry\.io/(\d+)$")
 
 
@@ -86,5 +87,6 @@ async def admin_errors(_admin: AdminPrincipal = Depends(require_admin)) -> Error
     return ErrorsResponse(
         enabled=True,
         services=parse_counts(payload),
-        url=f"{base}/organizations/{org}/issues/?project={project}&statsPeriod=24h",
+        # 화면 주소는 지역 API 주소가 아니라 sentry.io(조직 id로 찾아감, 12-17 실측: 지역 주소는 404)
+        url=f"https://sentry.io/organizations/{org}/issues/?project={project}&statsPeriod=24h",
     )
