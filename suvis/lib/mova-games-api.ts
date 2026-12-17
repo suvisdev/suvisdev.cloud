@@ -62,12 +62,23 @@ async function gamesFetch<T>(path: string, init?: RequestInit): Promise<T> {
 
 export type ChosungCategory = "all" | "kr" | "foreign"
 
+/** 점수 저장용 1회용 게임 세션(로그인 필요). 서버가 시작 시각·낸 문제 수로 점수를 확인한다. */
+export async function startGameSession(game_type: GameType, stage?: number): Promise<string> {
+  const data = await gamesFetch<{ session_id: string }>("/sessions", {
+    method: "POST",
+    body: JSON.stringify({ game_type, stage }),
+  })
+  return data.session_id
+}
+
 export function fetchNextChosungQuestion(
   category: ChosungCategory = "all",
-  excludeIds: number[] = []
+  excludeIds: number[] = [],
+  session?: string
 ): Promise<ChosungQuestion> {
   const params = new URLSearchParams({ category })
   if (excludeIds.length > 0) params.set("exclude", excludeIds.join(","))
+  if (session) params.set("session", session)
   return gamesFetch<ChosungQuestion>(`/chosung/next?${params.toString()}`, {
     cache: "no-store",
   })
@@ -82,6 +93,7 @@ export function saveGameScore(payload: {
   stage?: number
   score: number
   hints_used?: number
+  session_id: string
 }): Promise<{ status: string }> {
   return gamesFetch<{ status: string }>("/scores", {
     method: "POST",

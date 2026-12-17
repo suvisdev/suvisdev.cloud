@@ -27,10 +27,10 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
         repo = AsyncMock()
         repo.sample_chosung_question.return_value = None
         with self.assertRaises(GamesError) as ctx:
-            await GamesInteractor(repo).next_chosung_question("all")
+            await GamesInteractor(repo, MagicMock()).next_chosung_question("all")
         self.assertEqual(ctx.exception.status_code, 503)
         with self.assertRaises(GamesError) as ctx:
-            await GamesInteractor(repo).memory_deck(11)
+            await GamesInteractor(repo, MagicMock()).memory_deck(11)
         self.assertEqual(ctx.exception.status_code, 400)
 
     def test_router_maps_error_to_status(self) -> None:
@@ -38,7 +38,7 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
         repo.sample_chosung_question.return_value = None
         app = FastAPI()
         app.include_router(games_router)
-        app.dependency_overrides[get_games_use_case] = lambda: GamesInteractor(repo)
+        app.dependency_overrides[get_games_use_case] = lambda: GamesInteractor(repo, MagicMock())
         res = TestClient(app).get("/games/chosung/next")
         self.assertEqual(res.status_code, 503)
         self.assertEqual(res.json()["detail"], "문제를 만들 영화가 부족합니다.")
@@ -62,7 +62,7 @@ class GamesErrorTests(unittest.IsolatedAsyncioTestCase):
             "/games/chosung/next", params={"exclude": "1,²," + "9" * 20 + "," + "9" * 5000}
         )
         self.assertEqual(res.status_code, 200)
-        use_case.next_chosung_question.assert_awaited_once_with("all", [1])
+        use_case.next_chosung_question.assert_awaited_once_with("all", [1], None)
 
 
 if __name__ == "__main__":

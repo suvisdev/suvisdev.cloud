@@ -6,6 +6,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
+from shared.security.rate_limit import RateLimit, client_ip
 from shared.security.require_admin import AdminPrincipal, require_admin
 from shared.security.require_user import UserPrincipal, optional_user
 
@@ -24,6 +25,10 @@ from mova.dependencies.market_rankings_provider import (
 from mova.domain.value_objects.market_rankings_vo import RANKING_SOURCE_CHAT_TREND
 
 market_rankings_router = APIRouter(prefix="/rankings", tags=["mova-rankings"])
+# 비로그인 열람은 (IP, 영화)당 하루 3표까지 — 방문자 UUID는 클라이언트가 만들어 요청마다 바꿀 수 있다
+_anon_view_limit = RateLimit("mova-views", max_requests=3, window_seconds=86400)
+# 영화 번호를 바꿔 가며 Redis 키를 늘리지 못하게 IP 전체로도 시간당 60건
+_anon_ip_limit = RateLimit("mova-views-ip", max_requests=60, window_seconds=3600)
 
 
 class _MyselfResponse(BaseModel):
@@ -64,7 +69,16 @@ async def record_movie_view(
     무인증: 비로그인 열람도 센다는 사용자 결정이라 인증을 요구할 수 없다. 받는 값은 영화 번호와 클라이언트가
     만든 방문자 UUID뿐(개인정보 없음). 같은 (영화, 사람, 하루)는 한 번만 저장되고 봇 UA는 버려, 한 방문자가
     부풀릴 수 있는 건 영화당 하루 1표다. 로그인이면 토큰의 사용자로 센다(바디 값은 쓰지 않음).
+
+    방문자 UUID는 클라이언트가 만들어 요청마다 바꿀 수 있어서, 비로그인은 (IP, 영화)당 24시간 3표로 한 번 더
+    막는다(12-17). 한도 초과·Redis 장애면 기록하지 않고 똑같이 204 — 열람 수는 덜 세도 되는 신호다.
     """
+    if principal is None:
+        try:
+            ip = client_ip(request)
+            _anon_view_limit.check_with(f"{ip}:{req.movie_id}", _anon_ip_limit, ip)
+        except HTTPException:
+            return Response(status_code=204)
     await use_case.record_view(
         req.movie_id,
         user_id=principal.user_id if principal else None,

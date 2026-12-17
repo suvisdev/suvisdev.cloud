@@ -28,6 +28,28 @@
 
 ---
 
+## 2026-12-17(저녁) — 열람 수·게임 점수: 클라이언트 값 덜 믿기 (12-15 점검 남은 것)
+
+### 작업 내용
+- 사용자 "2번도 좀 더 강화해줘". 12-15 점검에서 남긴 두 곳 — `POST /mova/rankings/views`와 게임 점수가 클라이언트 값을 그대로 믿음.
+- 열람 수: 비로그인은 방문자 UUID로만 중복을 막아, 요청마다 UUID를 바꾸면 한 영화를 끝없이 올릴 수 있었다 →
+  (IP, 영화)당 24시간 3표 + IP 전체 시간당 60건(Codex: 영화 번호를 바꿔 Redis 키를 늘리는 것 막기; `RateLimit.check_with`, 원 IP는 BFF 공유 비밀값으로 받은 것). 초과·Redis 장애면 기록 없이 204.
+- 게임 점수: 로그인만 하면 아무 점수나(상한 없음, int 넘치면 500) 저장됐다 → 서버가 발급하는 1회용 세션(Redis, 2시간).
+  - `POST /mova/games/sessions`(로그인, 사용자당 시간 30회). 점수 저장은 `session_id` 필수이고 세션은 한 번 쓰면 지워진다.
+  - 초성: 점수 ≤ 그 세션에 실제로 낸 문제 수(시작 90초 안)·60, 힌트 ≤ 문제×3, 시작 55초 뒤에만 저장.
+  - 카드: 3600초 이하·힌트 0, 기록은 max(보낸 값, 2×단계, 세션 뒤 흐른 시간 − 미리보기 − 10초)로 위로 맞춤 — 실제보다 빠르다고 못 함.
+  - 한계(코드에 `ponytail:` 주석): 정답·카드 위치를 클라이언트가 알아 봇은 여전히 그럴듯한 최고점을 낼 수 있다. 근본은 서버 채점.
+- 화면은 그대로, 로그인 사용자만 판 시작 때 세션을 받는다. 못 받으면 게임은 하고 저장만 건너뜀.
+
+### 수정/구현
+- 백엔드: `market_rankings_router.py`, `games_router.py`, `games_interactor.py`(`checked_score`), `games_schema.py`, `games_dto.py`,
+  `ports/output/game_session_store.py`, `adapter/outbound/kvstore/redis_game_session_store.py`, `games_provider.py`
+- 프론트: `lib/mova-games-api.ts`, `app/mova/games/chosung/page.tsx`, `app/mova/games/memory/page.tsx`
+- 테스트: `test_games_sessions.py`(새로), `test_movie_view_ranking.py`·`test_games_errors.py`. mova 618 통과, 어댑터는 버리는 Redis 컨테이너로 확인.
+
+### 오류·막힌 점
+- 브라우저로 끝까지 해 보지는 못함(화면 변화 없음, API 흐름만 바뀜) — 배포 뒤 실제 판으로 확인할 것.
+
 ## 2026-12-17(오후) — 영화 평점 정리: AI 에디터 점수 제거·TMDB 복원
 
 ### 작업 내용

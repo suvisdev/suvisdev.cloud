@@ -8,6 +8,7 @@ import {
   fetchNextChosungQuestion,
   normalizeAnswer,
   saveGameScore,
+  startGameSession,
   type ChosungCategory,
   type ChosungQuestion,
   type Leaderboard,
@@ -56,12 +57,18 @@ export default function ChosungGamePage() {
   const inputRef = useRef<HTMLInputElement>(null)
   // 이번 게임 세션 중 이미 나온 movie_id — 재출제 방지. useRef라 re-render 없이 축적.
   const seenIdsRef = useRef<Set<number>>(new Set())
+  // 로그인 타임어택 판의 서버 세션 — 받은 문제 수를 세고 점수 저장에 쓴다. 못 받으면 저장만 건너뛴다.
+  const gameSessionRef = useRef<string | null>(null)
 
   const loadNext = useCallback(async (cat: ChosungCategory) => {
     setLoadingQ(true)
     setErrorMsg(null)
     try {
-      const q = await fetchNextChosungQuestion(cat, [...seenIdsRef.current])
+      const q = await fetchNextChosungQuestion(
+        cat,
+        [...seenIdsRef.current],
+        gameSessionRef.current ?? undefined
+      )
       seenIdsRef.current.add(q.movie_id)
       setQuestion(q)
       setAnswer("")
@@ -89,15 +96,18 @@ export default function ChosungGamePage() {
   useEffect(() => {
     if (phase !== "done") return
     const session = getSuvisSession()
+    const gameSessionId = gameSessionRef.current
+    gameSessionRef.current = null
     const finalize = async () => {
       // 무제한 모드는 랭킹에 들어가지 않는다 — 기록 저장을 건너뛴다.
-      if (session && mode === "timed") {
+      if (session && mode === "timed" && gameSessionId) {
         setSavingScore(true)
         try {
           await saveGameScore({
             game_type: "chosung",
             score: correctCount,
             hints_used: totalHintsUsed,
+            session_id: gameSessionId,
           })
         } catch {
           // 저장 실패는 조용히 무시 — 게임 UX를 막지 않는다.
@@ -121,6 +131,14 @@ export default function ChosungGamePage() {
     setSecondsLeft(GAME_SECONDS)
     setLeaderboard(null)
     seenIdsRef.current = new Set()  // 새 게임 시작 시 중복 방지 리스트 초기화
+    gameSessionRef.current = null
+    if (getSuvisSession() && mode === "timed") {
+      try {
+        gameSessionRef.current = await startGameSession("chosung")
+      } catch {
+        // 세션을 못 받아도 게임은 한다 — 이번 판 기록 저장만 건너뛴다.
+      }
+    }
     setPhase("playing")
     await loadNext(category)
   }

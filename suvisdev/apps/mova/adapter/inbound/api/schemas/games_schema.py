@@ -35,11 +35,21 @@ class MemoryDeckSchema(BaseModel):
 GameType = Literal["chosung", "memory"]
 
 
+class GameSessionStartSchema(BaseModel):
+    game_type: GameType
+    stage: int | None = None  # memory만 필수
+
+
+class GameSessionSchema(BaseModel):
+    session_id: str
+
+
 class ScoreSaveSchema(BaseModel):
     game_type: GameType
     stage: int | None = None  # memory만 필수
     score: int = Field(ge=0)
     hints_used: int = Field(ge=0, default=0)
+    session_id: str = Field(min_length=1, max_length=64)  # POST /games/sessions가 준 값
 
 
 class LeaderboardEntrySchema(BaseModel):
