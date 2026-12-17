@@ -83,6 +83,24 @@ export type DigestStatus = {
   gave_up: boolean
 }
 
+export type ErrorsStatus = {
+  /** Sentry 읽기 토큰이 없으면 false — 홈 카드에서 줄을 뺀다 */
+  enabled: boolean
+  /** 최근 24시간 service 태그별 오류 수(0건 서비스는 없음) */
+  services: { service: string; count: number }[]
+  url: string | null
+}
+
+/** 앱별 오류 수 — 백엔드가 Sentry에서 읽는다(토큰은 서버에만). */
+export async function getErrorsStatus(): Promise<ErrorsStatus> {
+  const res = await fetch("/api/backend/viewer/admin/errors", { cache: "no-store" })
+  const data = (await res.json().catch(() => ({}))) as ErrorsStatus & { detail?: unknown }
+  if (!res.ok) {
+    throw new Error(safeApiErrorMessage(data.detail, "오류 수를 불러오지 못했습니다.", res.status))
+  }
+  return data
+}
+
 /** 오늘 아침 메일 기록 — news 앱(Redis 장부)에서 읽기만 한다. */
 export async function getDigestStatus(): Promise<DigestStatus> {
   const res = await fetch("/api/backend/api/v1/news/admin/digest/status", { cache: "no-store" })

@@ -28,6 +28,19 @@
 
 ---
 
+## 2026-12-17(밤 2) — 어드민 정리 4단계: 앱별 오류 수(Sentry)
+
+### 작업 내용
+- `GET /viewer/admin/errors`(관리자): Sentry Discover `events` API로 최근 24시간 오류를 `service` 태그(mova·news·home-ai·backend)별로 센다.
+  조직·지역·프로젝트는 `SENTRY_DSN`(`o<조직>.ingest.de.sentry.io/<프로젝트>`)에서 읽어 새 값은 읽기 토큰 `SENTRY_AUTH_TOKEN` 하나뿐.
+- 홈 "확인할 것"에 "앱 오류(24시간)" 줄 — 오류가 있으면 서비스별 건수와 Sentry 이슈 목록 링크. 토큰이 없으면 줄이 안 보인다.
+- 사용자 선행: Sentry에서 event:read 토큰을 만들어 `.env`와 백엔드 Secret에 넣기 — 그 전에는 머지 보류.
+
+### 검증
+- viewer pytest 76 passed(새 4개, 가짜 Sentry로 주소·토큰·집계 확인). de.sentry.io events API가 토큰 없이 401(주소 맞음).
+- tsc·eslint 통과. 못 한 것: 실제 토큰으로 읽기(토큰 없음), 화면 캡처(관리자 로그인 필요).
+
+
 ## 2026-12-17(밤) — 어드민 정리 3단계: 밤 작업 실패를 아침 메일로
 
 ### 작업 내용

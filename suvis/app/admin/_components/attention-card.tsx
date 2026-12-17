@@ -5,8 +5,10 @@ import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import {
   getDigestStatus,
+  getErrorsStatus,
   getOps,
   type DigestStatus,
+  type ErrorsStatus,
   type TimerStatus,
 } from "@/lib/admin-dashboard-api"
 import { listGlossaryCandidates } from "@/lib/glossary-api"
@@ -58,6 +60,13 @@ function digestRow(d: DigestStatus): Row {
   return { ...base, level: "info", text: "아직 안 보냄" }
 }
 
+function errorsRow(e: ErrorsStatus): Row {
+  const base = { key: "errors", label: "앱 오류(24시간)" }
+  if (e.services.length === 0) return { ...base, level: "ok", text: "없음" }
+  const text = e.services.map((s) => `${s.service} ${s.count}건`).join(" · ")
+  return { ...base, level: "warn", text, href: e.url ?? undefined }
+}
+
 const DOT: Record<Level, string> = {
   ok: "bg-emerald-500",
   warn: "bg-amber-500",
@@ -69,40 +78,53 @@ export function AttentionCard() {
   const [rows, setRows] = useState<Row[] | null>(null)
 
   useEffect(() => {
-    Promise.allSettled([getOps(), getDigestStatus(), listGlossaryCandidates("pending")]).then(
-      ([ops, digest, glossary]) => {
-        const nowS = Date.now() / 1000
-        const next: Row[] = []
-        if (ops.status === "fulfilled" && ops.value.reachable) {
-          for (const t of ops.value.timers ?? []) if (t.loaded) next.push(timerRow(t, nowS))
-        } else {
-          next.push({
-            key: "ops",
-            label: "밤 작업",
-            level: "warn",
-            text: "운영 에이전트 연결 안 됨",
-          })
-        }
-        next.push(
-          digest.status === "fulfilled"
-            ? digestRow(digest.value)
-            : { key: "digest", label: "아침 메일", level: "warn", text: "상태 확인 실패" }
-        )
-        if (glossary.status === "fulfilled") {
-          const n = glossary.value.length
-          next.push({
-            key: "glossary",
-            label: "용어 사전",
-            level: n > 0 ? "warn" : "ok",
-            text: n > 0 ? `승인 대기 ${n}건` : "대기 없음",
-            href: n > 0 ? "/admin/glossary" : undefined,
-          })
-        } else {
-          next.push({ key: "glossary", label: "용어 사전", level: "warn", text: "목록 확인 실패" })
-        }
-        setRows(next)
+    Promise.allSettled([
+      getOps(),
+      getDigestStatus(),
+      listGlossaryCandidates("pending"),
+      getErrorsStatus(),
+    ]).then(([ops, digest, glossary, errors]) => {
+      const nowS = Date.now() / 1000
+      const next: Row[] = []
+      if (ops.status === "fulfilled" && ops.value.reachable) {
+        for (const t of ops.value.timers ?? []) if (t.loaded) next.push(timerRow(t, nowS))
+      } else {
+        next.push({
+          key: "ops",
+          label: "밤 작업",
+          level: "warn",
+          text: "운영 에이전트 연결 안 됨",
+        })
       }
-    )
+      next.push(
+        digest.status === "fulfilled"
+          ? digestRow(digest.value)
+          : { key: "digest", label: "아침 메일", level: "warn", text: "상태 확인 실패" }
+      )
+      if (glossary.status === "fulfilled") {
+        const n = glossary.value.length
+        next.push({
+          key: "glossary",
+          label: "용어 사전",
+          level: n > 0 ? "warn" : "ok",
+          text: n > 0 ? `승인 대기 ${n}건` : "대기 없음",
+          href: n > 0 ? "/admin/glossary" : undefined,
+        })
+      } else {
+        next.push({ key: "glossary", label: "용어 사전", level: "warn", text: "목록 확인 실패" })
+      }
+      if (errors.status === "rejected") {
+        next.push({
+          key: "errors",
+          label: "앱 오류(24시간)",
+          level: "warn",
+          text: "Sentry 확인 실패",
+        })
+      } else if (errors.value.enabled) {
+        next.push(errorsRow(errors.value))
+      }
+      setRows(next)
+    })
   }, [])
 
   const issues = rows?.filter((r) => r.level === "warn" || r.level === "bad").length ?? 0

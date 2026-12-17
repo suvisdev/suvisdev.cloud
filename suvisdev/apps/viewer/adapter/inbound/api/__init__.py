@@ -12,6 +12,7 @@ def __getattr__(name: str) -> APIRouter:
     if name == "viewer_router":
         from fastapi import APIRouter
 
+        from viewer.adapter.inbound.api.v1.admin_errors_router import admin_errors_router
         from viewer.adapter.inbound.api.v1.admin_ops_router import admin_ops_router
         from viewer.adapter.inbound.api.v1.admin_server_router import admin_server_router
         from viewer.adapter.inbound.api.v1.admin_users_router import admin_users_router
@@ -31,6 +32,7 @@ def __getattr__(name: str) -> APIRouter:
         router.include_router(admin_users_router)
         router.include_router(admin_server_router)
         router.include_router(admin_ops_router)
+        router.include_router(admin_errors_router)
         router.include_router(maintenance_router)
         return router
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
