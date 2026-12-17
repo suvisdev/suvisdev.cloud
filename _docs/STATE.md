@@ -21,6 +21,9 @@ Last updated: 2026-12-17
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
+- Admin cleanup (12-17, user: step by step). Step 1 done: mock pages removed (settings, calendar, apps, agents + mock backend, stats overview,
+  home fake cards), menu highlight fixed. Step 2 next: home answers "is anything wrong?" — per-app status, last-success of nightly jobs
+  (host timers must report), to-do queue; failures go to the morning mail. Open: keep or drop the harvester + crawl stats (files unused, no scheduler).
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.

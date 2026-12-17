@@ -34,7 +34,7 @@ suvis/
 │   │   ├── harvester/           # 크롤링(sites/policies/scrape/crawl)
 │   │   ├── mova/                # 영화 추천 전체 API
 │   │   └── viewer/              # 프로필
-│   ├── admin/                   # 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/harvester/용어 사전)
+│   ├── admin/                   # 어드민 대시보드(홈/사용자/통계/harvester/용어 사전)
 │   ├── apps/                    # 앱 카탈로그
 │   ├── contact/                 # 연락처
 │   ├── devlog/                  # 개발 일지
@@ -50,7 +50,7 @@ suvis/
 │   ├── ui/                      # shadcn/ui 컴포넌트(설치돼 있는 전체 목록은 `components.json` + `ls components/ui`)
 │   ├── admin/, mova/, home/ …  # 도메인별 컴포넌트
 ├── lib/                         # 유틸·API 클라이언트 (`lib/*-api.ts` 패턴은 `.claude/rules/api-standards.md`)
-│   ├── admin-*-api.ts           # 어드민 대시보드 API 클라이언트 6종(agents/apps/calendar/dashboard/settings/stats/users)
+│   ├── admin-*-api.ts           # 어드민 대시보드 API 클라이언트(dashboard/users 등)
 │   ├── apps-catalog.ts          # 앱 메타데이터
 │   ├── backend-client.ts        # 공용 fetch 베이스
 │   ├── contact-profile.ts       # 연락처 프로필
@@ -155,7 +155,7 @@ suvis/
 | `/mova/**` | Mova(영화 추천) 전체 — `main`/`movies`/`collections`/`rankings`/`title`/`mypage`/`login` | `apps/mova` 전체(`lib/mova-api.ts`) |
 | `/mypage` | 마이페이지 | `viewer/profile` |
 | `/news` (= `news.suvisdev.cloud` 의 `/`) | AI 기술 소식(메인)·경제(부록) — 서버 컴포넌트, 필터는 쿼리 링크, 로그인 없음(2026-11-05). 호스트 연결은 `next.config.mjs` rewrites | `apps/news` 공개 API(`lib/news-api.ts`) |
-| `/admin/**` | 어드민 대시보드(홈/사용자/앱관리/통계/캘린더/설정/harvester/용어 사전) | `require_admin` 가드, `lib/admin-*-api.ts` |
+| `/admin/**` | 어드민 대시보드(홈/사용자/통계/harvester/용어 사전) | `require_admin` 가드, `lib/admin-*-api.ts` |
 | `/test-auth-login` | 인증 플로우 수동 테스트 페이지 | `apps/auth` |
 
 ---

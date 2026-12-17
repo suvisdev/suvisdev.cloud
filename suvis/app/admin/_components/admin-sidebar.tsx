@@ -5,12 +5,8 @@ import { usePathname } from "next/navigation"
 import {
   BarChart3,
   BookOpen,
-  Bot,
-  CalendarDays,
   Home,
-  Layers,
   Radar,
-  Settings,
   Users,
   X,
 } from "lucide-react"
@@ -18,14 +14,10 @@ import { useAdminSidebar } from "./admin-sidebar-context"
 
 const navItems = [
   { href: "/admin", label: "홈", icon: Home },
-  { href: "/admin/apps", label: "앱 관리", icon: Layers },
-  { href: "/admin/agents", label: "에이전트", icon: Bot },
   { href: "/admin/users", label: "사용자", icon: Users },
-  { href: "/admin/calendar", label: "캘린더", icon: CalendarDays },
   { href: "/admin/stats", label: "통계", icon: BarChart3 },
   { href: "/admin/harvester", label: "수집기", icon: Radar },
   { href: "/admin/glossary", label: "용어 사전", icon: BookOpen },
-  { href: "/admin/settings", label: "설정", icon: Settings },
 ]
 
 export function AdminSidebar() {
@@ -50,7 +42,7 @@ export function AdminSidebar() {
 
         <nav className="flex flex-1 flex-col gap-1 overflow-y-auto py-4 px-2">
           {navItems.map(({ href, label, icon: Icon }) => {
-            const isActive = pathname === href
+            const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
             return (
               <Link
                 key={href}
@@ -113,7 +105,7 @@ export function AdminSidebar() {
 
             <nav className="flex flex-1 flex-col gap-1 overflow-y-auto py-4 px-3">
               {navItems.map(({ href, label, icon: Icon }) => {
-                const isActive = pathname === href
+                const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
                 return (
                   <Link
                     key={href}
@@ -150,7 +142,7 @@ export function AdminSidebar() {
       {/* 모바일: 하단 탭바 */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 flex border-t border-white/10 bg-[#1a1f2e] md:hidden">
         {navItems.slice(0, 5).map(({ href, label, icon: Icon }) => {
-          const isActive = pathname === href
+          const isActive = href === "/admin" ? pathname === href : pathname.startsWith(href)
           return (
             <Link
               key={href}
