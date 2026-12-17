@@ -415,6 +415,7 @@ class NewsPgRepository(NewsRepositoryPort):
                 section=r.section,
                 url=r.canonical_url,
                 group=r.feed_group,
+                fetched_at=r.fetched_at,
             )
             for r in rows
         ]

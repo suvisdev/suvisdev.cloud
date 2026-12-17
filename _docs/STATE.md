@@ -20,7 +20,8 @@ Last updated: 2026-12-17
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
 - news video/podcast insights (12-17, user request from 12-09): 12 YouTube channels in group `video`, transcript → 3–5 Korean insight
-  lines in `summary_ko`, own box in the morning mail. Not seen yet: long-transcript path on the real model, first real mail with the box.
+  lines in `summary_ko`, own box in the morning mail. YouTube blocked the laptop IP after 28 requests at once (12-17) → now 3 per cycle,
+  blocked = retry next cycle, description summary after 1 day. Not seen yet: an unblocked transcript in production, the first mail with the box.
 - news classifier prompt v3 (12-17): gold set sends 9/12 (was 10/12; misses Samsung robot g34, Anthropic safety g35, Gemini agent g36)
   and drops 22/26 unneeded (was 11/26); on 149 held-out 12-16 candidates sends 83 → 63. Next: fix the misses with few-shot/training data.
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.

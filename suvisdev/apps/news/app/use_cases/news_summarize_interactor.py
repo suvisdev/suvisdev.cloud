@@ -14,7 +14,7 @@ from datetime import UTC, datetime, timedelta
 from news.app.dtos.news_dtos import SummaryReport, SummaryTarget
 from news.app.ports.input.news_use_cases import NewsSummarizeUseCase
 from news.app.ports.output.news_repository import NewsRepositoryPort
-from news.app.ports.output.news_source_ports import TranscriptPort
+from news.app.ports.output.news_source_ports import TranscriptPort, TranscriptUnavailableError
 from news.app.ports.output.news_summarizer_port import (
     ArticleSummarizerPort,
     SummarizerUnavailableError,
@@ -29,6 +29,14 @@ MAX_TRIES = 3
 # 30분마다 GPU 에 올라 채팅 모델을 밀어냈다(2026-12-04). 경제는 하루 안에 모은 최신 글만 주기당 이만큼 요약한다.
 ECONOMY_PER_RUN = 20
 ECONOMY_WINDOW = timedelta(days=1)
+# 자막은 한 주기에 이만큼만 — 첫 수집에서 28건을 한꺼번에 요청해 유튜브가 IP를 막았다(12-17)
+TRANSCRIPTS_PER_RUN = 3
+# 자막을 이만큼 기다려도 못 받은 영상은 설명글로 요약한다(막힘이 길어져도 메일에서 영영 빠지지 않게)
+TRANSCRIPT_WAIT = timedelta(days=1)
+
+
+class _SkipError(Exception):
+    """이번 주기엔 건너뛰고 다음 주기에 다시 — 실패로 세지 않는다."""
 
 
 class NewsSummarizeInteractor(NewsSummarizeUseCase):
@@ -41,9 +49,11 @@ class NewsSummarizeInteractor(NewsSummarizeUseCase):
         self._repository = repository
         self._summarizer = summarizer
         self._transcripts = transcripts
+        self._transcript_budget = TRANSCRIPTS_PER_RUN
 
     async def summarize_pending(self, limit: int) -> SummaryReport:
         report = SummaryReport(model=self._summarizer.model_name)
+        self._transcript_budget = TRANSCRIPTS_PER_RUN
         targets = await self._repository.pending_summaries(
             limit=limit,
             max_tries=MAX_TRIES,
@@ -53,6 +63,8 @@ class NewsSummarizeInteractor(NewsSummarizeUseCase):
         for target in targets:
             try:
                 result = await self._summarize(target)
+            except _SkipError:
+                continue
             except SummarizerUnavailableError as e:
                 logger.warning("[news] 요약 모델 응답 없음 — 이번 주기 멈춤: %s", e)
                 report.unavailable = True
@@ -67,7 +79,27 @@ class NewsSummarizeInteractor(NewsSummarizeUseCase):
 
     async def _summarize(self, target: SummaryTarget) -> KoSummary | None:
         if target.group == VIDEO_GROUP and self._transcripts is not None:
-            transcript = await self._transcripts.fetch(target.url)
+            transcript = await self._transcript(self._transcripts, target)
             if transcript:
                 return await self._summarizer.summarize_video(target, transcript)
         return await self._summarizer.summarize(target)
+
+    async def _transcript(self, transcripts: TranscriptPort, target: SummaryTarget) -> str | None:
+        """자막 글, 자막이 없으면 None(설명글로 요약). 지금 못 받으면 하루까지는 건너뛰고(_SkipError) 그 뒤엔 None."""
+        waited_out = (
+            target.fetched_at is not None
+            and datetime.now(UTC) - target.fetched_at > TRANSCRIPT_WAIT
+        )
+        if self._transcript_budget <= 0:
+            if waited_out:
+                return None
+            raise _SkipError
+        self._transcript_budget -= 1
+        try:
+            return await transcripts.fetch(target.url)
+        except TranscriptUnavailableError as e:
+            logger.warning("[news] 자막 지금 못 받음 — 이번 주기 자막 멈춤: %s", e)
+            self._transcript_budget = 0  # 막혔으면 같은 주기에 더 두드리지 않는다
+            if waited_out:
+                return None
+            raise _SkipError from None

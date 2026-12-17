@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 import httpx
 import pytest
 from news_fakes import FakeRepo, FakeSummarizer
+from youtube_transcript_api import IpBlocked, TranscriptsDisabled
 
 from news.adapter.outbound.http.rss_feed_reader import load_latest_feeds, parse_feed
 from news.adapter.outbound.http.youtube_transcript import YoutubeTranscriptReader, video_id
@@ -19,7 +20,7 @@ from news.app.ports.output.news_digest_ports import (
     DigestLedgerPort,
     DigestMailerPort,
 )
-from news.app.ports.output.news_source_ports import TranscriptPort
+from news.app.ports.output.news_source_ports import TranscriptPort, TranscriptUnavailableError
 from news.app.use_cases.news_digest_interactor import NewsDigestInteractor
 from news.app.use_cases.news_summarize_interactor import NewsSummarizeInteractor
 from news.domain.digest import DigestItem, render_digest
@@ -104,15 +105,24 @@ async def test_transcript_joins_snippets_with_korean_then_english(fake_api):
 
 
 @pytest.mark.asyncio
-async def test_transcript_failure_or_timeout_is_none(fake_api, caplog):
+async def test_no_transcript_is_none(fake_api):
     reader = YoutubeTranscriptReader(api_factory=fake_api)
     assert await reader.fetch("https://example.com/post") is None and fake_api.calls == []
-    fake_api.error = RuntimeError("TranscriptsDisabled")
+    fake_api.error = TranscriptsDisabled("dQw4w9WgXcQ")
     assert await reader.fetch("https://youtu.be/dQw4w9WgXcQ") is None
-    assert "자막 못 받음" in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_blocked_or_timeout_raises_to_retry_later(fake_api):
+    # 12-17 운영: 28건을 한꺼번에 요청해 IpBlocked — 설명글로 넘어가지 않고 다음에 다시
+    reader = YoutubeTranscriptReader(api_factory=fake_api)
+    fake_api.error = IpBlocked("dQw4w9WgXcQ")
+    with pytest.raises(TranscriptUnavailableError):
+        await reader.fetch("https://youtu.be/dQw4w9WgXcQ")
     fake_api.error, fake_api.delay = None, 0.3
     slow = YoutubeTranscriptReader(timeout=0.05, api_factory=fake_api)
-    assert await slow.fetch("https://youtu.be/dQw4w9WgXcQ") is None
+    with pytest.raises(TranscriptUnavailableError):
+        await slow.fetch("https://youtu.be/dQw4w9WgXcQ")
 
 
 # ── 자막 → 인사이트 ────────────────────────────────────────
@@ -147,7 +157,9 @@ def test_parse_insights_makes_bullet_lines_and_rejects_too_few():
     assert parse_insights("not json", "t") is None
 
 
-def _video_target(i: int = 1, url: str = "https://youtu.be/dQw4w9WgXcQ") -> SummaryTarget:
+def _video_target(
+    i: int = 1, url: str = "https://youtu.be/dQw4w9WgXcQ", fetched_at: datetime | None = None
+) -> SummaryTarget:
     return SummaryTarget(
         id=i,
         title="RAG in practice",
@@ -157,6 +169,7 @@ def _video_target(i: int = 1, url: str = "https://youtu.be/dQw4w9WgXcQ") -> Summ
         section="ai",
         url=url,
         group="video",
+        fetched_at=fetched_at,
     )
 
 
@@ -203,11 +216,13 @@ async def test_bad_chunk_notes_fail_without_merging():
 
 
 class _Transcripts(TranscriptPort):
-    def __init__(self, text: str | None) -> None:
-        self.text, self.urls = text, []
+    def __init__(self, text: str | None, *, blocked: bool = False) -> None:
+        self.text, self.urls, self.blocked = text, [], blocked
 
     async def fetch(self, url: str) -> str | None:
         self.urls.append(url)
+        if self.blocked:
+            raise TranscriptUnavailableError("IpBlocked")
         return self.text
 
 
@@ -233,6 +248,40 @@ async def test_interactor_falls_back_to_description_without_transcript():
     repo.summary_queue = [_video_target(1)]
     await NewsSummarizeInteractor(repo, FakeSummarizer(), _Transcripts(None)).summarize_pending(10)
     assert repo.summaries[1][0].summary_ko == "요약: RAG in practice"
+
+
+@pytest.mark.asyncio
+async def test_interactor_paces_transcripts_per_run():
+    repo = FakeRepo()
+    repo.summary_queue = [_video_target(i) for i in range(1, 6)] + [_plain(9)]
+    transcripts = _Transcripts("자막 내용")
+    report = await NewsSummarizeInteractor(repo, FakeSummarizer(), transcripts).summarize_pending(
+        10
+    )
+    # 한 주기에 자막 3건만, 나머지 영상은 실패로 세지 않고 다음 주기로
+    assert len(transcripts.urls) == 3 and report.done == 4 and report.failed == 0
+    assert sorted(repo.summaries) == [1, 2, 3, 9]
+
+
+@pytest.mark.asyncio
+async def test_interactor_blocked_skips_new_videos_and_stops_asking():
+    repo = FakeRepo()
+    fresh = datetime.now(UTC)
+    old = fresh - timedelta(days=2)
+    repo.summary_queue = [
+        _video_target(1, fetched_at=fresh),
+        _video_target(2, fetched_at=fresh),
+        _video_target(3, fetched_at=old),
+        _plain(9),
+    ]
+    transcripts = _Transcripts(None, blocked=True)
+    report = await NewsSummarizeInteractor(repo, FakeSummarizer(), transcripts).summarize_pending(
+        10
+    )
+    # 막히면 같은 주기에 다시 두드리지 않는다. 새 영상은 다음에, 하루 넘게 기다린 영상은 설명글로
+    assert len(transcripts.urls) == 1 and report.failed == 0
+    assert sorted(repo.summaries) == [3, 9]
+    assert repo.summaries[3][0].summary_ko == "요약: RAG in practice"
 
 
 # ── 아침 메일 영상 칸 ──────────────────────────────────────
