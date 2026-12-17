@@ -43,6 +43,10 @@ class TestGetVisitorSummary:
         assert summary.today == 2  # visitor-a, visitor-b
         assert summary.last_7_days_total == 3  # 오늘 2 + 어제 1 (30일 전은 시리즈 밖)
         assert summary.cumulative_total == 4  # a, b, c, d 전부
+        # 방문 없는 날도 0으로 — 7일이 빠짐없이, 오늘로 끝난다
+        days = [d.date for d in summary.last_7_days_series]
+        assert days == [today - timedelta(days=6 - i) for i in range(7)]
+        assert [d.count for d in summary.last_7_days_series] == [0, 0, 0, 0, 0, 1, 2]
 
     @pytest.mark.asyncio
     async def test_empty_repository_returns_zeros(self):
@@ -55,4 +59,5 @@ class TestGetVisitorSummary:
         assert summary.today == 0
         assert summary.last_7_days_total == 0
         assert summary.cumulative_total == 0
-        assert summary.last_7_days_series == ()
+        assert len(summary.last_7_days_series) == 7
+        assert all(d.count == 0 for d in summary.last_7_days_series)

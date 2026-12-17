@@ -14,7 +14,7 @@ Last updated: 2026-12-17
 ## Open work (Claude)
 - Admin cleanup (12-17) done: mock/harvester pages removed; home "확인할 것" card = laptop timers, morning mail, glossary queue,
   other repos' security-check results, per-app unresolved Sentry errors (24 h, `is:unresolved`, `tags[service]`, token `SENTRY_AUTH_TOKEN` org:read in `.env` + Secret);
-  failed night jobs go on top of the morning mail. Not seen yet: the card behind a real admin login, a real mail with a failure.
+  failed night jobs go on top of the morning mail. The user checked the real admin screens (12-17); not seen yet: a real mail with a failure.
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
