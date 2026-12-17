@@ -153,7 +153,7 @@ class NewsDigestInteractor:
         if self._night_jobs is None:
             return []
         try:
-            return [night_job_alert(u) for u in await self._night_jobs.failed_units()]
+            return [night_job_alert(name) for name in await self._night_jobs.failed_jobs()]
         except NightJobsUnavailableError as e:
             logger.warning("[news] 밤 작업 결과를 못 읽음: %s", e)
             return [NIGHT_JOBS_UNREADABLE]

@@ -105,5 +105,5 @@ class NightJobsPort(ABC):
     """노트북 밤 작업(user 타이머) 결과 — 실패는 아침 메일 맨 위 '확인할 것'에 붙인다(12-17)."""
 
     @abstractmethod
-    async def failed_units(self) -> list[str]:
-        """마지막 실행이 실패한(또는 상태를 못 읽은) 유닛 이름. 에이전트가 응답하지 않으면 NightJobsUnavailableError."""
+    async def failed_jobs(self) -> list[str]:
+        """마지막 실행이 실패한(또는 상태를 못 읽은) 작업의 사람이 읽는 이름. 에이전트가 응답하지 않으면 NightJobsUnavailableError."""

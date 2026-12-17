@@ -9,7 +9,6 @@ export type VisitorSummary = {
   today_bots: number
   today_one_shot: number
   last_7_days_total: number
-  cumulative_total: number
   last_7_days_series: DailyVisitorCount[]
 }
 

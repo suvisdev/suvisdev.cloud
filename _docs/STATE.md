@@ -12,9 +12,10 @@ Last updated: 2026-12-17
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
-- Admin cleanup (12-17, user: step by step). Step 1 done (mock pages, harvester admin removed). Step 2 done: home "확인할 것" card (laptop
-  timers via ops-agent `timers`, today's morning mail, pending glossary). Step 3: failed night jobs go on top of the morning mail (sent even
-  with no news). Next: per-app Sentry errors on the home card — needs a Sentry read token in `.env` (user).
+- Admin cleanup (12-17, user: step by step) done except Sentry: mock/harvester pages removed, home "확인할 것" card (laptop timers,
+  morning mail, glossary, other repos' security-check results; problems sorted first), failed night jobs on top of the morning mail,
+  timer names only in ops-agent (`TIMER_UNITS`), projects tab lists only reporting projects, visitors "누적" tile dropped.
+  Held: #473 per-app Sentry errors — merge after the user adds `SENTRY_AUTH_TOKEN` (event:read) to `.env` and the backend Secret.
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
