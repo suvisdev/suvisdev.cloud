@@ -56,7 +56,8 @@ class ChatPromptBuilder:
     ) -> str:
         if not refined_query and not keywords:
             return ""
-        kw = ", ".join(keywords) if keywords else "(없음)"
+        # 정제·키워드는 발화를 거의 그대로 옮긴 것이라 발화처럼 구분자로 감싼다(12-16, 주입 경로)
+        kw = fence_user_text(", ".join(keywords)) if keywords else "(없음)"
         filters = search_filters if isinstance(search_filters, dict) else {}
         _must_val = filters.get("must")
         must: dict[str, Any] = _must_val if isinstance(_must_val, dict) else {}
@@ -78,7 +79,7 @@ class ChatPromptBuilder:
         anchor = ", ".join(similar.get("actors") or []) or "(없음)"
         return (
             f"\n[이번 질문 검색 의도]\n"
-            f"분류: {intent_type} | 정제: {refined_query} | 키워드: {kw}\n"
+            f"분류: {intent_type} | 정제: {fence_user_text(refined_query)} | 키워드: {kw}\n"
             f"AND 조건(must): {and_line} | 유사 기준(similar_to): {anchor}\n"
         )
 
@@ -90,7 +91,7 @@ class ChatPromptBuilder:
         genres = [g.strip() for g in (preferred_genres or []) if str(g).strip()]
         if not genres:
             return ""
-        name = (nickname or "회원").strip()
+        name = fence_user_text(nickname) if nickname and nickname.strip() else "회원"
         joined = ", ".join(genres)
         return f"\n[사용자 취향 프로필 — {name}]\n선호 장르: {joined}\n위 장르를 우선 반영해 추천하세요.\n"
 
@@ -145,7 +146,7 @@ class ChatPromptBuilder:
             return ""
         lines = ["\n[자주 찾았던 취향]"]
         for item in intents:
-            lines.append(f"- {item.refined_query}")
+            lines.append(f"- {fence_user_text(item.refined_query)}")
         return "\n".join(lines)
 
     def build_prompt(

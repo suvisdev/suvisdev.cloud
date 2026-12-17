@@ -128,6 +128,15 @@
 - DSN 없이 `main.py` 불러오기(sentry-sdk 없는 운영 이미지·설치 이미지 둘 다) 정상, sentry_sdk 안 불림. 테스트 1125 통과.
 - 일회성 스크립트로 `capture_message("mova sentry 연결 시험")` 1회(event 23708d54…), 스크립트 삭제. Sentry 화면 수신은 사용자 확인.
 
+### 코드 점검 남은 것: 추천 프롬프트 구분자 — 12-15(밤 5) "고치지 않고 남긴 것"
+- 이번 발화는 `fence_user_text`로 감쌌지만 `chat_prompt.py`에서 발화를 거의 그대로 옮긴 정제 질의(refined_query, 결정론 추출이라 원문 255자)·키워드(원문 낱말)와
+  닉네임·지난 질문(past_intents)은 구분자 없이 시스템 쪽 구역에 들어가 주입 경로였음. 네 곳 모두 `fence_user_text`로 감쌈(스푸핑 구분자도 지움).
+- 일부러 안 감싼 것: AND 조건(배우·장르·태그 낱말 하나씩), 지난 대화(history — 기존대로 sanitize만), 이해 담당 7.8B 프롬프트
+  (`exaone_chat_understanding_adapter`: 출력이 intent 4종·짧은 값이고 발화와 대조해 걸러 주입으로 할 수 있는 게 사용자가 그냥 말하는 것과 같음, 프롬프트를 바꾸면 이해 정확도를 다시 재야 함).
+- 주의: lora v5 학습 데이터는 감싸기 전 형식으로 만들었다(`datasets/build_v5_dataset.py`가 같은 빌더 사용). 구분자는 발화에 이미 쓰던 것이지만
+  추천 품질에 영향이 있는지 `scripts/eval_chat_queries.py`·`eval_chat_multiturn.py`를 운영 모델로 돌려 봐야 함(이 세션은 못 돌림).
+- 테스트 `test_recommend_prompt_injection.py`: 옛 코드에서 2건 실패 → 통과.
+
 ## 2026-12-15(밤 5) — 코드 점검(mova·허브·홈 AI·news) 반영
 
 ### 작업 내용
