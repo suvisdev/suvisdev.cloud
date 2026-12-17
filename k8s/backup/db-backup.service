@@ -1,5 +1,5 @@
 [Unit]
-Description=운영 DB 백업(kumoniji·suvisdev)
+Description=운영 DB 백업(suvisdev)
 
 [Service]
 Type=oneshot
