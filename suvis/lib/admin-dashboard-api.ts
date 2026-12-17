@@ -59,6 +59,40 @@ export type OpsStatus = {
     installed?: string[]
   }
   job?: OpsJob
+  /** 노트북 user 타이머의 마지막 실행(12-17). 에이전트를 아직 갱신하지 않았으면 없다 */
+  timers?: TimerStatus[]
+}
+
+export type TimerStatus = {
+  unit: string
+  loaded: boolean
+  running?: boolean
+  result?: string | null
+  exit_status?: number | null
+  /** 유닉스 초. 부팅 뒤 아직 안 돌았으면 null */
+  finished_at?: number | null
+  error?: string
+}
+
+export type DigestStatus = {
+  enabled: boolean
+  /** 메일이 다루는 날(어제 소식) */
+  day: string | null
+  state: "sent" | "sending" | null
+  failures: number
+  gave_up: boolean
+}
+
+/** 오늘 아침 메일 기록 — news 앱(Redis 장부)에서 읽기만 한다. */
+export async function getDigestStatus(): Promise<DigestStatus> {
+  const res = await fetch("/api/backend/api/v1/news/admin/digest/status", { cache: "no-store" })
+  const data = (await res.json().catch(() => ({}))) as DigestStatus & { detail?: unknown }
+  if (!res.ok) {
+    throw new Error(
+      safeApiErrorMessage(data.detail, "아침 메일 상태를 불러오지 못했습니다.", res.status)
+    )
+  }
+  return data
 }
 
 export async function getOps(): Promise<OpsStatus> {

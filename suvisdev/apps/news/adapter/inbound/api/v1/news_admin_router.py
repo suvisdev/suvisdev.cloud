@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import asdict
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from shared.security.require_admin import AdminPrincipal, require_admin
@@ -10,16 +12,20 @@ from shared.security.require_admin import AdminPrincipal, require_admin
 from news.adapter.inbound.api.schemas.news_schema import (
     AdminTopicSchema,
     CollectReportSchema,
+    DigestStatusSchema,
     TopicCreateSchema,
     TopicUpdateSchema,
 )
 from news.app.dtos.news_dtos import TopicCreateCommand, TopicDto, TopicUpdateCommand
 from news.app.errors import DuplicateTopicError, TopicNotFoundError, TopicValidationError
 from news.app.ports.input.news_use_cases import NewsCollectUseCase, NewsTopicAdminUseCase
+from news.app.ports.output.news_digest_ports import DigestLedgerPort
 from news.dependencies.news_provider import (
+    get_digest_ledger,
     get_news_collect_use_case,
     get_news_topic_admin_use_case,
 )
+from news.domain.digest import digest_day
 
 news_admin_router = APIRouter(prefix="/admin", tags=["news-admin"])
 
@@ -96,3 +102,18 @@ async def admin_collect_once(
 ) -> CollectReportSchema:
     """수집 한 주기를 바로 돌린다 (검증·첫 적재용). 스케줄러가 꺼져 있어도 동작한다."""
     return CollectReportSchema.model_validate(asdict(await use_case.collect_once()))
+
+
+@news_admin_router.get("/digest/status", response_model=DigestStatusSchema)
+async def admin_digest_status(
+    _admin: AdminPrincipal = Depends(require_admin),
+    ledger: DigestLedgerPort | None = Depends(get_digest_ledger),
+) -> DigestStatusSchema:
+    """오늘 보낼 아침 메일(어제 소식)의 기록 — 어드민 홈 "확인할 것"."""
+    if ledger is None:
+        return DigestStatusSchema(enabled=False)
+    day = digest_day(datetime.now(UTC))
+    status = await asyncio.to_thread(ledger.day_status, day)  # Redis 동기 호출
+    return DigestStatusSchema(
+        enabled=True, day=day, state=status.state, failures=status.failures, gave_up=status.gave_up
+    )

@@ -53,6 +53,15 @@ class DigestMailerPort(ABC):
     def send(self, *, subject: str, text: str, html: str) -> None: ...
 
 
+@dataclass(frozen=True)
+class DigestDayStatus:
+    """어드민 홈 — 그날 메일 상태. state: sent·sending·None(아직), gave_up: 발송 실패가 한도에 닿아 그날은 멈춤."""
+
+    state: str | None
+    failures: int
+    gave_up: bool
+
+
 class DigestLedgerPort(ABC):
     """하루 한 통을 보장하는 기록. 동기 함수 — 인터랙터가 스레드로 넘긴다."""
 
@@ -82,3 +91,7 @@ class DigestLedgerPort(ABC):
 
     @abstractmethod
     def finish(self, day: date) -> None: ...
+
+    @abstractmethod
+    def day_status(self, day: date) -> DigestDayStatus:
+        """그날 기록 읽기만 — 잠그거나 바꾸지 않는다."""
