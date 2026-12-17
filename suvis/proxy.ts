@@ -65,7 +65,6 @@ export const config = {
     { source: "/api/mova/reviews/:reviewId", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/mova/reviews/:reviewId/comments", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/viewer/profile", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
-    { source: "/api/harvester/:path*", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
     { source: "/api/analytics/visitors/summary", missing: [{ type: "header", key: "content-type", value: "multipart/form-data.*" }] },
   ],
 }

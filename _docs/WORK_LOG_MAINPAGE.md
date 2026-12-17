@@ -28,6 +28,20 @@
 
 ---
 
+## 2026-12-17(오후) — 어드민 수집기·크롤링 통계 제거
+
+### 작업 내용
+- 수집기는 실제로 돌지 않았다: 결과 폴더(`apps/ontology/resources/crawled`)에 07-28 파일 1개, 백엔드 7일 로그에 기록 없음, 클러스터에 예약 실행 없음.
+  news·mova 수집은 별도 경로라 무관. 사용자 "지우고 2단계 들어가자".
+- 제거: 어드민 수집기(크롤러·스크래퍼)·통계 › 크롤링 화면, 프론트 `/api/harvester/*` 프록시와 `lib/harvester-api.ts`, 백엔드 `ontology/harvester` HTTP 라우터·스키마,
+  라우터만 쓰던 조립 함수 6개. 그 결과 고아가 된 모듈을 반복해 찾아(이전·이후 비교 스크립트) 10개와 그 테스트 3개·가짜 1개를 지움
+  (임의 URL 수집, 자연어 명령 해석, robots 확인, 페이지 추출기와 그 포트·DTO).
+- 남김: `scripts/harvester_cli.py`와 사이트 스크래퍼·정기 크롤 조립(`build_crawl_schedule_use_case`) — CLI와 mova 수집 반영 스크립트가 쓴다.
+
+### 검증
+- tsc·eslint 통과, 백엔드 ruff·import-linter(7 유지) 통과, 전체 pytest 1197 passed·12 skipped, 앱 라우트에 harvester 없음, `harvester_cli.py --help` 정상.
+
+
 ## 2026-12-17 — 어드민 정리 1단계: 가짜 화면 제거
 
 ### 작업 내용
