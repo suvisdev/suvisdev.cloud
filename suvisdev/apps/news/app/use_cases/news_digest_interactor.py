@@ -17,13 +17,17 @@ from news.app.ports.output.news_digest_ports import (
     DigestLedgerPort,
     DigestMailerPort,
     ModelMemoryLowError,
+    NightJobsPort,
+    NightJobsUnavailableError,
 )
 from news.app.ports.output.news_repository import NewsRepositoryPort
 from news.domain.digest import (
+    NIGHT_JOBS_UNREADABLE,
     DigestItem,
     digest_day,
     digest_window,
     is_due,
+    night_job_alert,
     render_digest,
     select_items,
 )
@@ -75,6 +79,7 @@ class NewsDigestInteractor:
         ledger: DigestLedgerPort,
         page_reader: ArticlePageReaderPort | None = None,
         explainer: ArticleExplainerPort | None = None,
+        night_jobs: NightJobsPort | None = None,
     ) -> None:
         self._repository = repository
         self._classifier = classifier
@@ -82,6 +87,7 @@ class NewsDigestInteractor:
         self._ledger = ledger
         self._page_reader = page_reader
         self._explainer = explainer
+        self._night_jobs = night_jobs
 
     async def send_if_due(self, now: datetime) -> DigestReport:
         if not is_due(now):
@@ -109,7 +115,8 @@ class NewsDigestInteractor:
             return DigestReport("model_unavailable", len(candidates))
 
         items = select_items(tech)
-        if not items:
+        alerts = await self._night_alerts()
+        if not items and not alerts:
             # 잃은 잠금으로 '끝냄'을 남기면 넘겨받은 실행이 물러날 때 그날 메일이 빠진다
             try:
                 await self._hold(day)
@@ -127,7 +134,7 @@ class NewsDigestInteractor:
             logger.warning("[news] 풀이 모델을 올릴 메모리가 없음 — 메일을 다음 주기에: %s", e)
             await asyncio.to_thread(self._ledger.release, day)
             return DigestReport("model_unavailable", len(candidates), len(tech))
-        subject, text, html = render_digest(day, items, trend)
+        subject, text, html = render_digest(day, items, trend, alerts)
         # 보내기 전에 남긴다 — 보낸 뒤 기록이 실패해도 다음 주기가 같은 메일을 다시 보내지 않는다
         await asyncio.to_thread(self._ledger.mark_sending, day)
         try:
@@ -141,6 +148,16 @@ class NewsDigestInteractor:
         await asyncio.to_thread(self._ledger.finish, day)
         return DigestReport("sent", len(candidates), len(tech), len(items))
 
+    async def _night_alerts(self) -> list[str]:
+        """밤 작업 실패 — 소식이 없는 날도 실패가 있으면 메일을 보낸다."""
+        if self._night_jobs is None:
+            return []
+        try:
+            return [night_job_alert(u) for u in await self._night_jobs.failed_units()]
+        except NightJobsUnavailableError as e:
+            logger.warning("[news] 밤 작업 결과를 못 읽음: %s", e)
+            return [NIGHT_JOBS_UNREADABLE]
+
     async def _hold(self, day: date) -> None:
         """기사마다 발송 잠금(15분)을 연장한다 — 후보가 많아 분류·풀이가 길어도 만료되지 않게, 잃었으면 멈춘다."""
         if not await asyncio.to_thread(self._ledger.keep, day):
@@ -153,7 +170,7 @@ class NewsDigestInteractor:
         self, day: date, items: list[DigestItem]
     ) -> tuple[list[DigestItem], list[str]]:
         """기사별 풀이·분석과 오늘의 흐름(11-16). 풀이가 없어도 메일은 보낸다 — 모델이 멈추면 남은 것만 건너뛴다."""
-        if self._explainer is None:
+        if self._explainer is None or not items:
             return items, []
         out = list(items)
         try:

@@ -136,17 +136,42 @@ def _explanation_html(item: DigestItem) -> str:
     )
 
 
+# 노트북 user 타이머 → 메일에 쓰는 이름(어드민 홈 카드와 같은 이름)
+NIGHT_JOB_LABELS = {
+    "nightly-backfill": "야간 백필",
+    "db-backup": "DB 백업",
+    "docs-sync": "문서 맞춤",
+    "kumoniji-vm-backup": "쿠모니지 백업",
+    "kumoniji-security-check": "쿠모니지 보안 점검",
+}
+NIGHT_JOBS_UNREADABLE = "밤 작업 결과를 읽지 못함 — 운영 에이전트 확인"
+
+
+def night_job_alert(unit: str) -> str:
+    return f"{NIGHT_JOB_LABELS.get(unit, unit)}: 마지막 실행 실패 — 노트북 로그 확인"
+
+
 def render_digest(
-    day: date, items: Sequence[DigestItem], trend: Sequence[str] = ()
+    day: date,
+    items: Sequence[DigestItem],
+    trend: Sequence[str] = (),
+    alerts: Sequence[str] = (),
 ) -> tuple[str, str, str]:
-    """(제목, 텍스트 본문, HTML 본문)"""
-    heading = f"{day.month}월 {day.day}일 AI 기술 소식 {len(items)}건"
+    """(제목, 텍스트 본문, HTML 본문). alerts: 밤 작업 실패 등 '확인할 것' — 맨 위에 둔다."""
+    count = f"{len(items)}건" if items else "없음"
+    heading = f"{day.month}월 {day.day}일 AI 기술 소식 {count}"
     subject = f"[AI 소식] {heading}"
     text_parts = [heading, ""]
     html_parts = [
         '<div style="max-width:640px;font-family:sans-serif;color:#222;line-height:1.6">',
         f'<h2 style="font-size:20px">{escape(heading)}</h2>',
     ]
+    if alerts:
+        text_parts += ["확인할 것", *[f"- {a}" for a in alerts], ""]
+        html_parts.append(
+            '<div style="margin-bottom:20px;padding:8px 12px;background:#fff4e5;border-radius:6px">'
+            f"{_ul('확인할 것', alerts)}</div>"
+        )
     if trend:
         text_parts += ["오늘의 흐름", *[f"- {t}" for t in trend], ""]
         html_parts.append(f'<div style="margin-bottom:20px">{_ul("오늘의 흐름", trend)}</div>')
