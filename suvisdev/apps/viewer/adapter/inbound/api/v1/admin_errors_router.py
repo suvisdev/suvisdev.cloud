@@ -1,6 +1,7 @@
 """관리자 전용 — 어드민 홈 "확인할 것"의 앱별 오류 수(최근 24시간, 12-17).
 
-  GET /admin/errors   Sentry 오류를 service 태그(mova·news·home-ai·backend)별로 센다
+  GET /admin/errors   아직 해결 안 된 Sentry 오류를 service 태그(mova·news·home-ai·backend)별로 센다
+                      (고친 오류는 Sentry에서 Resolve 하면 바로 빠진다)
 
 - 읽기 토큰(SENTRY_AUTH_TOKEN, 권한 org:read — 조직 events API의 최소 권한)이 없으면 enabled=false — 홈 카드에서 줄을 뺀다.
 - 조직·프로젝트·지역은 SENTRY_DSN에서 읽는다(o<조직>.ingest.<지역>.sentry.io/<프로젝트>) — 값을 두 번 적지 않게.
@@ -69,6 +70,7 @@ async def admin_errors(_admin: AdminPrincipal = Depends(require_admin)) -> Error
         "dataset": "errors",
         "field": [_SERVICE_FIELD, "count()"],
         "project": project,
+        "query": "is:unresolved",
         "statsPeriod": "24h",
         "sort": "-count()",
         "per_page": "20",
