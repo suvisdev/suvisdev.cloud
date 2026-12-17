@@ -74,7 +74,7 @@ async function securityRows(): Promise<Row[]> {
 }
 
 function errorsRow(e: ErrorsStatus): Row {
-  const base = { key: "errors", label: "앱 오류(24시간)" }
+  const base = { key: "errors", label: "미해결 앱 오류(24시간)" }
   if (e.services.length === 0) return { ...base, level: "ok", text: "없음" }
   const text = e.services.map((s) => `${s.service} ${s.count}건`).join(" · ")
   return { ...base, level: "warn", text, href: e.url ?? undefined }
@@ -137,7 +137,7 @@ export function AttentionCard() {
       if (errors.status === "rejected") {
         next.push({
           key: "errors",
-          label: "앱 오류(24시간)",
+          label: "미해결 앱 오류(24시간)",
           level: "warn",
           text: "Sentry 확인 실패",
         })

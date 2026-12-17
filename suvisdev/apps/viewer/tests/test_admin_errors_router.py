@@ -73,6 +73,7 @@ def test_counts_errors_per_service(monkeypatch: pytest.MonkeyPatch):
     req = seen[0]
     assert req.url.host == "de.sentry.io" and req.url.path == "/api/0/organizations/111/events/"
     assert req.url.params["project"] == "222" and req.url.params["statsPeriod"] == "24h"
+    assert req.url.params["query"] == "is:unresolved"  # Resolve 한 오류는 세지 않는다
     assert req.url.params.get_list("field") == ["tags[service]", "count()"]
     assert req.headers["authorization"] == "Bearer tok"
 
