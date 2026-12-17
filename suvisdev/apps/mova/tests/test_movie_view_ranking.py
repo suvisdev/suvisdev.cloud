@@ -10,9 +10,9 @@ import sys
 import unittest
 from datetime import date
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -24,6 +24,7 @@ if str(ROOT) not in sys.path:
 
 from shared.security.require_user import UserPrincipal, optional_user  # noqa: E402
 
+from mova.adapter.inbound.api.v1 import market_rankings_router as rankings_module  # noqa: E402
 from mova.adapter.inbound.api.v1.market_rankings_router import market_rankings_router  # noqa: E402
 from mova.app.dtos.market_rankings_dto import RankingListDto  # noqa: E402
 from mova.app.use_cases.market_rankings_interactor import (  # noqa: E402
@@ -87,7 +88,40 @@ class GetHotTests(unittest.IsolatedAsyncioTestCase):
         repo.get_view_ranking.assert_not_awaited()
 
 
+class _FakeLimit:
+    """RateLimit 대역 — 같은 subject를 max번까지 받고, down이면 Redis 장애(503)처럼 군다."""
+
+    def __init__(self, max_requests: int = 3, *, down: bool = False) -> None:
+        self.max = max_requests
+        self.down = down
+        self.seen: dict[str, int] = {}
+
+    def check(self, subject: str) -> None:
+        if self.down:
+            raise HTTPException(status_code=503)
+        self.seen[subject] = self.seen.get(subject, 0) + 1
+        if self.seen[subject] > self.max:
+            raise HTTPException(status_code=429)
+
+    def check_with(self, subject: str, other: _FakeLimit, other_subject: str) -> None:
+        # 진짜와 같이: 둘 다 여유가 있을 때만 둘 다 센다
+        if self.down or other.down:
+            raise HTTPException(status_code=503)
+        if self.seen.get(subject, 0) >= self.max or other.seen.get(other_subject, 0) >= other.max:
+            raise HTTPException(status_code=429)
+        self.seen[subject] = self.seen.get(subject, 0) + 1
+        other.seen[other_subject] = other.seen.get(other_subject, 0) + 1
+
+
 class ViewEndpointTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.limit = _FakeLimit()
+        self.ip_limit = _FakeLimit(60)
+        for name, fake in (("_anon_view_limit", self.limit), ("_anon_ip_limit", self.ip_limit)):
+            patcher = patch.object(rankings_module, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
     def _client(self, principal: UserPrincipal | None) -> tuple[TestClient, AsyncMock]:
         use_case = AsyncMock()
         app = FastAPI()
@@ -112,6 +146,53 @@ class ViewEndpointTests(unittest.TestCase):
         client, use_case = self._client(UserPrincipal(user_id=3, username="t"))
         client.post("/rankings/views", json={"movie_id": 5, "visitor_id": _UUID})
         self.assertEqual(use_case.record_view.await_args.kwargs["user_id"], 3)
+
+    def test_anonymous_capped_per_ip_and_movie(self) -> None:
+        # 요청마다 새 UUID를 보내도 같은 IP·영화는 3표까지만 기록된다
+        client, use_case = self._client(None)
+        for i in range(5):
+            res = client.post(
+                "/rankings/views",
+                json={"movie_id": 5, "visitor_id": f"0b7f4c1e-8a3d-4f2b-9c6e-1d2a3b4c5d{i:02d}"},
+                headers={"user-agent": _CHROME, "cf-connecting-ip": "203.0.113.9"},
+            )
+            self.assertEqual(res.status_code, 204)
+        self.assertEqual(use_case.record_view.await_count, 3)
+        self.assertEqual(self.limit.seen, {"203.0.113.9:5": 3})
+        # 다른 영화는 따로 센다
+        client.post(
+            "/rankings/views",
+            json={"movie_id": 6, "visitor_id": _UUID},
+            headers={"cf-connecting-ip": "203.0.113.9"},
+        )
+        self.assertEqual(use_case.record_view.await_count, 4)
+
+    def test_anonymous_capped_per_ip_across_movies(self) -> None:
+        # 영화 번호를 바꿔 가며 보내도 IP 전체로 시간당 60건까지만 — Redis 키도 그만큼만 생긴다
+        client, use_case = self._client(None)
+        for movie_id in range(1, 71):
+            client.post(
+                "/rankings/views",
+                json={"movie_id": movie_id, "visitor_id": _UUID},
+                headers={"cf-connecting-ip": "203.0.113.9"},
+            )
+        self.assertEqual(use_case.record_view.await_count, 60)
+        self.assertEqual(len(self.limit.seen), 60)
+
+    def test_anonymous_not_recorded_when_redis_down(self) -> None:
+        self.limit.down = True
+        client, use_case = self._client(None)
+        res = client.post("/rankings/views", json={"movie_id": 5, "visitor_id": _UUID})
+        self.assertEqual(res.status_code, 204)
+        use_case.record_view.assert_not_awaited()
+
+    def test_logged_in_not_ip_limited(self) -> None:
+        self.limit.down = True
+        client, use_case = self._client(UserPrincipal(user_id=3, username="t"))
+        for _ in range(5):
+            client.post("/rankings/views", json={"movie_id": 5})
+        self.assertEqual(use_case.record_view.await_count, 5)
+        self.assertEqual(self.limit.seen, {})
 
     def test_bad_movie_id_rejected(self) -> None:
         client, use_case = self._client(None)

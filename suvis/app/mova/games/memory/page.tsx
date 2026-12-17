@@ -1,12 +1,13 @@
 "use client"
 
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ArrowLeft, Loader2, RotateCcw, Timer } from "lucide-react"
 import {
   fetchLeaderboard,
   fetchMemoryDeck,
   saveGameScore,
+  startGameSession,
   type Leaderboard,
   type MemoryDeckPair,
 } from "@/lib/mova-games-api"
@@ -81,6 +82,8 @@ export default function MemoryGamePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [leaderboard, setLeaderboard] = useState<Leaderboard | null>(null)
   const [savingScore, setSavingScore] = useState(false)
+  // 로그인 사용자의 이번 단계 서버 세션 — 점수 저장에 쓴다. 못 받으면 저장만 건너뛴다.
+  const gameSessionRef = useRef<string | null>(null)
 
   const totalCards = 4 * stage
 
@@ -89,6 +92,14 @@ export default function MemoryGamePage() {
     setLoadingDeck(true)
     setErrorMsg(null)
     setLeaderboard(null)
+    gameSessionRef.current = null
+    if (getSuvisSession()) {
+      try {
+        gameSessionRef.current = await startGameSession("memory", n)
+      } catch {
+        // 세션을 못 받아도 게임은 한다 — 이번 단계 기록 저장만 건너뛴다.
+      }
+    }
     try {
       const deck = await fetchMemoryDeck(n)
       const nextCards = pairsToCards(deck.pairs)
@@ -149,11 +160,19 @@ export default function MemoryGamePage() {
   useEffect(() => {
     if (phase !== "done") return
     const session = getSuvisSession()
+    const gameSessionId = gameSessionRef.current
+    gameSessionRef.current = null
     const finalize = async () => {
-      if (session) {
+      if (session && gameSessionId) {
         setSavingScore(true)
         try {
-          await saveGameScore({ game_type: "memory", stage, score: elapsed, hints_used: 0 })
+          await saveGameScore({
+            game_type: "memory",
+            stage,
+            score: elapsed,
+            hints_used: 0,
+            session_id: gameSessionId,
+          })
         } catch {
           // ignore
         } finally {

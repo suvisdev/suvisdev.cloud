@@ -75,6 +75,17 @@ class ScoreSaveCommand:
 
 
 @dataclass(frozen=True)
+class GameSession:
+    """서버가 발급한 게임 한 판. started_at은 epoch 초, served는 chosung에서 낸 문제 수."""
+
+    user_id: int
+    game_type: str  # 'chosung' | 'memory'
+    stage: int | None
+    started_at: float
+    served: int = 0
+
+
+@dataclass(frozen=True)
 class LeaderboardEntryDto:
     rank: int
     user_id: int
