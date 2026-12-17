@@ -72,7 +72,7 @@ export default function AdminGlossaryPage() {
           prev?.flatMap((c) => {
             if (c.id !== id) return [c]
             return updated.status === status ? [updated] : []
-          }) ?? null,
+          }) ?? null
       )
     } catch (err) {
       setError(err instanceof Error ? err.message : "처리하지 못했습니다.")
@@ -135,7 +135,10 @@ export default function AdminGlossaryPage() {
 
         <div className="grid gap-3 lg:grid-cols-2">
           {candidates?.map((c) => (
-            <div key={c.id} className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4">
+            <div
+              key={c.id}
+              className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4"
+            >
               <div>
                 <span className="font-semibold text-slate-800">{c.term}</span>
                 {c.example && <p className="mt-1 text-sm text-slate-500">발화: {c.example}</p>}
@@ -148,7 +151,10 @@ export default function AdminGlossaryPage() {
               ) : (
                 <ul className="flex flex-col gap-2">
                   {c.sources.map((s) => (
-                    <li key={`${s.source}-${s.meaning}`} className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+                    <li
+                      key={`${s.source}-${s.meaning}`}
+                      className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700"
+                    >
                       <span className="mr-1 text-xs font-medium text-slate-400">
                         {s.url ? (
                           <a href={s.url} target="_blank" rel="noreferrer" className="underline">
@@ -180,7 +186,9 @@ export default function AdminGlossaryPage() {
                   <button
                     type="button"
                     disabled={busyId === c.id || !(meanings[c.id] ?? "").trim()}
-                    onClick={() => void decide(c.id, () => approveGlossaryCandidate(c.id, meanings[c.id]))}
+                    onClick={() =>
+                      void decide(c.id, () => approveGlossaryCandidate(c.id, meanings[c.id]))
+                    }
                     className="h-8 rounded-full bg-slate-800 px-4 text-xs font-medium text-white disabled:opacity-50"
                   >
                     {c.status === "approved" ? "뜻 고치기" : "승인"}

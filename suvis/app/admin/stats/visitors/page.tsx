@@ -74,16 +74,15 @@ export default function AdminStatsVisitorsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatTile label="지금 접속" value={data.now_active} />
         <StatTile label="오늘 실방문" value={data.today} />
         <StatTile label="오늘 봇 / 1회성" value={`${data.today_bots} / ${data.today_one_shot}`} />
         <StatTile label="최근 7일" value={data.last_7_days_total} />
-        <StatTile label="누적" value={data.cumulative_total} />
       </div>
       <p className="text-xs text-slate-500">
-        실방문·최근 7일·누적은 봇(User-Agent 판정)을 뺀 값이에요. 1회성은 사람 중 60초 안에 떠난
-        접속(첫 핑만 있음)이라 크롤러·미리보기·여러 브라우저 테스트가 섞여 있을 수 있어요.
+        실방문·최근 7일은 봇(User-Agent 판정)을 뺀 값이에요. 1회성은 사람 중 60초 안에 떠난 접속(첫
+        핑만 있음)이라 크롤러·미리보기·여러 브라우저 테스트가 섞여 있을 수 있어요.
       </p>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">

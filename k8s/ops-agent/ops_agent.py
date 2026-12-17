@@ -293,14 +293,15 @@ def arda_status() -> dict:
 
 
 # 노트북 user 타이머로 도는 밤 작업 — 어드민 홈의 "확인할 것"이 마지막 실행 결과를 본다(2026-12-17).
-# 사람이 읽는 이름은 프론트가 붙인다. 없는 유닛(다른 PC)은 loaded=false 로 돌려주고 화면에서 뺀다.
-TIMER_UNITS = (
-    "nightly-backfill",
-    "db-backup",
-    "docs-sync",
-    "kumoniji-vm-backup",
-    "kumoniji-security-check",
-)
+# 사람이 읽는 이름도 여기 한 곳에만 둔다(어드민 카드·아침 메일이 label 을 그대로 쓴다).
+# 없는 유닛(다른 PC)은 loaded=false 로 돌려주고 화면에서 뺀다.
+TIMER_UNITS = {
+    "nightly-backfill": "야간 백필",
+    "db-backup": "DB 백업",
+    "docs-sync": "문서 맞춤",
+    "kumoniji-vm-backup": "쿠모니지 백업",
+    "kumoniji-security-check": "쿠모니지 보안 점검",
+}
 _TIMER_PROPS = ("LoadState", "ActiveState", "Result", "ExecMainStatus", "ExecMainExitTimestamp")
 
 
@@ -327,10 +328,14 @@ def timers_status() -> list[dict]:
     try:
         blocks = _run(args, timeout=5).strip().split("\n\n")
     except OpsError as e:
-        return [{"unit": u, "loaded": True, "error": str(e)} for u in TIMER_UNITS]
+        return [{"unit": u, "label": n, "loaded": True, "error": str(e)} for u, n in TIMER_UNITS.items()]
     if len(blocks) != len(TIMER_UNITS):
-        return [{"unit": u, "loaded": True, "error": "systemctl 출력 형식이 다르다"} for u in TIMER_UNITS]
-    return [{"unit": u, **parse_unit_show(b)} for u, b in zip(TIMER_UNITS, blocks, strict=True)]
+        msg = "systemctl 출력 형식이 다르다"
+        return [{"unit": u, "label": n, "loaded": True, "error": msg} for u, n in TIMER_UNITS.items()]
+    return [
+        {"unit": u, "label": n, **parse_unit_show(b)}
+        for (u, n), b in zip(TIMER_UNITS.items(), blocks, strict=True)
+    ]
 
 
 def gpu_status() -> list[dict]:
