@@ -47,6 +47,7 @@ Titanic(James)과 **동일한 레이어 규칙**을 따른다. 본 문서가 Mov
 | `picks` | `MovaPick` | `adapter/outbound/orm/market_picks_orm.py` |
 | `mova_query_traces` | `MovaQueryTrace` | `adapter/outbound/orm/market_query_traces_orm.py` |
 | `reviews` | `MovaReview` | `adapter/outbound/orm/market_reviews_orm.py` |
+| `mova_glossary_candidates` | `MovaGlossaryCandidate` | `adapter/outbound/orm/market_glossary_candidates_orm.py` |
 | `assistants` | `MovaAssistant` | `adapter/outbound/orm/platform_assistants_orm.py` |
 
 ### A.2 도메인 그룹 (`studio_` / `market_` / `platform_`)

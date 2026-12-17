@@ -621,6 +621,7 @@ UNIQUE 없음 — 로그 특성상 중복(동일 유저·영화·행동 반복)�
 | `picks` | `MovaPick` | `mova/adapter/outbound/orm/market_picks_orm.py` |
 | `mova_query_traces` | `MovaQueryTrace` | `mova/adapter/outbound/orm/market_query_traces_orm.py` |
 | `reviews` | `MovaReview` | `mova/adapter/outbound/orm/market_reviews_orm.py` |
+| `mova_glossary_candidates` | `MovaGlossaryCandidate` | `mova/adapter/outbound/orm/market_glossary_candidates_orm.py` |
 | `user_actions` | `MovaUserAction` | `mova/adapter/outbound/orm/market_user_actions_orm.py` (v2 신규) |
 | `watchlist` | `MovaWatchlist` | `mova/adapter/outbound/orm/market_watchlist_orm.py` |
 | `assistants` | `MovaAssistant` | `mova/adapter/outbound/orm/platform_assistants_orm.py` |
