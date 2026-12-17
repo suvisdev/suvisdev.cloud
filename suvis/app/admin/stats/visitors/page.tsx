@@ -68,8 +68,6 @@ export default function AdminStatsVisitorsPage() {
   const series = data.last_7_days_series.map((p) => ({
     label: formatDateLabel(p.date),
     value: p.count,
-    bots: p.bots,
-    oneShot: p.one_shot,
   }))
 
   return (
@@ -86,7 +84,7 @@ export default function AdminStatsVisitorsPage() {
       </p>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="mb-4 text-sm font-bold text-slate-800">최근 7일 방문자 추이</h2>
+        <h2 className="mb-4 text-sm font-bold text-slate-800">최근 7일 실방문 추이</h2>
         <ResponsiveContainer width="100%" height={240}>
           <LineChart data={series} margin={{ left: -20, right: 8 }}>
             <CartesianGrid vertical={false} stroke="#e2e8f0" strokeWidth={1} />
@@ -106,15 +104,6 @@ export default function AdminStatsVisitorsPage() {
               strokeWidth={2}
               dot={{ r: 3, fill: "#1baf7a", stroke: "#fff", strokeWidth: 2 }}
               activeDot={{ r: 5, fill: "#1baf7a", stroke: "#fff", strokeWidth: 2 }}
-            />
-            <Line
-              type="monotone"
-              dataKey="bots"
-              name="봇"
-              stroke="#94a3b8"
-              strokeWidth={2}
-              strokeDasharray="4 3"
-              dot={{ r: 2, fill: "#94a3b8", stroke: "#fff", strokeWidth: 1 }}
             />
           </LineChart>
         </ResponsiveContainer>

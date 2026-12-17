@@ -77,13 +77,13 @@ async def _chatbot_routes() -> list[ChatbotRouteSchema]:
     elif laptop_gpu:
         understand = f"노트북 GPU · {model}"
     else:
-        understand = f"집컴 CPU · {model} (예비)"
+        understand = f"노트북 GPU 응답 없음 · {model}"
 
     # mova 추천 — market_chat_provider.get_recommendation_port
     if os.getenv("RECOMMENDATION_BACKEND", "lora") == "gemini":
         recommend = "Gemini"
     elif lora_up:
-        recommend = "집컴 GPU · lora-server"
+        recommend = "노트북 GPU · lora-server"
     else:
         recommend = "Gemini (lora-server 없음 → 폴백)"
 

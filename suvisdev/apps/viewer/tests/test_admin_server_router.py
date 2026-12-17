@@ -76,7 +76,7 @@ def test_all_up() -> None:
     assert _targets() == [
         "노트북 GPU · exaone3.5:7.8b",
         "노트북 GPU · exaone3.5:2.4b",
-        "집컴 GPU · lora-server",
+        "노트북 GPU · lora-server",
     ]
 
 
@@ -84,7 +84,7 @@ def test_laptop_gpu_down_falls_back(monkeypatch: pytest.MonkeyPatch) -> None:
     _set_up(monkeypatch, laptop=False, lora=False)
     assert _targets() == [
         "Gemini (노트북 GPU 없음 → 폴백)",
-        "집컴 CPU · exaone3.5:2.4b (예비)",
+        "노트북 GPU 응답 없음 · exaone3.5:2.4b",
         "Gemini (lora-server 없음 → 폴백)",
     ]
 
