@@ -13,6 +13,7 @@ from core.matrix.grid_oracle_database_manager import get_db, get_session_factory
 from news.adapter.outbound.http.article_page_reader import HttpArticlePageReader
 from news.adapter.outbound.http.hot_sources import HackerNewsSource, HuggingFacePapersSource
 from news.adapter.outbound.http.naver_news_search import NaverNewsSearchClient
+from news.adapter.outbound.http.ops_agent_night_jobs import OpsAgentNightJobs
 from news.adapter.outbound.http.rss_feed_reader import RssFeedReader, load_latest_feeds
 from news.adapter.outbound.kvstore.redis_digest_ledger import RedisDigestLedger
 from news.adapter.outbound.llm import host_memory
@@ -120,7 +121,15 @@ def build_digest_use_case(session: AsyncSession) -> NewsDigestInteractor | None:
         ledger=_digest_ledger(),
         page_reader=HttpArticlePageReader(),
         explainer=OllamaArticleExplainer(),
+        night_jobs=_night_jobs(),
     )
+
+
+def _night_jobs() -> OpsAgentNightJobs | None:
+    """어드민과 같은 운영 에이전트 설정 — 없으면(로컬 개발) 메일에 밤 작업 줄이 없다."""
+    url = os.getenv("OPS_AGENT_URL", "").strip()
+    token = os.getenv("OPS_AGENT_TOKEN", "").strip()
+    return OpsAgentNightJobs(url, token) if url and token else None
 
 
 async def run_digest_once() -> DigestReport | None:

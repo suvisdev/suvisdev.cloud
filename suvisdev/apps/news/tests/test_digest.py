@@ -8,6 +8,7 @@ import httpx
 import pytest
 from news_fakes import FakeRepo
 
+from news.adapter.outbound.http.ops_agent_night_jobs import failed_units
 from news.adapter.outbound.kvstore.redis_digest_ledger import (
     _KEEP_IF_MINE,
     MAX_TRIES,
@@ -24,6 +25,8 @@ from news.app.ports.output.news_digest_ports import (
     DigestDayStatus,
     DigestLedgerPort,
     DigestMailerPort,
+    NightJobsPort,
+    NightJobsUnavailableError,
 )
 from news.app.use_cases.news_digest_interactor import NewsDigestInteractor
 from news.domain.digest import (
@@ -530,3 +533,58 @@ def test_ledger_day_status_reads_without_locking():
     ledger.finish(day)
     assert ledger.day_status(day).state == "sent"
     assert not any(k.endswith(":lock") for k in client.data)  # 읽기만 한다
+
+
+class _NightJobs(NightJobsPort):
+    def __init__(self, failed: list[str] | None = None, down: bool = False) -> None:
+        self.failed, self.down = failed or [], down
+
+    async def failed_units(self) -> list[str]:
+        if self.down:
+            raise NightJobsUnavailableError("ConnectError")
+        return self.failed
+
+
+def _with_night_jobs(articles, classifier, night_jobs):
+    mailer, ledger = _Mailer(), _Ledger()
+    use_case = NewsDigestInteractor(FakeRepo(), classifier, mailer, ledger, night_jobs=night_jobs)
+    use_case._repository.digest_candidates = articles
+    return use_case, mailer, ledger
+
+
+@pytest.mark.asyncio
+async def test_night_job_failure_goes_on_top_of_mail():
+    use_case, mailer, _ = _with_night_jobs([_article(1)], _Classifier(), _NightJobs(["db-backup"]))
+    assert (await use_case.send_if_due(NOW)).status == "sent"
+    _, text, html = mailer.sent[0]
+    assert text.index("DB 백업: 마지막 실행 실패") < text.index("1. ")
+    assert "확인할 것" in html
+
+
+@pytest.mark.asyncio
+async def test_night_job_failure_is_mailed_even_without_news():
+    use_case, mailer, ledger = _with_night_jobs(
+        [_article(1)], _Classifier({1: "other"}), _NightJobs(down=True)
+    )
+    assert (await use_case.send_if_due(NOW)).status == "sent"
+    subject, text, _ = mailer.sent[0]
+    assert "소식 없음" in subject and "밤 작업 결과를 읽지 못함" in text
+    assert len(ledger.finished) == 1
+
+
+@pytest.mark.asyncio
+async def test_no_news_and_no_failures_sends_nothing():
+    use_case, mailer, _ = _with_night_jobs([_article(1)], _Classifier({1: "other"}), _NightJobs())
+    assert (await use_case.send_if_due(NOW)).status == "no_items"
+    assert mailer.sent == []
+
+
+def test_failed_units_reads_agent_timers():
+    timers = [
+        {"unit": "db-backup", "loaded": True, "result": "exit-code", "exit_status": 2},
+        {"unit": "docs-sync", "loaded": True, "result": "success", "exit_status": 0},
+        {"unit": "nightly-backfill", "loaded": True, "running": True, "result": "success"},
+        {"unit": "kumoniji-vm-backup", "loaded": True, "error": "systemctl 시간 초과(5s)"},
+        {"unit": "kumoniji-security-check", "loaded": False, "result": "exit-code"},  # 이 PC에 없음
+    ]
+    assert failed_units(timers) == ["db-backup", "kumoniji-vm-backup"]
