@@ -12,7 +12,6 @@ def __getattr__(name: str) -> APIRouter:
     if name == "viewer_router":
         from fastapi import APIRouter
 
-        from viewer.adapter.inbound.api.v1.admin_agents_router import admin_agents_router
         from viewer.adapter.inbound.api.v1.admin_ops_router import admin_ops_router
         from viewer.adapter.inbound.api.v1.admin_server_router import admin_server_router
         from viewer.adapter.inbound.api.v1.admin_users_router import admin_users_router
@@ -29,7 +28,6 @@ def __getattr__(name: str) -> APIRouter:
         router.include_router(oauth_router)
         router.include_router(profile_router)
         router.include_router(avatar_router)
-        router.include_router(admin_agents_router)
         router.include_router(admin_users_router)
         router.include_router(admin_server_router)
         router.include_router(admin_ops_router)
