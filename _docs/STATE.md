@@ -3,32 +3,25 @@
 Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)** — don't accumulate. Finished work leaves this file
 (details in `WORK_LOG_<app>.md`, lessons in `LESSONS.md`). Keep it around 30 lines. A PR that changes any non-`.md` file must also change this file (`codex_gate.py`).
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Waiting on the user
 - Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
   as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
-- Sentry drill (temporary, kept for the fde end-to-end test): `SENTRY_DRILL_TOKEN` (pod) + header `X-Sentry-Drill` make
-  `GET /mova/rankings/hot` etc. raise `UpstreamPayloadError` (500). When the user says training is over: remove the pod env,
-  `shared/sentry_drill.py`, the two `main.py` lines and the `.env.example` lines.
-- news gold set (`suvisdev/apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`, public is fine — no secrets): label the 6 `needs_review`
-  rows (37643, 197289, 200877, 209600 drop?; 201491, 202045 send?) and the "알비서" pair (new product = tech or industry?).
-- mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
-  `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
-  gone from TMDB (404) and would mark it failed every night.
-- Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
-- mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
-- Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
-  public `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional (they were in local pod logs only).
+- Still open from the 12-15 audit: `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional.
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
-- mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.637, ~0.43 s/question; harnesses 36/36, 18/20.
-  4 mood cells (m01, s12, s17 ×2) are unjudged and counted as not relevant — judge them. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
+- Admin cleanup (12-17, user: step by step). Step 1 done: mock pages removed (settings, calendar, apps, agents + mock backend, stats overview,
+  home fake cards), menu highlight fixed. Step 2 next: home answers "is anything wrong?" — per-app status, last-success of nightly jobs
+  (host timers must report), to-do queue; failures go to the morning mail. Open: keep or drop the harvester + crawl stats (no scheduler; nothing collected since 07-28 — news/mova collection is separate).
+- mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
+  ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
-- news gold set baseline (7.8B, 36 rows): sends the right articles 10/10 but drops only 7–8 of 20 unneeded ones — improve via prompt/training data, re-measure.
+- news gold set (12-17, all labels settled with Codex, 38 classify rows): sends the right articles 10/12 (misses Anthropic safety report g35,
+  Gemini agent launch g36) and drops only 11 of 26 unneeded ones — improve via prompt/training data, re-measure. Agreed launch rule is in the rows' `why`.
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
-  12-14 portfolio failure (agent's compound Bash command stuck on approval) is not fixed.
+  The prompt now names the only tools it has (Read·Glob·Grep·Edit·Write) so the agent stops trying shell commands (12-14 portfolio failure).
 - Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
   nickname, past intents) is on `fix/mova-prompt-fence` — held until the chat harnesses confirm LoRA v5 quality does not drop.
 - Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).

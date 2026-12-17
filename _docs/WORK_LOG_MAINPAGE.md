@@ -8,29 +8,6 @@
 
 **항목 템플릿**:
 ```
-## 2026-12-17 — 매일 DB 백업에서 쿠모니지 뺌
-
-### 작업 내용
-- 쿠모니지 운영이 12-11부터 Google Cloud VM이라 노트북 `kumoniji-db`의 `kumoniji` DB는 쓰이지 않았다(VM DB는 쿠모니지 저장소의 `kumoniji-vm-backup` 04:40이 받음).
-  쿠모니지 세션에서 마지막 덤프(`~/backups/manual_kumoniji_notebook_final_20261217.dump`, 버리는 DB에 복원해 계정 8·원장 247 확인) 뒤 그 DB를 지우고 k3s의 쿠모니지 deploy·service·secret을 지움.
-  컨테이너는 쿠모니지 시험 DB(5434)로 남는다.
-- `k8s/backup/db_backup.sh`는 `suvisdev-db-1`만 받게, 유닛 설명·README도 맞춤. 설치 사본·유닛은 바로 다시 설치(그대로면 내일 04:30 kumoniji 덤프가 실패해 종료 코드 1).
-
-### 검증
-- 고친 스크립트를 임시 폴더(`BACKUP_DIR`)로 실제 실행 — `auto_suvisdev_*.dump` 127M 하나, 종료 코드 0. `bash -n` 통과.
-- Codex 1차: 쿠모니지를 빼면 옛 `auto_kumoniji_*` 덤프가 영원히 남음 → 그 이름만 같은 14일 규칙으로 지우는 줄. 임시 폴더에 20일 된 것·오늘 것·`kumoniji-vm` 것을 두고 실행 — 20일 된 `auto_kumoniji_`만 지워짐.
-## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
-
-### 작업 내용
-- 사용자가 main 규칙 "main 보호"를 켰다(PR·승인 1·코드 담당 리뷰·마지막 푸시 승인, 관리자 예외). #459는 마지막 커밋을 Claude가
-  사용자 계정으로 푸시해 사용자 승인이 세지지 않아 `--admin`으로 머지했다.
-- 사용자 결정(b): 규칙은 그대로 두고 Claude PR은 `gh pr merge <n> --merge --admin --match-head-commit <SHA>`. CLAUDE.md §6과 관문 안내 문구를 맞춤.
-  봇(autofix) PR은 사용자가 승인·머지한다.
-- BFF_SHARED_SECRET을 `.env`·Vercel에 넣고 백엔드 재시작(deploy.sh는 Secret만 갱신하고 파드를 다시 띄우지 않아 `rollout restart`가 필요했다).
-
-### 검증
-- 운영 파드에서 `client_ip`: 맞는 비밀값만 전달 IP를 쓰고, 틀리거나 없으면 Cloudflare IP(확인).
-
 ## YYYY-MM-DD
 
 ### 작업 내용
@@ -50,6 +27,83 @@
 ```
 
 ---
+
+## 2026-12-17 — 매일 DB 백업에서 쿠모니지 뺌
+
+### 작업 내용
+- 쿠모니지 운영이 12-11부터 Google Cloud VM이라 노트북 `kumoniji-db`의 `kumoniji` DB는 쓰이지 않았다(VM DB는 쿠모니지 저장소의 `kumoniji-vm-backup` 04:40이 받음).
+  쿠모니지 세션에서 마지막 덤프(`~/backups/manual_kumoniji_notebook_final_20261217.dump`, 버리는 DB에 복원해 계정 8·원장 247 확인) 뒤 그 DB를 지우고 k3s의 쿠모니지 deploy·service·secret을 지움.
+  컨테이너는 쿠모니지 시험 DB(5434)로 남는다.
+- `k8s/backup/db_backup.sh`는 `suvisdev-db-1`만 받게, 유닛 설명·README도 맞춤. 설치 사본·유닛은 바로 다시 설치(그대로면 내일 04:30 kumoniji 덤프가 실패해 종료 코드 1).
+
+### 검증
+- 고친 스크립트를 임시 폴더(`BACKUP_DIR`)로 실제 실행 — `auto_suvisdev_*.dump` 127M 하나, 종료 코드 0. `bash -n` 통과.
+- Codex 1차: 쿠모니지를 빼면 옛 `auto_kumoniji_*` 덤프가 영원히 남음 → 그 이름만 같은 14일 규칙으로 지우는 줄. 임시 폴더에 20일 된 것·오늘 것·`kumoniji-vm` 것을 두고 실행 — 20일 된 `auto_kumoniji_`만 지워짐.
+
+## 2026-12-17 — 어드민 정리 1단계: 가짜 화면 제거
+
+### 작업 내용
+- 사용자 "어드민 쓸모없는 것 정하고, 논문·전문가 방식대로 바꿔줘" → 하위 에이전트 둘로 어드민 전수 조사·자료 조사.
+  자료(NN/g 대시보드, Google SRE 모니터링 장, Prometheus 알림 지침, Grafana 모범 사례, Ries 허영 지표): 홈은 "지금 문제 있나"만, 배치는 마지막 성공 시각,
+  할 일 없는 숫자는 빼고, 목적 없는 화면은 지운다.
+- 조사 결과 진짜 데이터가 없는 화면: 설정(저장 흉내), 캘린더(하드코딩 일정), 앱 관리(가짜 목록·가짜 "오류"), 에이전트(백엔드도 mock, 재시작하면 초기화), 통계 개요(무작위 차트),
+  홈 숫자 카드·최근 활동·에이전트 그리드(고정값). 사용자 "1단계부터 차근차근" → 모두 제거, `viewer/admin/agents` mock 라우터도 제거.
+- 메뉴 선택 표시가 하위 경로(통계·수집기)에서 꺼지던 버그: `pathname === href` → 홈만 정확히, 나머지는 `startsWith`. 통계 첫 탭은 방문자로.
+- 계획과 다른 점: 홈 숫자 카드를 진짜 값(회원 수 등)으로 바꾸려다, 자료의 "할 일 없는 숫자는 홈에 두지 않는다"에 따라 빼기만 함(2단계에서 상태 화면으로 채움).
+
+### 검증
+- `tsc --noEmit`·eslint(app/admin) 통과(노트북 pnpm은 corepack 오류라 node_modules/.bin 직접), 백엔드 ruff·`pytest apps/viewer` 72 passed, 앱 라우트에 `/viewer/admin/agents` 없음.
+- 못 한 것: 어드민 화면 캡처(관리자 로그인 필요) — Vercel 미리보기 또는 운영에서 사용자 확인.
+
+## 2026-12-17 — news 정답셋 라벨 확정(Codex 의논)
+
+### 작업 내용
+- 사용자 "2번은 코덱스랑 의논해서 정해줘". `needs_review` 6줄과 알비서 쌍을 Codex(`codex exec -s read-only`)에 내 판정을 숨긴 채 같은 자료로 물음.
+- 1차: 4건 일치 — 검증원·AIT(g15)·화웨이 전망(g16)·'모두의 AI'(g17) 안 보냄, 앤트로픽 안전성 보고서(g35) 보냄.
+  갈린 3건(HPE g18·제미나이 에이전트 g36·알비서)은 모두 "기능 목록 + 출시 범위" 기사인데 둘 다 서로 다르게 판정 → 경계 규칙을 제안해 2차 의논.
+- 합의 규칙: 출시 기사는 작동 방식·성능을 설명하면 tech, 기능 목록·출시 범위·경쟁 구도뿐이면 industry. 단 주요 연구소·빅테크의 새 모델·에이전트 첫 공개는 tech.
+  → HPE 안 보냄, 제미나이 에이전트 보냄, 알비서(197290·201828) industry로 안 보냄(g43·g44 추가). 규칙은 각 줄 `why`에 남김(분류기 지시문에는 아직 안 넣음).
+
+### 검증
+- `eval_news_gold.py --task classify`(운영 7.8B, 38줄): 보낼 글 10/12(g35 other·g36 industry로 놓침), 불필요한 글 11/26 거름.
+
+
+## 2026-12-17 — 문서 맞춤 에이전트가 셸 명령에 막히던 것
+
+### 작업 내용
+- 12-14 portfolio 실패: 에이전트가 처음에 `&&`로 이은 Bash 명령을 썼고, 헤드리스라 승인할 사람이 없어 막힌 뒤 `news.md`·`portfolio.md`를 못 읽고 `결과: 건너뜀`.
+  같은 날 resume도 같은 이유로 `_docs`를 안 열었다. 원인은 공통 지시문이 "허용되지 않은 명령은 쓰지 않는다"로만 적혀 무엇이 허용인지 몰랐던 것.
+- `k8s/docsync/prompts/common.md`에 쓸 수 있는 도구(Read·Glob·Grep·Edit·Write, 대상에 따라 `git status`)와 셸 대신 쓸 도구를 적음.
+
+### 검증
+- 같은 권한(`--allowedTools Read,Glob,Grep,Edit,Write`, `--setting-sources user`)으로 sonnet 헤드리스에 새 지시문 + 시험 과제: 도구 호출은 Grep·Glob뿐, Bash 시도 없음, `결과: 완료`.
+  (덤으로 본 것: 그 에이전트가 decisions 파일 수를 57이라 했으나 실제 43 — 숫자를 직접 세게 하지 않는 지금 구조(실측 값은 스크립트가 줌)가 맞다.)
+
+## 2026-12-17 — Sentry 훈련 코드 제거·에디터 평점 조사
+
+### 작업 내용
+- 사용자 "훈련 끝난 듯" → 임시 훈련 미들웨어(`shared/sentry_drill.py`와 테스트, `main.py` 두 줄, `.env.example` 두 줄)를 지웠다.
+  파드 env `SENTRY_DRILL_TOKEN`은 `kubectl set env ... SENTRY_DRILL_TOKEN-`로 먼저 뺐다(Secret이 아니라 배포에 직접 넣은 값이었다).
+- 사용자 "평점은 그대로, 리뷰 2개 중 하나가 0.5면 조사해서 악의적이면 비공개". 운영 DB 조회(읽기만): 별점 남긴 사용자는 2명뿐이고
+  1점 이하 9건은 전부 AI `Mova 에디터`(user 11)였다. 영화와 무관한 기사로 쓴 리뷰에 0.5~1점을 줬고, 그 값이 `movies.rating`을
+  덮어써 「듄: 파트 2」(TMDB 8,468표)가 0.5로 보인다. 악의적 사용자는 없어 비공개 처리는 안 했고, 처리 방법은 사용자 결정 대기.
+- 아침 문서 맞춤 PR #462 확인 뒤 머지. mova `origin_country` 백필은 사용자가 실행했다.
+
+### 검증
+- 이미지 `pytest shared` 31 passed·6 skipped, `import main` 성공, ruff 통과. 파드 env에서 DRILL 없음 확인, 재기동 뒤 `/mova/rankings/hot` 200.
+
+## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
+
+### 작업 내용
+- 사용자가 main 규칙 "main 보호"를 켰다(PR·승인 1·코드 담당 리뷰·마지막 푸시 승인, 관리자 예외). #459는 마지막 커밋을 Claude가
+  사용자 계정으로 푸시해 사용자 승인이 세지지 않아 `--admin`으로 머지했다.
+- 사용자 결정(b): 규칙은 그대로 두고 Claude PR은 `gh pr merge <n> --merge --admin --match-head-commit <SHA>`. CLAUDE.md §6과 관문 안내 문구를 맞춤.
+  봇(autofix) PR은 사용자가 승인·머지한다.
+- BFF_SHARED_SECRET을 `.env`·Vercel에 넣고 백엔드 재시작(deploy.sh는 Secret만 갱신하고 파드를 다시 띄우지 않아 `rollout restart`가 필요했다).
+
+### 검증
+- 운영 파드에서 `client_ip`: 맞는 비밀값만 전달 IP를 쓰고, 틀리거나 없으면 Cloudflare IP(확인).
+
 
 ## 2026-12-16(밤) — Sentry 자동 수리 워크플로(ADR-0056)
 
