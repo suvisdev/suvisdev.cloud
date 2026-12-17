@@ -131,5 +131,6 @@ GET /sections · /hot · /topics · /topics/{id}/articles · /latest · /search 
 
 ## 남은 단계 (newsdesk `docs/구현가이드.md` §7)
 
-3 방문자 검색 캐시·상한 · 4 올라마 2차 판정(llm 층) · 5 아침 메일("어제 AI 소식") · 6 정답셋·평가.
+3 방문자 검색 캐시·상한 · 4 올라마 2차 판정(llm 층).
 본문 30일 보관 정리, 같은 소식 묶음 표시도 아직이다.
+6 정답셋·평가는 아침 메일용으로 12-16 추가했다(`apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`). 일부 라벨은 확인 대기다.
