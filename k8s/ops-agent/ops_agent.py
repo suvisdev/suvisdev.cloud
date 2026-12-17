@@ -292,6 +292,47 @@ def arda_status() -> dict:
         return {"available": False, "error": str(e)}
 
 
+# 노트북 user 타이머로 도는 밤 작업 — 어드민 홈의 "확인할 것"이 마지막 실행 결과를 본다(2026-12-17).
+# 사람이 읽는 이름은 프론트가 붙인다. 없는 유닛(다른 PC)은 loaded=false 로 돌려주고 화면에서 뺀다.
+TIMER_UNITS = (
+    "nightly-backfill",
+    "db-backup",
+    "docs-sync",
+    "kumoniji-vm-backup",
+    "kumoniji-security-check",
+)
+_TIMER_PROPS = ("LoadState", "ActiveState", "Result", "ExecMainStatus", "ExecMainExitTimestamp")
+
+
+def parse_unit_show(stdout: str) -> dict:
+    """`systemctl show --timestamp=unix` 출력 → 마지막 실행 결과. 부팅 뒤 아직 안 돈 유닛은 finished_at 이 None."""
+    props = dict(line.split("=", 1) for line in stdout.splitlines() if "=" in line)
+    finished = props.get("ExecMainExitTimestamp", "").removeprefix("@")
+    status = props.get("ExecMainStatus", "")
+    return {
+        "loaded": props.get("LoadState") == "loaded",
+        "running": props.get("ActiveState") in ("activating", "active"),
+        "result": props.get("Result") or None,
+        "exit_status": int(status) if status.lstrip("-").isdigit() else None,
+        "finished_at": int(finished) if finished.isdigit() else None,
+    }
+
+
+def timers_status() -> list[dict]:
+    """한 번의 `systemctl show`로 다 읽는다 — 유닛마다 따로 부르면 버스가 멈췄을 때 백엔드 조회 제한(10초)을 넘긴다.
+    출력은 유닛 순서대로 빈 줄로 나뉜 블록이다(없는 유닛도 LoadState=not-found 블록이 나온다)."""
+    args = ["systemctl", "--user", "show", *(f"{u}.service" for u in TIMER_UNITS), "--timestamp=unix"]
+    for prop in _TIMER_PROPS:
+        args += ["-p", prop]
+    try:
+        blocks = _run(args, timeout=5).strip().split("\n\n")
+    except OpsError as e:
+        return [{"unit": u, "loaded": True, "error": str(e)} for u in TIMER_UNITS]
+    if len(blocks) != len(TIMER_UNITS):
+        return [{"unit": u, "loaded": True, "error": "systemctl 출력 형식이 다르다"} for u in TIMER_UNITS]
+    return [{"unit": u, **parse_unit_show(b)} for u, b in zip(TIMER_UNITS, blocks, strict=True)]
+
+
 def gpu_status() -> list[dict]:
     try:
         out = _run(
@@ -538,6 +579,7 @@ def status() -> dict:
         "gpu": gpu_status(),
         "ollama": ollama_status(),
         "job": job_snapshot(),
+        "timers": timers_status(),
     }
 
 

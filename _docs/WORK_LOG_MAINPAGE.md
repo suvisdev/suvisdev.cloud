@@ -28,6 +28,21 @@
 
 ---
 
+## 2026-12-17(저녁) — 어드민 정리 2단계: 홈 "확인할 것"
+
+### 작업 내용
+- 자료 조사 기준(홈은 "지금 문제 있나"만, 배치는 마지막 실행 결과·시각, 할 일로 이어지는 것만)에 따라 홈 맨 위에 "확인할 것" 카드.
+  - 밤 작업: ops-agent `/status`에 `timers` 추가 — 노트북 user 타이머 5개(야간 백필·DB 백업·문서 맞춤·쿠모니지 백업·보안 점검)의
+    `systemctl --user show --timestamp=unix` 결과. 실패, 26시간 넘게 안 돎, 켜진 뒤 안 돎을 경고로.
+  - 아침 메일: news `GET /api/v1/news/admin/digest/status`(관리자) — Redis 장부를 읽기만(`DigestLedgerPort.day_status`). 메일의 날은 `digest_day`(어제 소식).
+  - 용어 사전: 승인 대기 건수, 누르면 용어 사전으로.
+- 안 한 것: 앱별 오류율(Sentry 조회 필요), 실패를 아침 메일에 붙이기 — 다음 단계.
+
+### 검증
+- ops-agent pytest 47 passed(새 3개), 실제 유닛 5개 읽기 정상. news pytest 148 passed(새 3개), 실제 Redis에서 12-16 소식 메일 `sent` 읽음.
+- tsc·eslint 통과, 새 파일 prettier 통과. 못 한 것: 어드민 화면 캡처(관리자 로그인 필요).
+
+
 ## 2026-12-17(오후) — 어드민 수집기·크롤링 통계 제거
 
 ### 작업 내용

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Server } from "lucide-react"
 import { AdminMenuButton } from "./_components/admin-menu-button"
+import { AttentionCard } from "./_components/attention-card"
 import { OpsControlCard } from "./_components/ops-control-card"
 import { getServingServer, type ServingServer } from "@/lib/admin-dashboard-api"
 
@@ -39,6 +40,8 @@ export default function AdminHomePage() {
       </header>
 
       <div className="p-4 md:p-6 lg:p-8">
+        <AttentionCard />
+
         {server && (
           <section className="mb-6 rounded-2xl border border-slate-200 bg-white p-5">
             <h2 className="mb-3 text-sm font-bold text-slate-800">챗봇 LLM 경로</h2>

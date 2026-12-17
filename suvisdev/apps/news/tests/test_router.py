@@ -11,7 +11,9 @@ from news.adapter.inbound.api import news_router_root
 from news.app.dtos.news_dtos import ArticleDto, GroupDto, HotDto, SectionDto, TopicDto
 from news.app.errors import NewsQueryError, TopicNotFoundError
 from news.app.ports.input.news_use_cases import NewsReadUseCase
-from news.dependencies.news_provider import get_news_read_use_case
+from news.app.ports.output.news_digest_ports import DigestDayStatus
+from news.dependencies.news_provider import get_digest_ledger, get_news_read_use_case
+from news.domain.digest import digest_day
 
 _ROW = ArticleDto(
     id=7,
@@ -119,3 +121,27 @@ def test_admin_endpoints_require_admin_token():
     assert c.get("/api/v1/news/admin/topics").status_code == 401
     assert c.post("/api/v1/news/admin/topics", json={"query": "반도체"}).status_code == 401
     assert c.post("/api/v1/news/admin/collect").status_code == 401
+
+
+def test_digest_status_requires_admin_and_reports_disabled_mail():
+    assert _client().get("/api/v1/news/admin/digest/status").status_code == 401
+    c = _client(admin=True)
+    c.app.dependency_overrides[get_digest_ledger] = lambda: None
+    assert c.get("/api/v1/news/admin/digest/status").json()["enabled"] is False
+
+
+def test_digest_status_reads_todays_ledger():
+    class _Ledger:
+        def day_status(self, day):
+            assert day == digest_day(datetime.now(UTC))  # 오늘 아침 메일 = 어제 소식의 날
+            return DigestDayStatus(state="sent", failures=1, gave_up=False)
+
+    c = _client(admin=True)
+    c.app.dependency_overrides[get_digest_ledger] = _Ledger
+    body = c.get("/api/v1/news/admin/digest/status").json()
+    assert (body["enabled"], body["state"], body["failures"], body["gave_up"]) == (
+        True,
+        "sent",
+        1,
+        False,
+    )

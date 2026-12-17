@@ -29,6 +29,7 @@ from news.app.ports.input.news_use_cases import (
     NewsSummarizeUseCase,
     NewsTopicAdminUseCase,
 )
+from news.app.ports.output.news_digest_ports import DigestLedgerPort
 from news.app.use_cases.news_collect_interactor import NewsCollectInteractor
 from news.app.use_cases.news_digest_interactor import DigestReport, NewsDigestInteractor
 from news.app.use_cases.news_hot_interactor import NewsHotInteractor
@@ -84,24 +85,39 @@ async def run_hot_once() -> HotReport:
         return await build_hot_use_case(session).refresh()
 
 
-def build_digest_use_case(session: AsyncSession) -> NewsDigestInteractor | None:
+def _digest_mail_settings() -> tuple[str, str, str] | None:
     """NEWS_DIGEST_* 세 값이 다 있어야 메일을 켠다 — 없으면 머지해도 아무 일도 없다."""
     to = os.getenv("NEWS_DIGEST_TO", "").strip()
     user = os.getenv("NEWS_DIGEST_SMTP_USER", "").strip()
     password = os.getenv("NEWS_DIGEST_SMTP_PASSWORD", "").strip()
-    if not (to and user and password):
-        return None
+    return (to, user, password) if to and user and password else None
+
+
+def _digest_ledger() -> RedisDigestLedger:
     client = redis.from_url(
         os.getenv("REDIS_URL", "redis://localhost:6379/0"),
         decode_responses=True,
         socket_timeout=1.0,
         socket_connect_timeout=1.0,
     )
+    return RedisDigestLedger(client)
+
+
+def get_digest_ledger() -> DigestLedgerPort | None:
+    """어드민 홈의 아침 메일 상태 — 메일이 꺼져 있으면 None."""
+    return _digest_ledger() if _digest_mail_settings() else None
+
+
+def build_digest_use_case(session: AsyncSession) -> NewsDigestInteractor | None:
+    settings = _digest_mail_settings()
+    if settings is None:
+        return None
+    to, user, password = settings
     return NewsDigestInteractor(
         repository=NewsPgRepository(session=session),
         classifier=OllamaArticleClassifier(),
         mailer=SmtpDigestMailer(user=user, password=password, to=to),
-        ledger=RedisDigestLedger(client),
+        ledger=_digest_ledger(),
         page_reader=HttpArticlePageReader(),
         explainer=OllamaArticleExplainer(),
     )
