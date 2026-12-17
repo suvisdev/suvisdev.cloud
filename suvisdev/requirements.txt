@@ -15,6 +15,7 @@ rich==15.0.0
 markdown-it-py==4.3.0  # ingest_portfolio_docs.py 코드 블록 제거(rich도 쓴다)
 pyyaml==6.0.3
 feedparser==6.0.12
+youtube-transcript-api==1.2.6  # news 영상·팟캐스트 인사이트(자막)
 mwparserfromhell==0.7.2
 bcrypt==5.0.0
 PyJWT[crypto]==2.15.0

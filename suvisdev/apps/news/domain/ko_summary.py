@@ -72,3 +72,56 @@ def parse_ko_summary(raw: str, original_title: str) -> KoSummary | None:
         title = original_title
     title = " ".join(title.split())[:MAX_TITLE]
     return KoSummary(title_ko=title, summary_ko=summary)
+
+
+# ── 영상 자막 인사이트(12-17) ─────────────────────────────────
+# 자막은 요약에만 쓰고 저장·노출하지 않는다. 긴 자막은 조각마다 메모를 받고 한 번 더 불러 인사이트로 합친다.
+CHUNK_WORDS = 2500  # 7.8B 컨텍스트(8192) 안에 지시문·출력과 함께 들어가는 크기
+# ponytail: 앞 6조각(약 15,000단어)까지만 읽는다 — 그보다 긴 에피소드는 뒷부분이 인사이트에 안 들어간다
+MAX_CHUNKS = 6
+MIN_INSIGHTS, MAX_INSIGHTS = 3, 5
+MAX_INSIGHT = 200
+
+
+def transcript_chunks(text: str) -> list[str]:
+    words = text.split()[: CHUNK_WORDS * MAX_CHUNKS]
+    return [" ".join(words[i : i + CHUNK_WORDS]) for i in range(0, len(words), CHUNK_WORDS)]
+
+
+def _json_dict(raw: str) -> dict[str, object]:
+    match = _JSON_OBJECT.search(raw or "")
+    if not match:
+        return {}
+    try:
+        data = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _korean_lines(items: object) -> list[str]:
+    """모델이 준 문장 목록 → 한글이 든 한 줄 문장들(앞 글머리표는 뗀다). 목록이 아니면 빈 목록."""
+    if not isinstance(items, list):
+        return []
+    lines = [" ".join(s.split()).lstrip("·•- ") for s in items if isinstance(s, str)]
+    return [line[:MAX_INSIGHT] for line in lines if _HANGUL.search(line)]
+
+
+def parse_notes(raw: str) -> list[str]:
+    """긴 자막 한 조각의 메모."""
+    return _korean_lines(_json_dict(raw).get("notes"))
+
+
+def parse_insights(raw: str, original_title: str) -> KoSummary | None:
+    """모델 출력 → 제목과 인사이트 줄('· ' 로 시작, 줄바꿈으로 잇는다). 3개 미만이면 None."""
+    data = _json_dict(raw)
+    insights = _korean_lines(data.get("insights"))[:MAX_INSIGHTS]
+    if len(insights) < MIN_INSIGHTS:
+        return None
+    title = data.get("title_ko")
+    if is_korean(original_title) or not isinstance(title, str) or not title.strip():
+        title = original_title
+    return KoSummary(
+        title_ko=" ".join(title.split())[:MAX_TITLE],
+        summary_ko="\n".join(f"· {line}" for line in insights),
+    )

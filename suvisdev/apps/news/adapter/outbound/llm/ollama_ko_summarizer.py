@@ -21,7 +21,15 @@ from news.app.ports.output.news_summarizer_port import (
     SummarizerUnavailableError,
 )
 from news.domain.feed_text import has_enough_text
-from news.domain.ko_summary import KoSummary, is_korean, parse_ko_summary, parse_title_only
+from news.domain.ko_summary import (
+    KoSummary,
+    is_korean,
+    parse_insights,
+    parse_ko_summary,
+    parse_notes,
+    parse_title_only,
+    transcript_chunks,
+)
 
 DEFAULT_MODEL = "exaone3.5:7.8b"
 MAX_INPUT_CHARS = 1800
@@ -50,6 +58,23 @@ TITLE_ONLY_PROMPT = (
     "너는 영어 기사 제목을 자연스러운 한국어로 옮기는 편집자다. 제목만 옮기고 내용을 덧붙이지 않는다.\n"
     f"{_NAME_RULE}"
     '출력은 JSON 하나만: {"title_ko": "..."}'
+)
+
+# 영상·팟캐스트(12-17) — 자막을 읽고 핵심 인사이트 3~5줄
+VIDEO_PROMPT = (
+    "너는 AI·기술 영상(팟캐스트·강의·리뷰)의 자막을 읽고 핵심을 한국어로 정리하는 편집자다. "
+    "영상 제목을 자연스러운 한국어로 옮기고, 영상에서 주장하거나 보여 준 것·기법·숫자를 중심으로 "
+    "핵심 인사이트 3~5개를 한국어 한 문장씩 쓴다. 자막에 없는 사실이나 평가를 덧붙이지 않는다. "
+    "광고·구독 요청·인사는 뺀다. 제목이 이미 한국어면 그대로 둔다.\n"
+    f"{_NAME_RULE}"
+    '출력은 JSON 하나만: {"title_ko": "...", "insights": ["...", "...", "..."]}'
+)
+
+NOTES_PROMPT = (
+    "너는 긴 AI·기술 영상 자막의 한 부분을 읽고 메모하는 편집자다. 이 부분에서 주장하거나 보여 준 것·기법·숫자를 "
+    "한국어 짧은 메모 3~6개로 적는다. 자막에 없는 내용은 쓰지 않는다. 광고·인사는 뺀다. "
+    "모델·회사·제품 이름은 영어 그대로 쓴다.\n"
+    '출력은 JSON 하나만: {"notes": ["...", "..."]}'
 )
 
 
@@ -92,6 +117,25 @@ class OllamaKoSummarizer(ArticleSummarizerPort):
             return await self._title_only(target)
         content = await self._chat(SYSTEM_PROMPT, build_user_prompt(target), num_predict=400)
         return None if content is None else parse_ko_summary(content, target.title)
+
+    async def summarize_video(self, target: SummaryTarget, transcript: str) -> KoSummary | None:
+        chunks = transcript_chunks(transcript)
+        if not chunks:
+            return None
+        material = f"자막: {chunks[0]}"
+        if len(chunks) > 1:  # 긴 자막 — 조각마다 메모를 받아 합친다
+            notes: list[str] = []
+            for n, chunk in enumerate(chunks, 1):
+                user = f"제목: {target.title}\n자막 {n}/{len(chunks)}: {chunk}"
+                content = await self._chat(NOTES_PROMPT, user, num_predict=400)
+                got = parse_notes(content or "")
+                if not got:
+                    return None
+                notes += got
+            material = "부분 메모:\n" + "\n".join(f"- {note}" for note in notes)
+        user = f"제목: {target.title}\n채널: {target.source_name or ''}\n{material}"
+        content = await self._chat(VIDEO_PROMPT, user, num_predict=600)
+        return None if content is None else parse_insights(content, target.title)
 
     async def _title_only(self, target: SummaryTarget) -> KoSummary | None:
         """요약할 내용이 없는 글(domain/feed_text.py) — 지어내지 않게 제목만 옮기고 요약은 비운다."""

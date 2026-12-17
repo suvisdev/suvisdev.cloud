@@ -249,3 +249,7 @@ class FakeSummarizer(ArticleSummarizerPort):
         if "고장" in target.title:
             return None
         return KoSummary(title_ko=f"번역 {target.title}", summary_ko=f"요약: {target.title}")
+
+    async def summarize_video(self, target: SummaryTarget, transcript: str) -> KoSummary | None:
+        self.calls.append(target.id)
+        return KoSummary(title_ko=f"번역 {target.title}", summary_ko=f"· 자막: {transcript}")

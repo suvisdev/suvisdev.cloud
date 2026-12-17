@@ -33,3 +33,11 @@ class HotSourcePort(ABC):
 
     @abstractmethod
     async def fetch(self) -> list[HotItem]: ...
+
+
+class TranscriptPort(ABC):
+    """영상 자막 원문(유튜브). 요약에만 쓰고 저장·노출하지 않는다."""
+
+    @abstractmethod
+    async def fetch(self, url: str) -> str | None:
+        """자막 글. 자막 없음·막힘·네트워크 오류면 None — 예외를 내지 않는다."""

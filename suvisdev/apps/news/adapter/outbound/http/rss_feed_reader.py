@@ -95,6 +95,8 @@ def parse_feed(content: bytes | str, feed: FeedSource) -> list[FetchedArticle]:
         title = _text(str(entry.get("title") or ""))
         if not url or not title:
             continue
+        if "/shorts/" in url:  # 유튜브 쇼츠는 1분 안팎이라 인사이트가 없다
+            continue
         summary = _text(str(entry.get("summary") or ""))
         head = _ARXIV_HEAD.match(summary)
         if head:

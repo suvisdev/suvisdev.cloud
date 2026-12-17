@@ -42,7 +42,7 @@ function AiBadge({ article }: { article: NewsArticle }) {
 function Summary({ article }: { article: NewsArticle }) {
   if (article.summary_ko) {
     return (
-      <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed break-words [word-break:keep-all]">
+      <p className="text-muted-foreground mt-1.5 text-sm leading-relaxed break-words [word-break:keep-all] whitespace-pre-line">
         <span className="border-border text-foreground mr-1.5 inline-block rounded border px-1 align-[1px] text-[10px] leading-4 font-medium">
           AI 요약
         </span>

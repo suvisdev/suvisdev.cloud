@@ -21,10 +21,12 @@ GROUPS: dict[str, tuple[str, str]] = {
     "commentary": ("ai", "해설·뉴스레터"),
     "community": ("ai", "커뮤니티"),
     "ko_media": ("ai", "국내 AI 매체"),
+    "video": ("ai", "영상·팟캐스트"),  # 유튜브 채널 RSS — 요약은 자막으로 만든 인사이트(12-17)
     "outlet": ("economy", "경제 언론"),
     "search": ("economy", "뉴스 검색"),
 }
 
+VIDEO_GROUP = "video"
 JUDGED_GROUPS = frozenset({"ko_media", "outlet", "search"})
 
 
