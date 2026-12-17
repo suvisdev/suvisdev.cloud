@@ -28,6 +28,17 @@
 
 ---
 
+## 2026-12-17 — 문서 맞춤 에이전트가 셸 명령에 막히던 것
+
+### 작업 내용
+- 12-14 portfolio 실패: 에이전트가 처음에 `&&`로 이은 Bash 명령을 썼고, 헤드리스라 승인할 사람이 없어 막힌 뒤 `news.md`·`portfolio.md`를 못 읽고 `결과: 건너뜀`.
+  같은 날 resume도 같은 이유로 `_docs`를 안 열었다. 원인은 공통 지시문이 "허용되지 않은 명령은 쓰지 않는다"로만 적혀 무엇이 허용인지 몰랐던 것.
+- `k8s/docsync/prompts/common.md`에 쓸 수 있는 도구(Read·Glob·Grep·Edit·Write, 대상에 따라 `git status`)와 셸 대신 쓸 도구를 적음.
+
+### 검증
+- 같은 권한(`--allowedTools Read,Glob,Grep,Edit,Write`, `--setting-sources user`)으로 sonnet 헤드리스에 새 지시문 + 시험 과제: 도구 호출은 Grep·Glob뿐, Bash 시도 없음, `결과: 완료`.
+  (덤으로 본 것: 그 에이전트가 decisions 파일 수를 57이라 했으나 실제 43 — 숫자를 직접 세게 하지 않는 지금 구조(실측 값은 스크립트가 줌)가 맞다.)
+
 ## 2026-12-17 — Sentry 훈련 코드 제거·에디터 평점 조사
 
 ### 작업 내용
