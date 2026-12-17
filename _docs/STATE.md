@@ -3,23 +3,18 @@
 Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)** — don't accumulate. Finished work leaves this file
 (details in `WORK_LOG_<app>.md`, lessons in `LESSONS.md`). Keep it around 30 lines. A PR that changes any non-`.md` file must also change this file (`codex_gate.py`).
 
-Last updated: 2026-12-16
+Last updated: 2026-12-17
 
 ## Waiting on the user
 - Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
   as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
-- Sentry drill (temporary, kept for the fde end-to-end test): `SENTRY_DRILL_TOKEN` (pod) + header `X-Sentry-Drill` make
-  `GET /mova/rankings/hot` etc. raise `UpstreamPayloadError` (500). When the user says training is over: remove the pod env,
-  `shared/sentry_drill.py`, the two `main.py` lines and the `.env.example` lines.
 - news gold set (`suvisdev/apps/news/_docs/digest_gold.jsonl`, `scripts/eval_news_gold.py`, public is fine — no secrets): label the 6 `needs_review`
   rows (37643, 197289, 200877, 209600 drop?; 201491, 202045 send?) and the "알비서" pair (new product = tech or industry?).
-- mova `origin_country`: backfill query now also picks JSON `null` (box-office path, 12-14 6158). Run once by hand after deploy:
-  `kubectl -n suvisdev exec deploy/backend -c backend -- python scripts/backfill_origin_country_cli.py`. Not in the nightly run — 2 films are
-  gone from TMDB (404) and would mark it failed every night.
-- Arda `/health` returns 503 (`llm` fail, Anthropic key 401). The Arda-repo PR that drops the llm check is not deployed on the laptop yet (user merges in that repo).
-- mova looks questions: add a lead-actor birthplace column (TMDB `place_of_birth`, migration) so "Korean film + looks" stops ranking foreign co-production leads first? (ADR-0055)
-- Code audit 12-15 left decisions for the user: local review averages overwrite the TMDB-based `movies.rating` (one 0.5-star review sinks a 20k-vote film);
-  public `POST /mova/rankings/views` and game scores trust the client. Rotating the TMDB/KOFIC keys is optional (they were in local pod logs only).
+- Arda `/health` returns 503 (`llm` fail, Anthropic key 401). Fix is Arda PR #377 (CI green): user merges it, then on the laptop
+  `cd ~/projects/arda && git pull && docker compose -f infra/onprem/docker-compose.yml up -d --build api`.
+- mova ratings (12-17): user keeps local averages overwriting `movies.rating`. But all 9 ratings ≤ 1 come from the AI `Mova 에디터`
+  (user 11) on reviews written from unrelated news, so e.g. 「듄: 파트 2」 shows 0.5. No malicious users. Decide: clear those ratings and/or
+  stop the editor rating when articles don't match? Still open from the 12-15 audit: `POST /mova/rankings/views` and game scores trust the client.
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)
