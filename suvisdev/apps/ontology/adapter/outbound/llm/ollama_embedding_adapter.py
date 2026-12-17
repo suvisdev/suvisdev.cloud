@@ -21,7 +21,9 @@ _OLLAMA_BASE: str = (
 _DEFAULT_MODEL = os.getenv("OLLAMA_EMBED_MODEL", "bge-m3")
 # core.lol.ollama_client 와 같은 값. 안 보내면 올라마 기본 5분 뒤 bge-m3 가 내려가 쉬었다 온 첫 질문이
 # 다시 올리느라 2초 넘게 더 걸렸다(2026-10-07 노트북 실측: /api/embed 2.25초, 상주 시 0.15초).
-_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+# 기본값도 상주(-1m) — 운영 밖(평가 스크립트 등)에서 짧은 값을 보내면 공용 7.8B 상주 시간을 덮어써 내려 버린다(2026-12-17:
+# 평가 뒤 2분에 내려가 다음 운영 요청이 다시 올리며 50초·Ollama 메모리 상한 3,128회).
+_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "-1m")
 
 
 class OllamaEmbeddingAdapter(EmbeddingPort):

@@ -30,7 +30,9 @@ Last updated: 2026-12-17
   nickname, past intents) merged 12-17 after the chat harnesses showed no drop (36/36, 19/20 — same as main).
 - Admin project metrics: kumoniji reports reach the DB since 12-16 (Cloudflare blocked the Python-urllib User-Agent until kumoniji #161).
   The chart fills days with no row as 0 between the first and last received day. New reporters must send a User-Agent.
-- Ollama prompt cache capped at 512 MiB (`LLAMA_ARG_CACHE_RAM`): not yet measured whether it stops there or how latency changed.
+- Ollama prompt cache 512 MiB cap holds (max 511.96 MiB in 2,046 log lines since 12-10; chat median 2.45 s, no pre-cap log to compare).
+  The 9G service cap was hit only on model reloads, caused by off-pod scripts sending keep_alive 2m → all defaults now -1m (12-17).
+  Optional (sudo): server default `OLLAMA_KEEP_ALIVE=-1` so requests without keep_alive stop unloading too.
 
 ## Fixed state (change when it changes)
 - main ruleset "main 보호" (12-16): PR + 1 approval + code-owner review + last-push approval, admin bypass. Claude merges its own PRs with
