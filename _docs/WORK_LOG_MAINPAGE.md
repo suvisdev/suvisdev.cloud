@@ -28,17 +28,17 @@
 
 ---
 
-## 2026-12-17 — 매일 DB 백업에서 쿠모니지 뺌
+## 2026-12-17(밤) — 어드민 정리 3단계: 밤 작업 실패를 아침 메일로
 
 ### 작업 내용
-- 쿠모니지 운영이 12-11부터 Google Cloud VM이라 노트북 `kumoniji-db`의 `kumoniji` DB는 쓰이지 않았다(VM DB는 쿠모니지 저장소의 `kumoniji-vm-backup` 04:40이 받음).
-  쿠모니지 세션에서 마지막 덤프(`~/backups/manual_kumoniji_notebook_final_20261217.dump`, 버리는 DB에 복원해 계정 8·원장 247 확인) 뒤 그 DB를 지우고 k3s의 쿠모니지 deploy·service·secret을 지움.
-  컨테이너는 쿠모니지 시험 DB(5434)로 남는다.
-- `k8s/backup/db_backup.sh`는 `suvisdev-db-1`만 받게, 유닛 설명·README도 맞춤. 설치 사본·유닛은 바로 다시 설치(그대로면 내일 04:30 kumoniji 덤프가 실패해 종료 코드 1).
+- 아침 메일 맨 위에 "확인할 것": 운영 에이전트 `/status`의 `timers`에서 마지막 실행이 실패한 밤 작업(또는 상태를 못 읽음)을 적는다.
+  news 앱은 viewer를 못 가져다 써서(스타 구조) `NightJobsPort`·`OpsAgentNightJobs`로 같은 에이전트·토큰(`OPS_AGENT_URL`·`OPS_AGENT_TOKEN`)을 따로 부른다.
+- 소식이 없는 날도 실패가 있으면 메일을 보낸다(제목 "소식 없음"). 에이전트가 응답하지 않으면 "밤 작업 결과를 읽지 못함" 한 줄.
+- 26시간 넘게 안 돎은 메일에 넣지 않았다 — 서버가 평소 꺼져 있어(12-15) 켤 때마다 경고가 된다. 어드민 홈 카드에서만 본다.
 
 ### 검증
-- 고친 스크립트를 임시 폴더(`BACKUP_DIR`)로 실제 실행 — `auto_suvisdev_*.dump` 127M 하나, 종료 코드 0. `bash -n` 통과.
-- Codex 1차: 쿠모니지를 빼면 옛 `auto_kumoniji_*` 덤프가 영원히 남음 → 그 이름만 같은 14일 규칙으로 지우는 줄. 임시 폴더에 20일 된 것·오늘 것·`kumoniji-vm` 것을 두고 실행 — 20일 된 `auto_kumoniji_`만 지워짐.
+- news pytest 152 passed(새 4개), 운영 에이전트에 새 어댑터로 붙어 실패 0건 읽음.
+
 
 ## 2026-12-17(저녁) — 어드민 정리 2단계: 홈 "확인할 것"
 
