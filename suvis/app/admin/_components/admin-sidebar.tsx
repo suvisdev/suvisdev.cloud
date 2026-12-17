@@ -6,7 +6,6 @@ import {
   BarChart3,
   BookOpen,
   Home,
-  Radar,
   Users,
   X,
 } from "lucide-react"
@@ -16,7 +15,6 @@ const navItems = [
   { href: "/admin", label: "홈", icon: Home },
   { href: "/admin/users", label: "사용자", icon: Users },
   { href: "/admin/stats", label: "통계", icon: BarChart3 },
-  { href: "/admin/harvester", label: "수집기", icon: Radar },
   { href: "/admin/glossary", label: "용어 사전", icon: BookOpen },
 ]
 

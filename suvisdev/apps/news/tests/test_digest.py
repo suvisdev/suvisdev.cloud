@@ -21,6 +21,7 @@ from news.app.ports.output.news_digest_ports import (
     ArticleClassifierPort,
     ArticleJudgement,
     ClassifierUnavailableError,
+    DigestDayStatus,
     DigestLedgerPort,
     DigestMailerPort,
 )
@@ -112,6 +113,9 @@ class _Ledger(DigestLedgerPort):
 
     def finish(self, day: date) -> None:
         self.finished.append(day)
+
+    def day_status(self, day: date) -> DigestDayStatus:
+        return DigestDayStatus(state=None, failures=self.failures, gave_up=False)
 
 
 def _interactor(articles, classifier=None, mailer=None, ledger=None):
@@ -513,3 +517,16 @@ def test_smtp_mailer_logs_in_and_sends_html(monkeypatch):
     message = calls["message"]
     assert message["To"] == "you@x" and message["Subject"] == "제목"
     assert message.get_body(("html",)).get_content().strip() == "<p>본문</p>"
+
+
+def test_ledger_day_status_reads_without_locking():
+    client = _Redis()
+    ledger = RedisDigestLedger(client)
+    day = date(2026, 12, 16)
+    assert ledger.day_status(day) == DigestDayStatus(state=None, failures=0, gave_up=False)
+    for _ in range(MAX_TRIES):
+        ledger.record_failure(day)
+    assert ledger.day_status(day).gave_up is True
+    ledger.finish(day)
+    assert ledger.day_status(day).state == "sent"
+    assert not any(k.endswith(":lock") for k in client.data)  # 읽기만 한다

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -89,3 +89,13 @@ class CollectReportSchema(BaseModel):
     not_judged: int
     verdicts: dict[str, int]
     errors: list[str]
+
+
+class DigestStatusSchema(BaseModel):
+    """어드민 홈 — 오늘 아침 메일(어제 소식) 상태. enabled=False 면 메일 설정이 없다."""
+
+    enabled: bool
+    day: date | None = None
+    state: str | None = None  # sent·sending·None(아직)
+    failures: int = 0
+    gave_up: bool = False

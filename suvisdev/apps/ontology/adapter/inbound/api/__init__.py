@@ -18,10 +18,7 @@ __all__ = ["ontology_router"]
 def _build_ontology_router() -> APIRouter:
     from fastapi import APIRouter
 
-    from ontology.adapter.inbound.api.v1.harvester_router import harvester_router
-
     router = APIRouter(prefix="/ontology", tags=["ontology"])
-    router.include_router(harvester_router)
     return router
 
 

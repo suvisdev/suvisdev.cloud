@@ -497,3 +497,49 @@ def test_stop_all_is_gone():
 def test_shortcut_reads_token_from_env_file():
     assert server_on.read_token("A=1\nOPS_AGENT_TOKEN=abc\n") == "abc"
     assert server_on.read_token("A=1\n") == ""
+
+
+def test_parse_unit_show_finished_success():
+    out = "LoadState=loaded\nActiveState=inactive\nResult=success\nExecMainStatus=0\nExecMainExitTimestamp=@1797476306\n"
+    assert oa.parse_unit_show(out) == {
+        "loaded": True,
+        "running": False,
+        "result": "success",
+        "exit_status": 0,
+        "finished_at": 1797476306,
+    }
+
+
+def test_parse_unit_show_failed_and_never_run():
+    failed = oa.parse_unit_show(
+        "LoadState=loaded\nActiveState=failed\nResult=exit-code\nExecMainStatus=1\nExecMainExitTimestamp=@1797476306\n"
+    )
+    assert (failed["result"], failed["exit_status"], failed["running"]) == ("exit-code", 1, False)
+    # 부팅 뒤 아직 안 돈 유닛·없는 유닛: 시각이 비어 있다
+    never = oa.parse_unit_show("LoadState=not-found\nActiveState=inactive\nResult=success\nExecMainExitTimestamp=\n")
+    assert never["loaded"] is False and never["finished_at"] is None and never["exit_status"] is None
+
+
+def test_timers_status_one_call_in_unit_order(monkeypatch):
+    calls = []
+    block = "LoadState=loaded\nActiveState={a}\nResult=success\nExecMainStatus=0\nExecMainExitTimestamp=\n"
+
+    def fake_run(args, timeout):
+        calls.append(args)
+        states = ["activating"] + ["inactive"] * (len(oa.TIMER_UNITS) - 1)
+        return "\n".join(block.format(a=a) for a in states)
+
+    monkeypatch.setattr(oa, "_run", fake_run)
+    timers = oa.timers_status()
+    assert len(calls) == 1  # 유닛마다 따로 부르지 않는다
+    assert [t["unit"] for t in timers] == list(oa.TIMER_UNITS)
+    assert timers[0]["running"] is True and timers[1]["running"] is False
+
+
+def test_timers_status_command_error_marks_every_unit(monkeypatch):
+    def fake_run(args, timeout):
+        raise oa.OpsError(504, "systemctl 시간 초과(5s)")
+
+    monkeypatch.setattr(oa, "_run", fake_run)
+    timers = oa.timers_status()
+    assert [t["error"] for t in timers] == ["systemctl 시간 초과(5s)"] * len(oa.TIMER_UNITS)

@@ -40,6 +40,35 @@
 - 고친 스크립트를 임시 폴더(`BACKUP_DIR`)로 실제 실행 — `auto_suvisdev_*.dump` 127M 하나, 종료 코드 0. `bash -n` 통과.
 - Codex 1차: 쿠모니지를 빼면 옛 `auto_kumoniji_*` 덤프가 영원히 남음 → 그 이름만 같은 14일 규칙으로 지우는 줄. 임시 폴더에 20일 된 것·오늘 것·`kumoniji-vm` 것을 두고 실행 — 20일 된 `auto_kumoniji_`만 지워짐.
 
+## 2026-12-17(저녁) — 어드민 정리 2단계: 홈 "확인할 것"
+
+### 작업 내용
+- 자료 조사 기준(홈은 "지금 문제 있나"만, 배치는 마지막 실행 결과·시각, 할 일로 이어지는 것만)에 따라 홈 맨 위에 "확인할 것" 카드.
+  - 밤 작업: ops-agent `/status`에 `timers` 추가 — 노트북 user 타이머 5개(야간 백필·DB 백업·문서 맞춤·쿠모니지 백업·보안 점검)의
+    `systemctl --user show --timestamp=unix` 결과. 실패, 26시간 넘게 안 돎, 켜진 뒤 안 돎을 경고로.
+  - 아침 메일: news `GET /api/v1/news/admin/digest/status`(관리자) — Redis 장부를 읽기만(`DigestLedgerPort.day_status`). 메일의 날은 `digest_day`(어제 소식).
+  - 용어 사전: 승인 대기 건수, 누르면 용어 사전으로.
+- 안 한 것: 앱별 오류율(Sentry 조회 필요), 실패를 아침 메일에 붙이기 — 다음 단계.
+
+### 검증
+- ops-agent pytest 47 passed(새 3개), 실제 유닛 5개 읽기 정상. news pytest 148 passed(새 3개), 실제 Redis에서 12-16 소식 메일 `sent` 읽음.
+- tsc·eslint 통과, 새 파일 prettier 통과. 못 한 것: 어드민 화면 캡처(관리자 로그인 필요).
+
+
+## 2026-12-17(오후) — 어드민 수집기·크롤링 통계 제거
+
+### 작업 내용
+- 수집기는 실제로 돌지 않았다: 결과 폴더(`apps/ontology/resources/crawled`)에 07-28 파일 1개, 백엔드 7일 로그에 기록 없음, 클러스터에 예약 실행 없음.
+  news·mova 수집은 별도 경로라 무관. 사용자 "지우고 2단계 들어가자".
+- 제거: 어드민 수집기(크롤러·스크래퍼)·통계 › 크롤링 화면, 프론트 `/api/harvester/*` 프록시와 `lib/harvester-api.ts`, 백엔드 `ontology/harvester` HTTP 라우터·스키마,
+  라우터만 쓰던 조립 함수 6개. 그 결과 고아가 된 모듈을 반복해 찾아(이전·이후 비교 스크립트) 10개와 그 테스트 3개·가짜 1개를 지움
+  (임의 URL 수집, 자연어 명령 해석, robots 확인, 페이지 추출기와 그 포트·DTO).
+- 남김: `scripts/harvester_cli.py`와 사이트 스크래퍼·정기 크롤 조립(`build_crawl_schedule_use_case`) — CLI와 mova 수집 반영 스크립트가 쓴다.
+
+### 검증
+- tsc·eslint 통과, 백엔드 ruff·import-linter(7 유지) 통과, 전체 pytest 1197 passed·12 skipped, 앱 라우트에 harvester 없음, `harvester_cli.py --help` 정상.
+
+
 ## 2026-12-17 — 어드민 정리 1단계: 가짜 화면 제거
 
 ### 작업 내용

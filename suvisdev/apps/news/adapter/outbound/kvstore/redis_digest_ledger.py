@@ -17,7 +17,7 @@ from uuid import uuid4
 
 import redis
 
-from news.app.ports.output.news_digest_ports import DigestLedgerPort
+from news.app.ports.output.news_digest_ports import DigestDayStatus, DigestLedgerPort
 
 MAX_TRIES = 3
 _LOCK_S = 15 * 60
@@ -66,3 +66,13 @@ class RedisDigestLedger(DigestLedgerPort):
 
     def finish(self, day: date) -> None:
         self._client.set(f"news:digest:{day.isoformat()}", "sent", ex=_KEEP_S)
+
+    def day_status(self, day: date) -> DigestDayStatus:
+        key = f"news:digest:{day.isoformat()}"
+        failures = int(self._client.get(f"{key}:failures") or 0)
+        state = self._client.get(key)  # decode_responses=True 라 str(sent·sending) 또는 None
+        return DigestDayStatus(
+            state=state if isinstance(state, str) else None,
+            failures=failures,
+            gave_up=failures >= MAX_TRIES,
+        )
