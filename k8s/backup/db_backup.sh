@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 운영 DB 매일 백업(2026-11-28, 충식님 보안 체크리스트 "백업이 있고 복구를 해 봤다").
-# 쿠모니지(kumoniji-db)·메인(suvisdev-db-1) 두 도커 DB를 pg_dump 사용자 지정 형식으로 받아 ~/backups/auto_<이름>_<날짜_시각>.dump에 둔다.
+# 메인(suvisdev-db-1) 도커 DB를 pg_dump 사용자 지정 형식으로 받아 ~/backups/auto_<이름>_<날짜_시각>.dump에 둔다.
+# 쿠모니지는 12-11부터 Google Cloud VM에서 돌고, 그 DB는 쿠모니지 저장소의 kumoniji-vm-backup 타이머가 받는다(12-17 여기서 뺌).
 # 계정·비밀번호 해시가 들어 있어 나만 읽게(umask 077) 하고, 14일 지난 것은 지운다. DB에는 읽기만 한다.
 # 복구는 k8s/README.md "DB 백업·복구" — 메인은 pgvector 이미지가 있어야 한다(vector 형식).
 set -euo pipefail
@@ -34,7 +35,9 @@ backup_one() {
 }
 
 failed=0
-for c in kumoniji-db suvisdev-db-1; do
+for c in suvisdev-db-1; do
   backup_one "$c" || { echo "백업 또는 정리 실패: $c" >&2; failed=1; }
 done
+# 12-17 백업에서 뺀 쿠모니지 옛 노트북 DB의 자동 덤프도 같은 14일 규칙으로 지운다(그대로 두면 계정 해시가 든 덤프가 영원히 남는다)
+find "$DIR" -maxdepth 1 -type f -name "auto_kumoniji_[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_[0-9][0-9][0-9][0-9].dump" -mtime +14 -delete
 exit "$failed"

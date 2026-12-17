@@ -8,6 +8,17 @@
 
 **항목 템플릿**:
 ```
+## 2026-12-17 — 매일 DB 백업에서 쿠모니지 뺌
+
+### 작업 내용
+- 쿠모니지 운영이 12-11부터 Google Cloud VM이라 노트북 `kumoniji-db`의 `kumoniji` DB는 쓰이지 않았다(VM DB는 쿠모니지 저장소의 `kumoniji-vm-backup` 04:40이 받음).
+  쿠모니지 세션에서 마지막 덤프(`~/backups/manual_kumoniji_notebook_final_20261217.dump`, 버리는 DB에 복원해 계정 8·원장 247 확인) 뒤 그 DB를 지우고 k3s의 쿠모니지 deploy·service·secret을 지움.
+  컨테이너는 쿠모니지 시험 DB(5434)로 남는다.
+- `k8s/backup/db_backup.sh`는 `suvisdev-db-1`만 받게, 유닛 설명·README도 맞춤. 설치 사본·유닛은 바로 다시 설치(그대로면 내일 04:30 kumoniji 덤프가 실패해 종료 코드 1).
+
+### 검증
+- 고친 스크립트를 임시 폴더(`BACKUP_DIR`)로 실제 실행 — `auto_suvisdev_*.dump` 127M 하나, 종료 코드 0. `bash -n` 통과.
+- Codex 1차: 쿠모니지를 빼면 옛 `auto_kumoniji_*` 덤프가 영원히 남음 → 그 이름만 같은 14일 규칙으로 지우는 줄. 임시 폴더에 20일 된 것·오늘 것·`kumoniji-vm` 것을 두고 실행 — 20일 된 `auto_kumoniji_`만 지워짐.
 ## 2026-12-16(밤 2) — main 보호 규칙과 머지 방식
 
 ### 작업 내용
