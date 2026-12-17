@@ -168,6 +168,7 @@ class SummaryTarget:
     section: str
     url: str = ""
     group: str = ""  # video 묶음은 자막으로 인사이트를 만든다
+    fetched_at: datetime | None = None
 
 
 @dataclass

@@ -35,9 +35,13 @@ class HotSourcePort(ABC):
     async def fetch(self) -> list[HotItem]: ...
 
 
+class TranscriptUnavailableError(Exception):
+    """자막을 지금은 못 받음(유튜브가 IP를 막음·네트워크·시간 초과) — 나중에 다시 해 볼 일이다."""
+
+
 class TranscriptPort(ABC):
     """영상 자막 원문(유튜브). 요약에만 쓰고 저장·노출하지 않는다."""
 
     @abstractmethod
     async def fetch(self, url: str) -> str | None:
-        """자막 글. 자막 없음·막힘·네트워크 오류면 None — 예외를 내지 않는다."""
+        """자막 글. 영상에 쓸 자막이 없으면 None, 지금 못 받으면 TranscriptUnavailableError."""
