@@ -17,7 +17,9 @@ import httpx
 _OLLAMA_BASE = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
 _DEFAULT_MODEL = "exaone3.5:7.8b"
 # 모델을 VRAM에 상주시켜 콜드 스타트 제거. -1 = 영구 상주.
-_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+# 기본값도 상주(-1m) — 운영 밖(평가 스크립트 등)에서 짧은 값을 보내면 공용 7.8B 상주 시간을 덮어써 내려 버린다(2026-12-17:
+# 평가 뒤 2분에 내려가 다음 운영 요청이 다시 올리며 50초·Ollama 메모리 상한 3,128회).
+_KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "-1m")
 
 
 class OllamaClientError(Exception):

@@ -28,6 +28,21 @@
 
 ---
 
+## 2026-12-17(밤 11) — Ollama 메모리 상한 3,128회의 원인: 평가 스크립트가 공용 7.8B를 2분 뒤 내림
+
+### 작업 내용
+- 4번 캐시 측정 중 본 것: Ollama 서비스(cgroup `MemoryMax=9G`)가 상한에 3,128번 닿음(`memory.events max`, 강제 종료 0).
+- 측정: 90초 지켜봐도 상한 0회·파일 캐시 재읽기 0 → 평소 부족이 아니라 **모델을 다시 올릴 때만** 몰림
+  (7.8B GGUF 4.9GB를 읽으며 파일 캐시가 cgroup 안에서 차서 회수; 재시작 뒤 누적 `workingset_refault_file` 약 12GB).
+- 다시 올린 때: 12-17 13:07·18:30(18:30 첫 응답 50초), 12-15~16에도 낮에 4번. 직전 요청은 모두 127.0.0.1의 `/api/chat` —
+  파드 밖에서 돈 평가 스크립트(뉴스 정답셋 등)다. 파드에는 `OLLAMA_KEEP_ALIVE=-1m`이 있지만 밖에는 없어 코드 기본값 `"2m"`가 실려 가고,
+  Ollama는 요청의 keep_alive로 이미 올라 있는 공용 모델의 상주 시간까지 덮어써 2분 뒤 내린다(12-10에 같은 위험을 주석으로 남겼으나 기본값은 그대로였음).
+- 고침: keep_alive 기본값 네 곳을 모두 상주(`-1m`)로 — news `host_memory.KEEP_ALIVE`(2m), `core/lol/ollama_client`(30m),
+  ontology 임베딩(30m)·홈 AI exaone(5m). 운영 값은 원래 -1m이라 운영 동작은 그대로, 밖에서 도는 스크립트만 달라진다.
+- 남은 것(사용자 선택): Ollama 서버 기본값도 5분(`OLLAMA_KEEP_ALIVE` 미설정) — keep_alive 없이 보내는 요청(curl 시험 등)은 여전히 5분 뒤 내린다.
+  `/etc/systemd/system/ollama.service.d/`에 `Environment="OLLAMA_KEEP_ALIVE=-1"`을 넣으면 막힌다(sudo 필요).
+- 검증: news·ontology·core 346 통과, ruff.
+
 ## 2026-12-17(밤 10) — 영상 자막: 유튜브가 노트북 IP를 막음 → 주기당 3건·막히면 다음에
 
 ### 작업 내용

@@ -40,7 +40,9 @@ RUNTIME_MB = 1100  # 모델 파일·KV 캐시 밖의 실행 여유(계산 버퍼
 NUM_CTX = 8192
 # 뉴스 요청이 보내는 상주 시간 — 7.8B 를 mova·홈 AI 와 같이 쓰므로 운영 상주 설정(OLLAMA_KEEP_ALIVE, 운영 -1m)을
 # 그대로 따른다. 짧게(2m) 보내면 ollama 가 이미 올라 있는 공용 모델의 상주 시간까지 덮어써 2분 뒤 내린다(2026-12-10).
-KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "2m")
+# 기본값도 상주(-1m) — 운영 밖(평가 스크립트 등)에서 짧은 값을 보내면 공용 7.8B 상주 시간을 덮어써 내려 버린다(2026-12-17:
+# 평가 뒤 2분에 내려가 다음 운영 요청이 다시 올리며 50초·Ollama 메모리 상한 3,128회).
+KEEP_ALIVE = os.getenv("OLLAMA_KEEP_ALIVE", "-1m")
 WAIT_SECONDS = 60
 WAIT_BUDGET = timedelta(minutes=9)
 PS_TIMEOUT_SECONDS = 5.0

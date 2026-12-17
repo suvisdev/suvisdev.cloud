@@ -291,7 +291,7 @@ async def test_ps_has_short_timeout(monkeypatch, clock):
 
 @pytest.mark.asyncio
 async def test_digest_classifier_checks_memory_before_reloading(monkeypatch, clock):
-    # 아침 메일 분류도 모델이 내려가 있으면(요약 뒤 keep_alive 2분이 지남) 다시 올리기 전에 메모리를 본다 —
+    # 아침 메일 분류도 모델이 내려가 있으면(서버를 다시 켠 직후 등) 다시 올리기 전에 메모리를 본다 —
     # 발송 잠금(15분) 안에 끝나야 해서 기다리지 않고 바로 메일을 다음 주기로 미룬다
     _memory(monkeypatch, [LOW])
     seen: list[str] = []
