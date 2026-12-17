@@ -5,8 +5,10 @@ import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import {
   getDigestStatus,
+  getErrorsStatus,
   getOps,
   type DigestStatus,
+  type ErrorsStatus,
   type TimerStatus,
 } from "@/lib/admin-dashboard-api"
 import { listGlossaryCandidates } from "@/lib/glossary-api"
@@ -71,6 +73,13 @@ async function securityRows(): Promise<Row[]> {
   return reports.map(securityRow).filter((r): r is Row => r !== null)
 }
 
+function errorsRow(e: ErrorsStatus): Row {
+  const base = { key: "errors", label: "앱 오류(24시간)" }
+  if (e.services.length === 0) return { ...base, level: "ok", text: "없음" }
+  const text = e.services.map((s) => `${s.service} ${s.count}건`).join(" · ")
+  return { ...base, level: "warn", text, href: e.url ?? undefined }
+}
+
 const ORDER: Record<Level, number> = { bad: 0, warn: 1, info: 2, ok: 3 }
 
 const DOT: Record<Level, string> = {
@@ -89,7 +98,8 @@ export function AttentionCard() {
       getDigestStatus(),
       listGlossaryCandidates("pending"),
       securityRows(),
-    ]).then(([ops, digest, glossary, security]) => {
+      getErrorsStatus(),
+    ]).then(([ops, digest, glossary, security, errors]) => {
       const nowS = Date.now() / 1000
       const next: Row[] = []
       if (ops.status === "fulfilled" && ops.value.reachable) {
@@ -123,6 +133,16 @@ export function AttentionCard() {
         next.push(...security.value)
       } else {
         next.push({ key: "security", label: "보안 점검 결과", level: "warn", text: "확인 실패" })
+      }
+      if (errors.status === "rejected") {
+        next.push({
+          key: "errors",
+          label: "앱 오류(24시간)",
+          level: "warn",
+          text: "Sentry 확인 실패",
+        })
+      } else if (errors.value.enabled) {
+        next.push(errorsRow(errors.value))
       }
       // 문제부터 — 빨강·주황이 맨 위에 오게(같은 등급은 원래 순서)
       setRows(next.sort((a, b) => ORDER[a.level] - ORDER[b.level]))
