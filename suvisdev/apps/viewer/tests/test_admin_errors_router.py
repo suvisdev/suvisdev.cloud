@@ -59,6 +59,8 @@ def test_counts_errors_per_service(monkeypatch: pytest.MonkeyPatch):
 
     def handler(req: httpx.Request) -> httpx.Response:
         seen.append(req)
+        if req.url.params["project"] == mod._KUMONIJI_PROJECT:
+            return httpx.Response(200, json={"data": [{"count()": 2}]})
         rows = [
             {"tags[service]": "mova", "count()": 3},
             {"service": None, "count()": 1},  # 태그 없는 오류
@@ -69,13 +71,30 @@ def test_counts_errors_per_service(monkeypatch: pytest.MonkeyPatch):
     _fake_sentry(monkeypatch, handler)
     body = _client().get("/admin/errors").json()
     assert body["enabled"] is True
-    assert body["services"] == [{"service": "mova", "count": 3}, {"service": "backend", "count": 1}]
+    assert body["services"] == [
+        {"service": "mova", "count": 3},
+        {"service": "backend", "count": 1},
+        {"service": "kumoniji", "count": 2},  # 쿠모니지 프로젝트는 태그 없이 한 줄
+    ]
     req = seen[0]
     assert req.url.host == "de.sentry.io" and req.url.path == "/api/0/organizations/111/events/"
     assert req.url.params["project"] == "222" and req.url.params["statsPeriod"] == "24h"
     assert req.url.params["query"] == "is:unresolved"  # Resolve 한 오류는 세지 않는다
     assert req.url.params.get_list("field") == ["tags[service]", "count()"]
     assert req.headers["authorization"] == "Bearer tok"
+    kq = seen[1]
+    assert (
+        kq.url.params["project"] == mod._KUMONIJI_PROJECT
+        and kq.url.params["query"] == "is:unresolved"
+    )
+    assert kq.url.params.get_list("field") == ["count()"]
+
+
+def test_kumoniji_without_errors_adds_no_row(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("SENTRY_DSN", DSN)
+    monkeypatch.setenv("SENTRY_AUTH_TOKEN", "tok")
+    _fake_sentry(monkeypatch, lambda req: httpx.Response(200, json={"data": [{"count()": 0}]}))
+    assert _client().get("/admin/errors").json()["services"] == []
 
 
 def test_sentry_failure_is_502(monkeypatch: pytest.MonkeyPatch):
