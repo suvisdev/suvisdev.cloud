@@ -20,7 +20,8 @@ Last updated: 2026-12-18
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
   Mood-line document expansion tried 12-18 (7.8B wrote a "분위기:" line for all 3,500 movies, re-embedded): mood P@8 0.641 → 0.617,
-  plot same, actor 0.405 → 0.351 → not adopted (generic phrases, new word matches like "밤"/"위로"). 61 new cells judged into the mood set.
+  plot same, actor 0.405 → 0.351 → not adopted (generic phrases, new word matches like "밤"/"위로"). 61 new cells judged into the mood set. The user
+  dropped further mood work (12-18: that kind of RAG is rarely used) — no mood understanding step.
 - news video/podcast insights (12-17, user request from 12-09): 12 YouTube channels in group `video`, transcript → 3–5 Korean insight
   lines in `summary_ko`, own box in the morning mail. YouTube blocked the laptop IP after 28 requests at once (12-17) → now 3 per cycle,
   blocked = retry next cycle, description summary after 1 day. The user saw the box with video insights in the mail (12-18).
@@ -28,7 +29,8 @@ Last updated: 2026-12-18
   and drops 22/26 unneeded (was 11/26); on 149 held-out 12-16 candidates sends 83 → 63. Few-shot tried 12-18 and rejected: the 7.8B
   copies the last example's label (reordering alone sent 62 → 108 held-out). Prompt stays v3.
   Gold set grown 12-18 to 320 scored rows: all 296 12-16/17 candidates judged by Claude and Codex separately, 282 agree; 14 disagreements
-  wait for the user (`needs_review`). v3 baseline: send 97/114, skip 145/168. Open rule question: is a big tech's new feature on an existing AI product tech?
+  wait for the user (`needs_review`). User rule 12-18: a big tech's or major lab's new feature on an existing AI product is sent (7 rows relabeled,
+  11 rows still to review with the user). v3 on 323 rows: send 101/121, skip 143/164. A v4 prompt line for this rule sent 10 more wrong rows → kept v3.
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
   The prompt now names the only tools it has (Read·Glob·Grep·Edit·Write) so the agent stops trying shell commands (12-14 portfolio failure).
 - Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
