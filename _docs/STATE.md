@@ -24,7 +24,9 @@ Last updated: 2026-12-18
   blocked = retry next cycle, description summary after 1 day. The user saw the box with video insights in the mail (12-18).
 - news classifier prompt v3 (12-17): gold set sends 9/12 (was 10/12; misses Samsung robot g34, Anthropic safety g35, Gemini agent g36)
   and drops 22/26 unneeded (was 11/26); on 149 held-out 12-16 candidates sends 83 → 63. Few-shot tried 12-18 and rejected: the 7.8B
-  copies the last example's label (reordering alone sent 62 → 108 held-out). Prompt stays v3; next step needs a user decision.
+  copies the last example's label (reordering alone sent 62 → 108 held-out). Prompt stays v3.
+  Gold set grown 12-18 to 320 scored rows: all 296 12-16/17 candidates judged by Claude and Codex separately, 282 agree; 14 disagreements
+  wait for the user (`needs_review`). v3 baseline: send 97/114, skip 145/168. Open rule question: is a big tech's new feature on an existing AI product tech?
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
   The prompt now names the only tools it has (Read·Glob·Grep·Edit·Write) so the agent stops trying shell commands (12-14 portfolio failure).
 - Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,

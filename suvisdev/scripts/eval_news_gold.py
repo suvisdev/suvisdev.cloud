@@ -6,6 +6,7 @@
   task "explain":  운영 풀이기(7.8B)로 풀이를 쓰고 expect.must(꼭 있어야 할 말)가 다 있고 expect.must_not(나오면 틀린 말)이
                    없으면 맞음. 원문은 운영처럼 그때 받아 온다(--no-page 면 요약만) — 풀이는 temperature 0.2 라 돌릴 때마다 조금 다르다.
 kind: unneeded(메일에 넣으면 안 되는 글) · wrong_explanation(틀린 풀이가 나왔던 글) · ok(지금 맞아야 하는 글 — 반대 방향 확인)
+      send·skip(12-18: 12-16·17 메일 후보 전체를 Claude·Codex가 따로 판정 — 둘이 다르면 needs_review. 모델 오류를 골라 담은 게 아니라 하루치 그대로)
 needs_review: true 인 줄은 사람이 라벨을 확인하기 전이라 점수에서 뺀다(--include-review 로 넣어 볼 수 있다).
 
 Usage (suvisdev 폴더에서, 노트북 올라마 — 앱 이미지에 httpx·bs4 가 있다):
