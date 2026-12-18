@@ -19,6 +19,8 @@ Last updated: 2026-12-18
 - mova reranker measured 12-16 (same corpus, off → on): plot MRR@8 0.894 → 0.973, mood P@8 0.562 → 0.641 (12-17, every top-8 cell judged),
   ~0.43 s/question; harnesses 36/36, 18/20. Known chat failures outside RAG scope: "인셉션 봤어 4점" read as
   a question, the generator sometimes skips a correct candidate (10 of 46) — fix with training data, not code.
+  Mood-line document expansion tried 12-18 (7.8B wrote a "분위기:" line for all 3,500 movies, re-embedded): mood P@8 0.641 → 0.617,
+  plot same, actor 0.405 → 0.351 → not adopted (generic phrases, new word matches like "밤"/"위로"). 61 new cells judged into the mood set.
 - news video/podcast insights (12-17, user request from 12-09): 12 YouTube channels in group `video`, transcript → 3–5 Korean insight
   lines in `summary_ko`, own box in the morning mail. YouTube blocked the laptop IP after 28 requests at once (12-17) → now 3 per cycle,
   blocked = retry next cycle, description summary after 1 day. The user saw the box with video insights in the mail (12-18).
