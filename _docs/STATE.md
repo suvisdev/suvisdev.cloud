@@ -29,8 +29,8 @@ Last updated: 2026-12-18
   and drops 22/26 unneeded (was 11/26); on 149 held-out 12-16 candidates sends 83 → 63. Few-shot tried 12-18 and rejected: the 7.8B
   copies the last example's label (reordering alone sent 62 → 108 held-out). Prompt stays v3.
   Gold set grown 12-18 to 320 scored rows: all 296 12-16/17 candidates judged by Claude and Codex separately, 282 agree; 14 disagreements
-  wait for the user (`needs_review`). User rule 12-18: a big tech's or major lab's new feature on an existing AI product is sent (7 rows relabeled,
-  11 rows still to review with the user). v3 on 323 rows: send 101/121, skip 143/164. A v4 prompt line for this rule sent 10 more wrong rows → kept v3.
+  were settled 12-18. User rule: a big tech's or major lab's new feature on an existing AI product is sent (7 rows relabeled); the other 11
+  follow Codex's verdict (user). v3 on all 334 rows: send 101/128, skip 146/168. A v4 prompt line for the feature rule sent 10 more wrong rows → kept v3.
 - docs-sync timer: skips (exit 0) when the server is off (`~/.config/ops-agent/server_state`), waits up to 2 min for `claude` during auto-update.
   The prompt now names the only tools it has (Read·Glob·Grep·Edit·Write) so the agent stops trying shell commands (12-14 portfolio failure).
 - Code audit leftovers: news 4xx/duplicate digest and dead torch admin routes fixed (12-16). mova prompt fencing (refined query, keywords,
