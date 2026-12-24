@@ -463,14 +463,6 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 | 22 | `TAG_KIND_CAST` | `'cast'` |
 | 23 | `TAG_KINDS` | `frozenset({TAG_KIND_MOOD, TAG_KIND_GENRE, TAG_KIND_CAST})` |
 
-### `apps/mova/adapter/outbound/pg/games_pg_repository.py` — 미니게임
-
-| 줄 | 이름 | 값 |
-|---|---|---|
-| 28 | `_CHOSUNG_LIST` | `'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'` |
-| 35 | `_DIGIT_TO_CHO` | `'ㅇㅇㅇㅅㅅㅇㅇㅊㅍㄱ'` |
-| 41 | `_SERIES_DIGIT_TO_CHO` | `dict[10] (1, 'ㅇ'), (2, 'ㅌ'), (3, 'ㅆㄹ'), (4, 'ㅍ')` |
-
 ### `apps/mova/adapter/outbound/pg/market_chat_pg_repository.py` — 태그 검색 저장소
 
 | 줄 | 이름 | 값 |
@@ -532,14 +524,6 @@ mova 채팅에 사람이 손으로 정해 넣은 결정론 규칙(상수·임계
 |---|---|---|
 | 19 | `_TMDB_SLUG_PREFIX` | `'tmdb-'` |
 | 21 | `_TMDB_CALL_INTERVAL_SECONDS` | `0.25` |
-
-### `apps/mova/app/use_cases/games_interactor.py` — 미니게임
-
-| 줄 | 이름 | 값 |
-|---|---|---|
-| 16 | `_MIN_RATING` | `3.0` |
-| 17 | `_STAGE_MIN` | `1` |
-| 18 | `_STAGE_MAX` | `10` |
 
 ### `apps/mova/app/use_cases/harvest_ingest_interactor.py` — 수집
 

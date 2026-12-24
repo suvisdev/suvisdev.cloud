@@ -5,7 +5,7 @@
   - 원어 ko·en만: ALLOWED_ORIGINAL_LANGUAGES — 그 밖은 목록·채팅에서 어차피 숨겨져 넣어도 안 보인다(08-26)
   - 포스터·한국어 줄거리 필수: 빈 껍데기 영화가 "가짜 DB"로 보였던 사고(08-13 KOFIC 986편 삭제)
   - 개봉일이 오늘 이전: 미개봉작 제외
-  - 투표 수 하한(--vote-count-gte, 기본 20): 무명·저품질 배제. 가중 평점 정렬과 초성 게임 품질용
+  - 투표 수 하한(--vote-count-gte, 기본 20): 무명·저품질 배제. 가중 평점 정렬 품질용
   - 중복 제외: 같은 slug(tmdb-{id}) 또는 같은 정규화 제목+연도가 이미 있으면(KOFIC 출신 동명작 포함)
 적재는 bulk_import_movies._ingest_tmdb_movie를 그대로 쓴다 — movies·출연/감독·hub_knowledge(RAG) 임베딩.
 

@@ -423,8 +423,7 @@ python scripts/verify_db_tables.py
 
 **규칙**
 - 인터랙터는 `HTTPException`을 던지지 않는다 — 앱 예외(`app/errors.py` 또는
-  `app/ports/output/*_errors.py`)를 던지고 라우터가 상태 코드로 바꾼다(§K). mova
-  `games_interactor`(7곳)가 남은 위반이다.
+  `app/ports/output/*_errors.py`)를 던지고 라우터가 상태 코드로 바꾼다(§K).
 - 정규화·비교 같은 "같은 것인가" 판정은 어댑터마다 다시 쓰지 말고 도메인 값 객체를 import한다.
 - 도메인 패키지는 `fastapi`·`sqlalchemy`·`adapter`·`app`을 import하지 않는다. `adapter`·`app`은 import-linter `domain-purity`로
   강제한다(11-08, 모든 앱). `fastapi`·`sqlalchemy`는 감사로 0건 유지.

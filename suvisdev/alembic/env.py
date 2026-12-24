@@ -94,6 +94,8 @@ ARCHIVED_TABLES = {
     "pdf_loader_documents",
     # 허브 vision → suvisdev/suvisdev-labs
     "vision_uploads",
+    # mova 미니게임 제거(2026-12-24) — 점수 기록만 보존
+    "game_scores",
 }
 
 
