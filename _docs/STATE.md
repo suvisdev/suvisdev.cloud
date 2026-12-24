@@ -3,13 +3,13 @@
 Loaded every session by CLAUDE.md. **Overwrite at every finished step (PR merge)** — don't accumulate. Finished work leaves this file
 (details in `WORK_LOG_<app>.md`, lessons in `LESSONS.md`). Keep it around 30 lines. A PR that changes any non-`.md` file must also change this file (`codex_gate.py`).
 
-Last updated: 2026-12-18
+Last updated: 2026-12-24
 
 ## Waiting on the user
 - Sentry autofix (ADR-0056) works end to end (12-16): the fde bot read a real Sentry error and the workflow opened a draft PR (#460, closed
   as a duplicate); the manual test fixed the mova games `exclude` 500 (#459, merged). Bot PRs wait for "Approve and run" before backend-ci.
-- 12-15 audit leftovers closed 12-17: anonymous views capped per (IP, movie) 3/24 h; game scores need a server-issued one-use Redis session
-  (chosung ≤ questions served, memory time clamped to wall time). Check a real game save after deploy. Rotating the TMDB/KOFIC keys is optional.
+- 12-15 audit leftovers closed 12-17: anonymous views capped per (IP, movie) 3/24 h. Rotating the TMDB/KOFIC keys is optional.
+- mova mini games removed 12-24 (user). The `game_scores` table stays (33 rows, in `ARCHIVED_TABLES`); dropping it needs the user's OK.
 - Open questions with no owner yet: offsite backup copy (deferred until there is a second machine, 11-28).
 
 ## Open work (Claude)

@@ -7,7 +7,6 @@ from mova.adapter.outbound.orm.market_conversations_orm import (
     MovaConversation,
     MovaConversationMessage,
 )
-from mova.adapter.outbound.orm.market_game_scores_orm import MovaGameScore
 from mova.adapter.outbound.orm.market_glossary_candidates_orm import MovaGlossaryCandidate
 from mova.adapter.outbound.orm.market_movie_views_orm import MovaMovieView
 from mova.adapter.outbound.orm.market_picks_orm import MovaPick
@@ -62,7 +61,6 @@ __all__ = [
     "slugify_tag",
     "MovaRanking",
     "MovaChat",
-    "MovaGameScore",
     "MovaGlossaryCandidate",
     "MovaPick",
     "MovaQueryTrace",
